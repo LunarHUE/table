@@ -1,120 +1,88 @@
 ---
 name: table-react
-description: Guide for @lunarhue/table-react (0.1.x). Use when building, refactoring, or reviewing React tables using @lunarhue/table-react, @lunarhue/table-react/a11y, @lunarhue/table-react/mini, or @lunarhue/table-react/legacy.
+description: Architecture, best practices, and gotchas for @lunarhue/table-react (0.1.x), including ./a11y, ./mini, ./legacy, and RSC usage. Use when building, refactoring, or reviewing React tables with @lunarhue/table-react.
 ---
 
-# `@lunarhue/table-react` for agents
+# `@lunarhue/table-react`
 
-`@lunarhue/table-react` is a headless React table library built on `@lunarhue/table-core`. It re-exports everything from `@lunarhue/table-core`, so import definitions, features, hooks, and components from `@lunarhue/table-react`.
+Headless React table adapter over `@lunarhue/table-core`. It re-exports everything from `@lunarhue/table-core`, so import definitions, features, hooks, and components from `@lunarhue/table-react`.
 
-It is **not** TanStack Table: do not use `useReactTable`, `flexRender`, `getCoreRowModel`, or `createColumnHelper`.
+This is **not** TanStack Table. Do not generate `useReactTable`, `flexRender`, `getCoreRowModel`, or `table.getHeaderGroups()`.
 
-## Core rules
+## Read the full API from `node_modules`
 
-1. **Pass the store handle, never the definition, to hooks and components.** `const table = useTable(def)` returns the stable `TableStore`; pass `table` to `useTableRows`, `useHeaderGroups`, `<Cell>`, `<Header>`, etc. Passing `def` throws `@lunarhue/table-react: table:handle`.
-2. **Subscribe finely to avoid re-renders.** `useTable` returns a stable handle that never changes on state updates. Read only what a component needs: `useRowState(table, row.id, "selection")`, `useColumnState(table, col.id, "sorting")`, `useCellState`, or `useFeatureState(table, "filtering")`.
-3. **RSC-safe by default.** The `react-server` export condition exposes `defineTable`, all features, `defineStateAdapter`, `resolveTableState`, and `defineCell` with zero client hooks. Define tables in shared or server files; pass them to client components.
-4. **React Compiler native.** No `"use no memo"` needed. Cell/header/footer components take a single prop (`{ cell }`, `{ header }`, or `{ footer }`).
-5. **Attach feature parts with `defineCell` or column `parts`.** `defineCell(SelectCell, selectable())` gives `cell.selected` and `cell.toggleSelected` and subscribes only to that row's selection.
+Do not guess hook signatures or prop shapes — read the JSDoc-annotated types directly:
 
-## Standard React table
+| Entry | Type declarations in `node_modules` |
+| --- | --- |
+| `@lunarhue/table-react` | `node_modules/@lunarhue/table-react/dist/esm/index.d.ts` |
+| `@lunarhue/table-react/a11y` | `node_modules/@lunarhue/table-react/dist/esm/a11y.d.ts` |
+| `@lunarhue/table-react/mini` | `node_modules/@lunarhue/table-react/dist/esm/mini.d.ts` |
+| `@lunarhue/table-react` (`react-server`) | `node_modules/@lunarhue/table-react/dist/esm/server.d.ts` |
+| `@lunarhue/table-core` (features, adapters) | `node_modules/@lunarhue/table-core/dist/esm/index.d.ts` and `node_modules/@lunarhue/table-core/skills/table-core/SKILL.md` |
 
+## Choosing the right entry
+
+- **`@lunarhue/table-react/mini` (`useSimpleTable`)**: Use for small, client-only tables (single-column sort, search, pagination, selection). ~1.2 kB, zero core imports. Do not pull in `defineTable` / `useTable` if `./mini` covers the requirement.
+- **`@lunarhue/table-react` (main)**: Use when you need remote/server data, URL/external state binding, multi-sort, typed filter schemas, column layout (pin/resize/reorder/visibility), RSC definitions, or fine-grained per-row/per-column subscriptions.
+- **`@lunarhue/table-react/a11y`**: Use alongside either entry (or hand-rolled tables) for accessible markup helpers.
+- **`@lunarhue/table-react/legacy`**: Only for React 16.8/17 via the `@lunarhue/react-legacy` export condition.
+
+## Invariants & best practices
+
+### 1. Pass the store handle from `useTable`, never the `TableDef`
 ```tsx
-import {
-  Cell,
-  Header,
-  defineTable,
-  filtering,
-  pagination,
-  sorting,
-  useHeaderGroups,
-  usePagination,
-  useTable,
-  useTableRows,
-  useVisibleColumns,
-} from "@lunarhue/table-react";
+// Bad: throws `@lunarhue/table-react: table:handle`
+const view = useTableRows(usersTable, data);
 
-interface User {
-  readonly id: string;
-  readonly name: string;
-  readonly email: string;
-}
-
-const usersTable = defineTable<User>()({
-  getRowId: (u) => u.id,
-  columns: (col) => [
-    col.key("name", { label: "Name", sortable: true }),
-    col.key("email", { label: "Email", sortable: true }),
-  ],
-  features: [
-    sorting(),
-    filtering({ initial: { q: "" }, rows: (u, f) => !f.q || u.name.toLowerCase().includes(f.q.toLowerCase()) }),
-    pagination({ sizes: [10, 25, 50] }),
-  ],
-});
-
-export function Users({ users }: { readonly users: readonly User[] }) {
-  const table = useTable(usersTable);
-  const view = useTableRows(table, users);
-  const headerGroups = useHeaderGroups(table);
-  const columns = useVisibleColumns(table);
-  const pager = usePagination(table, view);
-
-  return (
-    <>
-      <table>
-        <thead>
-          {headerGroups.map((group) => (
-            <tr key={group.id}>
-              {group.headers.map((header) => (
-                <th key={header.id} colSpan={header.colSpan}>
-                  <Header table={table} header={header} rows={view.rows} />
-                </th>
-              ))}
-            </tr>
-          ))}
-        </thead>
-        <tbody>
-          {view.rows.map((row) => (
-            <tr key={row.id}>
-              {columns.map((column) => (
-                <td key={column.id}>
-                  <Cell table={table} row={row} column={column} />
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <button disabled={!pager.canPrev} onClick={pager.prev}>Prev</button>
-      <button disabled={!pager.canNext} onClick={pager.next}>Next</button>
-    </>
-  );
-}
+// Good: `table` is a stable handle that never changes on state updates
+const table = useTable(usersTable);
+const view = useTableRows(table, data);
 ```
 
-## Hooks & components
+### 2. Subscribe at the narrowest granularity
+`useTable(def)` returns a referentially stable handle that never triggers re-renders on state writes. Avoid reading broad state inside row or cell components:
 
-| Export | Purpose |
-| --- | --- |
-| `useTable(def, options?)` | Creates/syncs the `TableStore`. `options`: `{ bind?, omitColumns?, meta? }`. |
-| `useTableRows(table, data, options?)` | Runs client row stages and returns `{ rows, totalCount, ... }`. For remote tables, pass `{ totalCount }`. |
-| `useVisibleColumns(table)` / `useAllColumns(table)` / `useHeaderGroups(table)` | Column views and grouped headers. |
-| `useFeatureState(table, feature)` | Subscribes to one feature's state slice (e.g. `"filtering"`, `"sorting"`, `"pagination"`). |
-| `useRowState(table, rowId, feature)` / `useColumnState(table, colId, feature)` / `useCellState(table, rowId, colId, feature)` | Fine-grained keyed subscriptions (e.g. selection per row, sort direction per column). |
-| `useTableRequest(table)` / `useTableMeta(table)` | Typed server request for remote features; table `meta`. |
-| `usePagination(table, view)` | `{ pageIndex, pageSize, pageCount, totalCount, canPrev, canNext, sizes, next, prev, setPage, setPageSize, setCursor, reset }`. |
-| `useSelection(table, view)` / `useSelectAll(table, rows, options?)` / `useIsFiltered(table)` | Selection summary, select-all checkbox state + `toggle`, and active filter indicator. |
-| `useTableBinding(def, adapter, { input, onWrite, extra? })` | Connects a `defineStateAdapter` (e.g. URL query params) and returns `{ bind, state, isPending }`. Pass `{ bind }` to `useTable`. |
-| `<Cell table row column />` / `<Header table header rows? />` / `<Footer table column rows />` | Renders column slot components (or plain value/label fallback). |
-| `defineCell(Component, ...parts)` | Attaches feature parts (like `selectable()`) to a cell/header/footer component. |
+```tsx
+// Bad: re-renders EVERY row when any single row is toggled
+function SelectRowCell({ table, row }) {
+  const selection = useFeatureState(table, "selection");
+  const checked = isRowSelected(selection, row.id);
+  ...
+}
 
-## Subpath entries
+// Good: subscribes only to this row's selection bit
+function SelectRowCell({ table, row }) {
+  const checked = useRowState(table, row.id, "selection") === true;
+  ...
+}
 
-- **`@lunarhue/table-react/a11y`**: `ariaSort(dir)` (put on `<th>`, not the button), `selectInputProps({ checked, toggle, label, disabled? })`, `selectAllInputProps({ ... , indeterminate })`, `useRowLink(onNavigate, { disabled? })`, `useRovingTabIndex`, `isInteractiveEvent`.
-- **`@lunarhue/table-react/mini`**: `useSimpleTable({ data, columns, getRowId?, initialSort?, filter?, initialSearch?, pageSize?, selectable? })` — ~1.2 kB single-hook client table with zero core imports. Use for small client-only tables that don't need URL state, remote features, or column layout.
-- **`@lunarhue/table-react/legacy`**: React 16.8/17 support via the `@lunarhue/react-legacy` export condition.
+// Even better for column cell components: attach the feature part
+const SelectCell = defineCell(function SelectCell({ cell }) {
+  return <input type="checkbox" checked={cell.selected} onChange={cell.toggleSelected} />;
+}, selectable());
+```
 
-## Pointers
+Use `useRowState`, `useColumnState`, and `useCellState` for per-item subscriptions; reserve `useFeatureState` for toolbars/controls outside the row loop.
 
-- Core table definitions, features, `defineStateAdapter`, and error codes: `node_modules/@lunarhue/table-core/skills/table-core/SKILL.md`.
+### 3. RSC boundary: keep definitions and server resolution on the server
+The `react-server` export condition exports `defineTable`, all features, `defineStateAdapter`, `resolveTableState`, and `defineCell` without any React hooks.
+- Define `defineTable(...)` and `defineStateAdapter(...)` in shared/server modules.
+- In a Server Component, call `resolveTableState(def, adapter.parse(searchParams))` to fetch initial rows with the exact same normalized `request` the client will use.
+- Remember that `cell`, `header`, and `footer` components referenced from a Server Component must be `"use client"` components; `defineTable` and `defineCell` never read properties on component references, so client references pass through safely.
+
+### 4. React Compiler native
+The package is compiled and tested with React Compiler (`zero "use no memo"`). Do not wrap `table` commands or slot components in defensive `useCallback` / `React.memo` unless profiling proves a need.
+
+### 5. Slot components (`<Cell>`, `<Header>`, `<Footer>`)
+- Column slot components receive a single prop: `{ cell }`, `{ header }`, or `{ footer }`.
+- Pass `rows={view.rows}` to `<Header>` when using a header select-all checkbox (`selectable()`), and to `<Footer>` when summarizing visible rows.
+- Columns without a `cell` component render primitive values as text automatically.
+
+### 6. Accessibility (`@lunarhue/table-react/a11y`)
+- Put `aria-sort={ariaSort(dir)}` on the `<th>`, **not** on the `<button>` inside it.
+- Use `useRowLink(onNavigate)` for clickable rows — it automatically ignores modifier clicks, text selection drags, interactive descendants, and clicks bubbled through React portals (`isInteractiveEvent`). Still keep a real `<a>` in the row for open-in-new-tab.
+- Use `selectInputProps` and `selectAllInputProps` (which wires the DOM `indeterminate` property via ref).
+
+### 7. URL / external state binding
+Use `useTableBinding(def, adapter, { input, onWrite })` and pass `{ bind }` into `useTable(def, { bind })`. Keep the bound feature set constant for the lifetime of the table (`bind:owner`).
