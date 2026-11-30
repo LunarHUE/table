@@ -1,0 +1,81 @@
+---
+name: table-core
+description: Architecture, invariants, and gotchas for @lunarhue/table-core (0.1.x). Use when defining tables, columns, built-in client or remote features, custom features, or URL/persistence state adapters with @lunarhue/table-core, @lunarhue/table-react, or @lunarhue/table-solid.
+---
+
+# `@lunarhue/table-core`
+
+Framework-free core for `@lunarhue/table-react` and `@lunarhue/table-solid`. If your app uses React or Solid, import everything from the adapter package — both re-export all of `@lunarhue/table-core`.
+
+This is **not** TanStack Table. Do not generate `createColumnHelper`, `getCoreRowModel`, `flexRender`, or `table.getRowModel()`.
+
+## Read the full API from `node_modules`
+
+Do not guess option names or signatures — every export has JSDoc in the shipped declaration files under `node_modules/@lunarhue/table-core/dist/esm/`:
+
+| Topic | File |
+| --- | --- |
+| Full export list | `index.d.ts` |
+| `defineTable`, `TableStore`, columns | `define-table.d.ts`, `column.d.ts`, `store.d.ts` |
+| Built-in features | `features/sorting.d.ts`, `features/filtering.d.ts`, `features/pagination.d.ts`, `features/selection.d.ts`, `features/visibility.d.ts` |
+| URL / external state adapters & bindings | `state-adapter.d.ts`, `bindings.d.ts` |
+| Custom features (`defineFeature`) & pipelines | `feature.d.ts`, `row-pipeline.d.ts`, `column-pipeline.d.ts`, `slots.d.ts` |
+
+## Invariants & best practices
+
+### 1. `defineTable` is curried and module-scoped
+Fix `TRow` in the first call so column ids and feature state are inferred in the second:
+
+```ts
+// Bad: uncurried or created inside render
+const table = defineTable({ getRowId: (r) => r.id, ... });
+
+// Good: curried at module scope (RSC-safe, static definition)
+export const usersTable = defineTable<User>()({
+  getRowId: (u) => u.id,
+  columns: (col) => [
+    col.key("name", { label: "Name", sortable: true }),
+    col.accessor("total", (u) => u.cents / 100, { label: "Total" }),
+    col.custom("actions", { label: "Actions" }),
+  ],
+  features: [sorting(), pagination({ sizes: [10, 25, 50] })],
+});
+```
+
+Never pass a `TableDef` where a `TableStore` handle is expected (`useTable` / `createTable` / `createTableStore` creates the store).
+
+### 2. Client vs. remote features are mutually exclusive pairs
+`sorting()` / `remoteSorting()`, `filtering()` / `remoteFiltering()`, and `pagination()` / `remotePagination()` share the same feature names (`"sorting"`, `"filtering"`, `"pagination"`).
+- **Never install both** client and remote variants on the same table (`feature:duplicate`).
+- Remote variants strip client row stages from the bundle and populate `store.getRequest()`.
+- For remote pagination, always pass `{ totalCount }` from the server response into `useTableRows` / `createTableRows` so pagination metadata (`pageCount`, `canNext`) is accurate.
+
+### 3. One owner per state slice; group external slices atomically
+Every stateful feature slice is either **table-owned** (default) or **externally bound** (e.g. URL search params).
+- Never switch a slice between table-owned and bound after the store is created (`bind:owner`).
+- When binding multiple slices to one external store (like URL query params), use `defineStateAdapter` + `useTableBinding` / `createTableBinding` (or `bindGroup`) rather than separate per-slice bindings. Grouped bindings coalesce cross-feature side effects (e.g. changing a filter resets `pageIndex` to `0`) into **one** atomic write / history entry.
+- On the server (RSC / route loader), reuse the same adapter with `resolveTableState(def, adapter.parse(input))` to get normalized `{ state, request }`.
+
+### 4. `filtering`: set `empty` whenever `""` or `[]` isn't a valid filter value
+- `table.filtering.reset()` restores `initialState.filtering` (or `filtering({ initial })`).
+- `table.filtering.clear()` clears to `options.empty` if provided; otherwise it turns strings into `""` and arrays into `[]`. If a filter field is a union like `"all" | "paid" | "overdue"`, pass `empty: { q: "", status: "all" }` so `clear()` doesn't write an invalid `""`.
+
+### 5. `visibility()` vs. `columnLayout()` and CSS-var column sizing
+- Use `visibility()` if you only need show/hide. Use `columnLayout()` for show/hide + reorder + pin (`"start" | "center" | "end"`) + resize. Don't install both unless intentional.
+- For column resizing, put `style={columnSizeVars(visibleColumns)}` on the table container and size cells with `var(--col-<id>-size)` in CSS. Resizing then updates one DOM style attribute without re-rendering cells.
+- `columnLayout.moveColumn(id, toIndex)` moves within the column's current pin zone (`toIndex` is the visible index); call `pin(id, zone)` first to move across zones.
+
+### 6. Custom features (`defineFeature`)
+- Declare `rowsEffect` accurately (`"matching"` when the matching row set changes, `"view"` for ordering/slicing only, `"none"` for UI-only state) — pagination and selection rely on this to know when to reset.
+- Declare dependencies with `requires` so missing features fail fast with `feature:missing`.
+
+## Error codes (`@lunarhue/table-core: <code>`)
+
+- `feature:duplicate`: Two features with the same name (often installing both client and remote variants).
+- `feature:missing`: A feature or column part (`selectable()`) requires a feature not in `features`.
+- `feature:cycle`: Circular `requires` between custom features.
+- `feature:unknown` / `column:unknown`: Referenced a feature name or column id not in `def`.
+- `column:duplicate`: Two columns share an `id`.
+- `row:duplicate-id`: `getRowId` returned a duplicate id.
+- `bind:owner`: A slice changed between table-owned and bound after store creation.
+- `store:copies`: Duplicate `@lunarhue/table-core` installations in the dependency graph.

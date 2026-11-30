@@ -1,0 +1,88 @@
+---
+name: table-solid
+description: Architecture, Solid 2 reactivity rules, and gotchas for @lunarhue/table-solid (0.1.x). Use when building, refactoring, or reviewing Solid 2 tables with @lunarhue/table-solid.
+---
+
+# `@lunarhue/table-solid`
+
+Headless Solid 2 table adapter over `@lunarhue/table-core` (requires `solid-js@^2.0.0` and `@solidjs/web@^2.0.0`). It re-exports everything from `@lunarhue/table-core`, so import definitions, features, primitives, and components from `@lunarhue/table-solid`.
+
+This is **not** TanStack Table and **not** Solid 1.x. Also check `node_modules/solid-js/skills/solid-2.0/SKILL.md` for Solid 2 reactivity rules.
+
+## Read the full API from `node_modules`
+
+Do not guess primitive signatures or return shapes — read the JSDoc-annotated types directly:
+
+| Topic | Type declarations in `node_modules` |
+| --- | --- |
+| All Solid primitives, `<Cell>`, `<Header>`, `<Footer>`, `createTableBinding`, `defineCell` | `node_modules/@lunarhue/table-solid/dist/esm/index.d.ts` |
+| Core definitions, features, `defineStateAdapter`, error codes | `node_modules/@lunarhue/table-core/dist/esm/index.d.ts` and `node_modules/@lunarhue/table-core/skills/table-core/SKILL.md` |
+
+## Invariants & best practices
+
+### 1. Pass the store handle from `createTable`, never the `TableDef`
+```tsx
+// Bad: throws `@lunarhue/table-solid: table:handle`
+const view = createTableRows(usersTable, () => props.users);
+
+// Good
+const table = createTable(usersTable);
+const view = createTableRows(table, () => props.users);
+```
+
+### 2. Pass reactive data and options as accessors
+`createTable` and `createTableRows` run once per component owner. Passing a plain value snapshots it once and will not react to prop or signal changes:
+
+```tsx
+// Bad: never updates when props.users, props.total, or bind() change
+const table = createTable(def, { bind: bind(), omitColumns: props.omit });
+const view = createTableRows(table, props.users, { totalCount: props.total });
+
+// Good: wrap reactive inputs in accessors
+const table = createTable(def, () => ({ bind: bind(), omitColumns: props.omit, meta: props.meta }));
+const view = createTableRows(table, () => props.users, () => ({ totalCount: props.total }));
+```
+
+### 3. Never destructure `props` or reactive control objects
+- Slot components (`cell`, `header`, `footer`) receive one prop (`props.cell`, `props.header`, `props.footer`) whose members are reactive getters. Read `props.cell.value` inside JSX/memos — never `const { value } = props.cell`.
+- `createPagination(table, view)` and `createSelectAll(table, rows)` return objects with **reactive getters** (`pager.pageIndex`, `pager.canNext`, `selectAll.checked`, `selectAll.indeterminate`) and **stable zero-arg commands** (`pager.next`, `pager.prev`, `selectAll.toggle`). Reading `pager.canNext` in JSX tracks reactively; destructuring `const { canNext } = pager` reads it once and breaks updates.
+
+```tsx
+// Bad: breaks reactivity in Solid 2
+function AmountCell({ cell }: { readonly cell: CellApi<number, Invoice> }) {
+  return <span>{cell.value}</span>;
+}
+
+// Good
+function AmountCell(props: { readonly cell: CellApi<number, Invoice> }) {
+  return <span>{props.cell.value}</span>;
+}
+```
+
+### 4. Use keyed `<For>` for columns and headers
+In Solid 2, `<For each={xs} keyed={(item) => item.id}>` passes an accessor for the item (`column()`, `header()`). Keying by `id` preserves cell instances when columns are reordered, pinned, or resized:
+
+```tsx
+<For each={view().rows}>
+  {(row) => (
+    <tr>
+      <For each={columns()} keyed={(column) => column.id}>
+        {(column) => (
+          <td>
+            <Cell table={table} row={row} column={column()} />
+          </td>
+        )}
+      </For>
+    </tr>
+  )}
+</For>
+```
+
+### 5. Subscribe per-row / per-column, not to whole feature slices inside rows
+Each primitive mirrors one store snapshot in a signal for the life of its owner.
+- Use `createRowState(table, row.id, "selection")`, `createColumnState(table, col.id, "sorting")`, or `createCellState(...)` inside rows/headers — toggling one row wakes only that row's signal, not other rows or the row list.
+- Or attach feature parts with `defineCell(SelectCell, selectable())` so `<Cell>` wires `props.cell.selected` and `props.cell.toggleSelected` with per-row reactivity automatically.
+- Key arguments to `createRowState` / `createColumnState` / `createCellState` accept either static strings or accessors.
+
+### 6. SSR behavior
+On the server (`isServer`), every primitive reads the table's initial snapshot and subscribes to nothing; `createTable` applies only its initial options. For URL-driven SSR, pass the server search string into `createTableBinding(def, adapter, { input: () => search(), onWrite })` or pre-resolve on the server with `resolveTableState`.

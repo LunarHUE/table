@@ -3,7 +3,7 @@
   "license": "MIT",
   "version": "0.1.0",
   "description": "Headless tables for React.",
-  "keywords": ["table", "data-grid", "headless", "react", "react-hooks", "typescript"],
+  "keywords": ["table", "data-grid", "headless", "react", "react-hooks", "typescript", "tanstack-intent"],
   "homepage": "https://github.com/LunarHUE/table#readme",
   "bugs": "https://github.com/LunarHUE/table/issues",
   "type": "module",
@@ -17,7 +17,8 @@
     "dist",
     "a11y",
     "mini",
-    "legacy"
+    "legacy",
+    "skills"
   ],
   "main": "./dist/cjs/index.js",
   "module": "./dist/esm/index.js",

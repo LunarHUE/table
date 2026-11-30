@@ -3,7 +3,7 @@
   "license": "MIT",
   "version": "0.1.0",
   "description": "Headless tables for Solid.",
-  "keywords": ["table", "data-grid", "headless", "solid", "solid-js", "typescript"],
+  "keywords": ["table", "data-grid", "headless", "solid", "solid-js", "typescript", "tanstack-intent"],
   "homepage": "https://github.com/LunarHUE/table#readme",
   "bugs": "https://github.com/LunarHUE/table/issues",
   "type": "module",
@@ -14,7 +14,8 @@
     "directory": "packages/solid"
   },
   "files": [
-    "dist"
+    "dist",
+    "skills"
   ],
   "main": "./dist/cjs/index.js",
   "module": "./dist/esm/index.js",
