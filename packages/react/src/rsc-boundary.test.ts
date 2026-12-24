@@ -204,7 +204,7 @@ describe("the server entry", () => {
     expect(names.filter((name) => /^use[A-Z]/.test(name))).toEqual([]);
     expect(names).not.toContain("Cell");
     expect(names).not.toContain("Header");
-    for (const name of ["defineTable", "defineColumn", "defineCell", "withProps", "selectable", "remoteSorting"]) {
+    for (const name of ["defineTable", "defineColumn", "defineCell", "defineRenderers", "withProps", "selectable", "remoteSorting"]) {
       expect(names).toContain(name);
     }
   });
@@ -228,7 +228,7 @@ describe("the server entry", () => {
         }
       }
     }
-    expect(seen).toEqual(new Set(["./server.ts", "./define-cell.ts"]));
+    expect(seen).toEqual(new Set(["./server.ts", "./define-cell.ts", "./renderers.ts"]));
     expect(reactImports).toEqual([]);
   });
 });

@@ -1,3 +1,4 @@
+import { withColumnSlots } from "./slots.js";
 import { describe, expect, it } from "vitest";
 import { columnBuilder, defineColumn, defineColumns, withProps } from "./column.js";
 import { defineFeature, part } from "./feature.js";
@@ -86,4 +87,28 @@ describe("client references", () => {
     expect(typeof Bound).toBe("function");
     expect([...cell.reads, ...header.reads, ...footer.reads]).toEqual([]);
   });
+});
+
+it("shares accessors and defaults across independent presentations without inspecting components", () => {
+  const { reference, reads } = clientReference();
+  const columns = defineColumns<User>()((col) => [
+    col.key("name", { sortable: true, header: reference, cell: Money }),
+    col.key("age"),
+  ]);
+  const override = { cell: reference, id: "wrong", sortable: false };
+  const inventory = withColumnSlots(columns, { name: override });
+  const picker = withColumnSlots(columns, { name: { footer: reference } });
+  expect(Object.isFrozen(inventory)).toBe(true);
+  expect(Object.isFrozen(inventory[0])).toBe(true);
+  expect(inventory[0].id).toBe("name");
+  expect(inventory[0].sortable).toBe(true);
+  expect(inventory[0].getValue).toBe(columns[0].getValue);
+  expect(inventory[0].cell === reference).toBe(true);
+  expect(inventory[0].header === reference).toBe(true);
+  expect(inventory[1]).toBe(columns[1]);
+  expect(picker[0].footer === reference).toBe(true);
+  expect(picker[0].cell).toBe(Money);
+  expect(columns[0].cell).toBe(Money);
+  expect(columns[0].footer).toBeUndefined();
+  expect(reads).toEqual([]);
 });

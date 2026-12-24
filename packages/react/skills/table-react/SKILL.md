@@ -66,7 +66,7 @@ const SelectCell = defineCell(function SelectCell({ cell }) {
 Use `useRowState`, `useColumnState`, and `useCellState` for per-item subscriptions; reserve `useFeatureState` for toolbars/controls outside the row loop.
 
 ### 3. RSC boundary: keep definitions and server resolution on the server
-The `react-server` export condition exports `defineTable`, all features, `defineStateAdapter`, `resolveTableState`, and `defineCell` without any React hooks.
+The `react-server` export condition exports `defineTable`, all features, `defineStateAdapter`, `resolveTableState`, `defineCell` and `defineRenderers` without any React hooks.
 - Define `defineTable(...)` and `defineStateAdapter(...)` in shared/server modules.
 - In a Server Component, call `resolveTableState(def, adapter.parse(searchParams))` to fetch initial rows with the exact same normalized `request` the client will use.
 - Remember that `cell`, `header`, and `footer` components referenced from a Server Component must be `"use client"` components; `defineTable` and `defineCell` never read properties on component references, so client references pass through safely.
@@ -75,6 +75,7 @@ The `react-server` export condition exports `defineTable`, all features, `define
 The package is compiled and tested with React Compiler (`zero "use no memo"`). Do not wrap `table` commands or slot components in defensive `useCallback` / `React.memo` unless profiling proves a need.
 
 ### 5. Slot components (`<Cell>`, `<Header>`, `<Footer>`)
+- Use `defineRenderers(columns)({ name: { cell: NameCell } })` for checked slot props. Pass the returned columns to `defineTable`. Direct column options leave slots unchecked.
 - Column slot components receive a single prop: `{ cell }`, `{ header }`, or `{ footer }`.
 - Pass `rows={view.rows}` to `<Header>` when using a header select-all checkbox (`selectable()`), and to `<Footer>` when summarizing visible rows.
 - Columns without a `cell` component render primitive values as text automatically.

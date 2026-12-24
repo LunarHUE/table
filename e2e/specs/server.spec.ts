@@ -16,6 +16,11 @@ test.describe("before any script runs", () => {
       for (const text of texts) await expect(page.getByText(text, { exact: true })).toBeVisible();
       // The probe fills only once the page is live.
       await expect(page.getByTestId(testIds.probe)).toBeEmpty();
+      if (scenario.id === "columns") {
+        const name = nameCells(page).first().locator("span");
+        await expect(name).toBeVisible();
+        await expect(name).not.toHaveAttribute("title");
+      }
     });
   }
 
@@ -36,6 +41,9 @@ for (const scenario of scenarios) {
     expect(problems).toEqual([]);
     // Hydration kept the server's rows.
     await expect(nameCells(page)).toHaveText([...scenario.server.rows]);
+    if (scenario.id === "columns") {
+      await expect(nameCells(page).first().locator("span")).toHaveAttribute("title", people[0]!.email);
+    }
   });
 }
 

@@ -48,3 +48,4 @@ export {
   type HeaderApi,
   type HeaderProps,
 } from "./cell.js";
+export { defineRenderers } from "./renderers.js";

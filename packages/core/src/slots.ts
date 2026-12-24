@@ -1,7 +1,8 @@
+import type { AnyColumn, Column } from "./column.js";
 import type { ColumnView, HeaderCell } from "./column-pipeline.js";
 import type { Table } from "./define-table.js";
 import type { AnyFeaturePart } from "./feature.js";
-import type { SelectionScope } from "./features/selection.js";
+import type { SelectionCellApi, SelectionHeaderApi, SelectionScope } from "./features/selection.js";
 import type { Row } from "./row-pipeline.js";
 
 // Shared slot types and feature-part attachment helpers used by both the
@@ -95,3 +96,41 @@ export const footerValues = <TRow>(column: ColumnView<TRow>, rows: readonly Row<
   }
   return out;
 };
+
+// Infer across the tuple so a row-agnostic defineColumn can use its siblings' row type.
+type Rows<C extends AnyColumn> = [C] extends [Column<infer R>] ? R : never;
+
+type SelectionPart<C extends AnyColumn, Api> =
+  Extract<NonNullable<C["parts"]>[number], { readonly feature: "selection" }> extends never ? NoPartApi : Api;
+
+/** Props the adapters supply to each slot, keyed by column id. */
+export type ColumnSlotProps<C extends AnyColumn> = {
+  readonly [K in C as K["id"]]: {
+    readonly cell: { readonly cell: CellApi<Required<K>["~value"], Rows<C>, SelectionPart<K, SelectionCellApi>> };
+    readonly header: { readonly header: HeaderApi<Rows<C>, SelectionPart<K, SelectionHeaderApi>> };
+    readonly footer: { readonly footer: FooterApi<Required<K>["~value"], Rows<C>> };
+  };
+};
+
+type SlotValues = Pick<AnyColumn, "cell" | "header" | "footer">;
+
+/** Copies only slot overrides onto columns. Adapters check component types before calling this. */
+export function withColumnSlots<const C extends readonly AnyColumn[]>(
+  columns: C,
+  byId: Readonly<Record<string, SlotValues | undefined>>,
+): Readonly<C> {
+  const result = columns.map((column) => {
+    if (!Object.prototype.hasOwnProperty.call(byId, column.id)) return column;
+    const slots = byId[column.id];
+    if (!slots) return column;
+    return Object.freeze({
+      ...column,
+      cell: slots.cell ?? column.cell,
+      header: slots.header ?? column.header,
+      footer: slots.footer ?? column.footer,
+    });
+  });
+  // map preserves the tuple order and only replaces opaque component slots.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  return Object.freeze(result) as unknown as Readonly<C>;
+}

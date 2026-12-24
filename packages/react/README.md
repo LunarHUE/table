@@ -62,3 +62,35 @@ Additional entries:
 - `@lunarhue/table-react/a11y` — accessible props and helpers (`ariaSort`, `selectInputProps`, `selectAllInputProps`, `useRowLink`, `useRovingTabIndex`, `isInteractiveEvent`).
 - `@lunarhue/table-react/mini` — `useSimpleTable`, a ~1.2 kB single-hook client table with zero core imports.
 - `@lunarhue/table-react/legacy` — React 16.8/17 fallbacks for `useSyncExternalStore`, `useId`, and `useTransition`.
+
+## Share columns across views
+
+Keep accessors and sorting in a plain TypeScript module with `defineColumns`.
+In the view, call `defineRenderers` once and reuse it for each presentation.
+
+```tsx
+const columns = defineColumns<Server>()((col) => [
+  col.key("hostname", { sortable: true }),
+  col.key("status"),
+])
+
+const render = defineRenderers(columns)
+const inventory = render({
+  hostname: { cell: HostnameCell },
+  status: { cell: StatusBadge, header: StatusHeader },
+})
+const picker = render({
+  hostname: { cell: (props) => <strong>{props.cell.value}</strong> },
+})
+
+const table = defineTable<Server>()({
+  getRowId: (server) => server.id,
+  columns: inventory,
+  features: [sorting()],
+})
+```
+
+Each call returns frozen columns. Omitted slots keep their original components.
+The map checks column IDs and the props for `cell`, `header` and `footer`.
+Put `parts: [selectable()]` on a column to infer its selection controls.
+Direct slot assignments in core column options remain unchecked.

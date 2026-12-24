@@ -161,6 +161,8 @@ export {
   footerValues,
   partsOf,
   selectionScopeOf,
+  withColumnSlots,
+  type ColumnSlotProps,
   type CellApi,
   type FooterApi,
   type HeaderApi,
