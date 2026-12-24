@@ -27,7 +27,10 @@ type ExtraOption<TExtra> = [TExtra] extends [void]
 export type CreateTableBindingOptions<TInput, TExtra, TOutput> = {
   /** Reactive accessor (or static value) of the external source to parse. */
   readonly input: TInput | Accessor<TInput>;
-  /** Called once per atomic table update with the value `adapter.serialize` produced. */
+  /**
+   * Receives each serialized update. Reflect it in `input` synchronously if
+   * possible. Pending writes compose only until a queued microtask clears them.
+   */
   onWrite(this: void, output: TOutput): void;
 } & ExtraOption<TExtra>;
 
@@ -66,6 +69,13 @@ const stabilize = (prev: Values | undefined, next: Values, keys: readonly string
  * Binds the features an adapter manages (intersected with the stateful
  * features installed on `def`) to a reactive Solid source such as router
  * search params. On the server it subscribes to nothing and resolves once.
+ *
+ * Commands in one synchronous handler build on earlier writes. A microtask
+ * clears the pending state. After that, a sort can drop a preceding filter
+ * if `input` still has the old search params. Reads follow `input` throughout.
+ * For async navigation, use a local signal as `input` and update it in
+ * `onWrite` before navigating. Reconcile it with the router on cancellation,
+ * rejection or history changes. Ignore completions of superseded navigations.
  */
 export function createTableBinding<
   TDef extends AnyTableDef,

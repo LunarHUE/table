@@ -86,3 +86,8 @@ Each primitive mirrors one store snapshot in a signal for the life of its owner.
 
 ### 6. SSR behavior
 On the server (`isServer`), every primitive reads the table's initial snapshot and subscribes to nothing; `createTable` applies only its initial options. For URL-driven SSR, pass the server search string into `createTableBinding(def, adapter, { input: () => search(), onWrite })` or pre-resolve on the server with `resolveTableState`.
+
+### 7. Keep router input current
+`createTableBinding` combines writes in one synchronous handler. A microtask clears pending writes. If the router still exposes the previous search params after an `await`, sorting can lose a filter you just set. Reads also follow `input`.
+
+For async navigation, pass a local signal as `input`. In `onWrite`, update that signal synchronously with the search params in the format the adapter parses, then navigate. Keep the latest request until the router confirms it. Ignore stale completions and restore the actual URL on rejection, cancellation, Back or Forward.
