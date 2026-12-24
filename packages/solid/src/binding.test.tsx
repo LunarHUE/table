@@ -69,6 +69,23 @@ const appUrl = defineStateAdapter({
   },
 });
 
+// A binding whose `input` follows `onWrite` only when `mirror` is set.
+const setupRouterBinding = (mirror: boolean) =>
+  createRoot((dispose) => {
+    const writes: string[] = [];
+    const [search, setSearch] = createSignal<Readonly<Record<string, string | undefined>>>({});
+    const { bind } = createTableBinding(usersTable, appUrl, {
+      input: search,
+      onWrite(sp) {
+        writes.push(sp.toString());
+        if (mirror) setSearch(Object.fromEntries(sp));
+      },
+    });
+    const table = createTable(usersTable, () => ({ bind: bind() }));
+    flush();
+    return { dispose, table, writes };
+  });
+
 describe("createTableBinding", () => {
   it("syncs reactively with a signal source and emits atomic filter + page reset writes", () => {
     createRoot((dispose) => {
@@ -169,6 +186,37 @@ describe("createTableBinding", () => {
       expect(picked().mode).toBe("all");
       expect(writes).toEqual([]);
 
+      dispose();
+    });
+  });
+
+  describe("when the router commits after onWrite returns", () => {
+    it("composes writes in one synchronous handler, even across a flush", () => {
+      const { dispose, table, writes } = setupRouterBinding(false);
+      table.filtering.set("q", "ada");
+      flush();
+      table.sorting.set("name", "asc");
+      expect(writes).toEqual(["q=ada", "sort=name.asc&q=ada"]);
+      dispose();
+    });
+
+    it("starts from the lagging input again after a microtask", async () => {
+      const { dispose, table, writes } = setupRouterBinding(false);
+      table.filtering.set("q", "ada");
+      expect(table.filtering.get()).toEqual({ q: "" });
+      await Promise.resolve();
+      table.sorting.set("name", "asc");
+      expect(writes).toEqual(["q=ada", "sort=name.asc"]);
+      dispose();
+    });
+
+    it("keeps earlier writes when onWrite sets a local input signal", async () => {
+      const { dispose, table, writes } = setupRouterBinding(true);
+      table.filtering.set("q", "ada");
+      await Promise.resolve();
+      expect(table.filtering.get()).toEqual({ q: "ada" });
+      table.sorting.set("name", "asc");
+      expect(writes).toEqual(["q=ada", "sort=name.asc&q=ada"]);
       dispose();
     });
   });

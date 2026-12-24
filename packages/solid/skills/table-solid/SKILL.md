@@ -44,6 +44,7 @@ const view = createTableRows(table, () => props.users, () => ({ totalCount: prop
 ```
 
 ### 3. Never destructure `props` or reactive control objects
+- Use `defineRenderers(columns)({ name: { cell: NameCell } })` for checked slot props. Pass the returned columns to `defineTable`. Direct column options leave slots unchecked.
 - Slot components (`cell`, `header`, `footer`) receive one prop (`props.cell`, `props.header`, `props.footer`) whose members are reactive getters. Read `props.cell.value` inside JSX/memos — never `const { value } = props.cell`.
 - `createPagination(table, view)` and `createSelectAll(table, rows)` return objects with **reactive getters** (`pager.pageIndex`, `pager.canNext`, `selectAll.checked`, `selectAll.indeterminate`) and **stable zero-arg commands** (`pager.next`, `pager.prev`, `selectAll.toggle`). Reading `pager.canNext` in JSX tracks reactively; destructuring `const { canNext } = pager` reads it once and breaks updates.
 
@@ -86,3 +87,27 @@ Each primitive mirrors one store snapshot in a signal for the life of its owner.
 
 ### 6. SSR behavior
 On the server (`isServer`), every primitive reads the table's initial snapshot and subscribes to nothing; `createTable` applies only its initial options. For URL-driven SSR, pass the server search string into `createTableBinding(def, adapter, { input: () => search(), onWrite })` or pre-resolve on the server with `resolveTableState`.
+
+### 7. Update `input` synchronously in `onWrite`
+Writes in one synchronous handler build on each other. A microtask then clears the pending state, so a later write starts from `input` again. If an async router still exposes the old search params, a sort drops the filter set before it. Reads such as `table.filtering.get()` also return the old values until `input` changes.
+
+For async navigation, pass a local signal as `input` and set it before navigating:
+
+```tsx
+// Bad: router.search() stays old until the navigation commits
+createTableBinding(def, adapter, { input: () => router.search(), onWrite: (sp) => router.navigate(sp) });
+
+// Good: the next write sees this one
+const [search, setSearch] = createSignal(router.search());
+createTableBinding(def, adapter, {
+  input: search,
+  onWrite(sp) {
+    setSearch(Object.fromEntries(sp)); // the shape adapter.parse reads
+    router.navigate(sp);
+  },
+});
+```
+
+`router` stands for your router's API. The local signal also has to follow the router:
+- Set it back to the router's search params when the latest navigation fails or is cancelled, and on Back, Forward or a link.
+- Ignore the results of superseded navigations, so an older one can't overwrite a newer write.

@@ -2,6 +2,10 @@ import type { ReactNode } from "react";
 import { describe, expectTypeOf, it } from "vitest";
 import {
   defineCell,
+  defineColumn,
+  defineColumns,
+  defineRenderers,
+  defineTable,
   hasFeature,
   pagination,
   selectable,
@@ -15,6 +19,7 @@ import {
   useTableRequest,
   useTableRows,
   type CellApi,
+  type FooterApi,
   type ColumnView,
   type HeaderApi,
   type HeaderCell,
@@ -29,7 +34,7 @@ import {
   type TableRowsView,
   type TableStore,
 } from "./index.js";
-import { userTable, type User } from "./test/fixtures.js";
+import { DateCell, userTable, type User } from "./test/fixtures.js";
 
 type Pagination = ReturnType<typeof pagination>;
 
@@ -107,5 +112,46 @@ describe("cell APIs", () => {
     // @ts-expect-error -- a part, not a config object.
     defineCell(SelectCell, { scope: "page" });
     expectTypeOf<SortDir>().toEqualTypeOf<"asc" | "desc" | false>();
+  });
+});
+
+describe("defineRenderers", () => {
+  const columns = defineColumns<User>()((col) => [
+    defineColumn("select", { parts: [selectable()] }),
+    col.key("name", { sortable: true }),
+    col.accessor("year", (user) => user.joined.getFullYear()),
+  ]);
+  const render = defineRenderers(columns);
+
+  it("infers each slot and keeps the table's sorting and feature checks", () => {
+    const presented = render({
+      select: {
+        cell: (props) => {
+          expectTypeOf(props.cell.row.original).toEqualTypeOf<User>();
+          expectTypeOf(props.cell.selected).toEqualTypeOf<boolean>();
+          return null;
+        },
+        header: (props) => <button onClick={props.header.toggle} />,
+      },
+      name: { cell: (props) => props.cell.value.toUpperCase() },
+      year: { footer: (props) => props.footer.values.map((year) => year.toFixed()).join() },
+    });
+    expectTypeOf(presented).toEqualTypeOf<typeof columns>();
+    // @ts-expect-error The selection part still requires selection.
+    defineTable<User>()({ columns: presented, getRowId: (user) => user.id });
+    // @ts-expect-error Unknown column.
+    render({ missing: { cell: DateCell } });
+    // @ts-expect-error A name is a string.
+    render({ name: { cell: DateCell } });
+    // @ts-expect-error No selection part on name.
+    render({ name: { header: (props: { header: HeaderApi<User, SelectionHeaderApi> }) => props.header.checked } });
+    // @ts-expect-error A footer receives footer props.
+    render({ year: { footer: DateCell } });
+    // @ts-expect-error Slots must be explicit.
+    render({ name: () => null });
+    // @ts-expect-error The accessor returns numbers.
+    render({ year: { footer: (props: { footer: FooterApi<string, User> }) => props.footer.values.join() } });
+    // @ts-expect-error A component is required.
+    render({ name: { cell: 42 } });
   });
 });

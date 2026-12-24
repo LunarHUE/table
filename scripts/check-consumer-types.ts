@@ -84,6 +84,7 @@ import {
   Header,
   defineCell,
   defineStateAdapter,
+  defineRenderers,
   defineTable,
   pagination,
   selectable,
@@ -136,6 +137,11 @@ export const usersTable = defineTable<User>()({
   features: [sorting(), pagination({ sizes: [10, 25] }), selection()],
 });
 
+export const presented = defineRenderers(usersTable.columns)({
+  select: { cell: SelectCell, header: SelectHeader },
+  score: { footer: ScoreFooter },
+});
+
 export const appUrl = defineStateAdapter({
   features: ["sorting", "pagination"] as const,
   parse: (_raw: string) => ({}),
@@ -168,6 +174,7 @@ import {
   createVisibleColumns,
   defineCell,
   defineStateAdapter,
+  defineRenderers,
   defineTable,
   pagination,
   selectable,
@@ -206,6 +213,11 @@ export const usersTable = defineTable<User>()({
     col.key("score", { label: "Score", sortable: true, footer: ScoreFooter }),
   ],
   features: [sorting(), pagination({ sizes: [10, 25] }), selection()],
+});
+
+export const presented = defineRenderers(usersTable.columns)({
+  select: { cell: SelectCell, header: SelectHeader },
+  score: { footer: ScoreFooter },
 });
 
 export const appUrl = defineStateAdapter({

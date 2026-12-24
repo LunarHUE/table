@@ -1,14 +1,27 @@
-import { type ColumnZone, columnSizeVars, useAllColumns, useTable, useTableRows, useVisibleColumns } from "@lunarhue/table-react";
-import { columnsRows, columnsTable, columnWidth, defaultWidth, testIds, widenBy } from "@lunarhue/table-e2e/contract";
+import { defineRenderers, defineTable, type ColumnZone, columnSizeVars, useAllColumns, useTable, useTableRows, useVisibleColumns } from "@lunarhue/table-react";
+import { type Person, columnsRows, columnsTable, columnWidth, defaultWidth, testIds, widenBy } from "@lunarhue/table-e2e/contract";
 import type { CSSProperties } from "react";
 import { DataCells, labelOf, Probe } from "../parts.js";
+
+const presentation = defineTable<Person>()({
+  ...columnsTable,
+  columns: defineRenderers(columnsTable.columns)({
+    name: {
+      cell: ({ cell }) => (
+        <span ref={(element) => {
+          if (element) element.title = cell.row.original.email;
+        }}>{cell.value}</span>
+      ),
+    },
+  }),
+});
 
 const zones: readonly ColumnZone[] = ["start", "center", "end"];
 
 const isZone = (value: string): value is ColumnZone => (zones as readonly string[]).includes(value);
 
 export function ColumnsPage() {
-  const table = useTable(columnsTable);
+  const table = useTable(presentation);
   const view = useTableRows(table, columnsRows);
   const visible = useVisibleColumns(table);
   const all = useAllColumns(table);

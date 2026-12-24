@@ -59,3 +59,35 @@ arguments, so it can go straight into `onClick` or `onChange`.
 to `omitColumns`, `meta` and controlled feature bindings to the table. On the
 server every primitive reads the table's server snapshot and subscribes to
 nothing.
+
+## Share columns across views
+
+Keep accessors and sorting in a plain TypeScript module with `defineColumns`.
+In the view, call `defineRenderers` once and reuse it for each presentation.
+
+```tsx
+const columns = defineColumns<Server>()((col) => [
+  col.key("hostname", { sortable: true }),
+  col.key("status"),
+])
+
+const render = defineRenderers(columns)
+const inventory = render({
+  hostname: { cell: HostnameCell },
+  status: { cell: StatusBadge, header: StatusHeader },
+})
+const picker = render({
+  hostname: { cell: (props) => <strong>{props.cell.value}</strong> },
+})
+
+const table = defineTable<Server>()({
+  getRowId: (server) => server.id,
+  columns: inventory,
+  features: [sorting()],
+})
+```
+
+Each call returns frozen columns. Omitted slots keep their original components.
+The map checks column IDs and the props for `cell`, `header` and `footer`.
+Put `parts: [selectable()]` on a column to infer its selection controls.
+Direct slot assignments in core column options remain unchecked.

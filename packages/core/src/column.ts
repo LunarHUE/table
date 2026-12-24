@@ -36,11 +36,11 @@ export interface Column<
   readonly meta?: TMeta;
   /** Reads the column's value from a row. Columns that show no row data, such as row actions, have none. */
   readonly getValue?: (row: TRow) => TValue;
-  /** The component for the column's cells. Adapters give it a type. */
+  /** The component for the column's cells. Typed `unknown`, so TypeScript accepts any value. */
   readonly cell?: unknown;
-  /** The component for the column's header. Adapters give it a type. */
+  /** The component for the column's header. Typed `unknown`, so TypeScript accepts any value. */
   readonly header?: unknown;
-  /** The component for the column's footer. Adapters give it a type. */
+  /** The component for the column's footer. Typed `unknown`, so TypeScript accepts any value. */
   readonly footer?: unknown;
   readonly "~row"?: (row: TRow) => void;
   readonly "~value"?: TValue;
@@ -52,7 +52,11 @@ export interface Column<
  */
 export type AnyColumn<TRow = never> = Column<TRow>;
 
-/** What a column helper takes besides the id and the accessor. */
+/**
+ * What a column helper takes besides the id and the accessor. TypeScript
+ * doesn't check that `cell`, `header` and `footer` are components, or that
+ * their props fit the column.
+ */
 export interface ColumnOptions<
   TSortable extends boolean = boolean,
   TParts extends readonly AnyFeaturePart[] = readonly AnyFeaturePart[],
@@ -66,8 +70,11 @@ export interface ColumnOptions<
   /** Feature parts for the column, such as `selectable()`. The table must install their features. */
   readonly parts?: TParts;
   readonly meta?: TMeta;
+  /** The component for the column's cells. Typed `unknown`, so TypeScript accepts any value. */
   readonly cell?: unknown;
+  /** The component for the column's header. Typed `unknown`, so TypeScript accepts any value. */
   readonly header?: unknown;
+  /** The component for the column's footer. Typed `unknown`, so TypeScript accepts any value. */
   readonly footer?: unknown;
 }
 

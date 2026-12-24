@@ -1,4 +1,4 @@
-import { columnsRows, columnsTable, columnWidth, defaultWidth, testIds, widenBy } from "@lunarhue/table-e2e/contract";
+import { type Person, columnsRows, columnsTable, columnWidth, defaultWidth, testIds, widenBy } from "@lunarhue/table-e2e/contract";
 import {
   type ColumnZone,
   columnSizeVars,
@@ -6,16 +6,31 @@ import {
   createTable,
   createTableRows,
   createVisibleColumns,
+  defineRenderers,
+  defineTable,
 } from "@lunarhue/table-solid";
 import { For } from "solid-js";
 import { DataCells, labelOf, Probe } from "../parts.js";
+
+const presentation = defineTable<Person>()({
+  ...columnsTable,
+  columns: defineRenderers(columnsTable.columns)({
+    name: {
+      cell: (props) => (
+        <span ref={(element) => {
+          element.title = props.cell.row.original.email;
+        }}>{props.cell.value}</span>
+      ),
+    },
+  }),
+});
 
 const zones: readonly ColumnZone[] = ["start", "center", "end"];
 
 const isZone = (value: string): value is ColumnZone => (zones as readonly string[]).includes(value);
 
 export function ColumnsPage() {
-  const table = createTable(columnsTable);
+  const table = createTable(presentation);
   const view = createTableRows(table, () => columnsRows);
   const visible = createVisibleColumns(table);
   const all = createAllColumns(table);
