@@ -28,8 +28,10 @@ export type CreateTableBindingOptions<TInput, TExtra, TOutput> = {
   /** Reactive accessor (or static value) of the external source to parse. */
   readonly input: TInput | Accessor<TInput>;
   /**
-   * Receives each serialized update. Reflect it in `input` synchronously if
-   * possible. Pending writes compose only until a queued microtask clears them.
+   * Receives each serialized update. Update `input` before this returns.
+   * Otherwise the update stays pending for one microtask, and later writes
+   * start from the old `input` and can drop it. See `createTableBinding` for
+   * async routers.
    */
   onWrite(this: void, output: TOutput): void;
 } & ExtraOption<TExtra>;
@@ -70,12 +72,15 @@ const stabilize = (prev: Values | undefined, next: Values, keys: readonly string
  * features installed on `def`) to a reactive Solid source such as router
  * search params. On the server it subscribes to nothing and resolves once.
  *
- * Commands in one synchronous handler build on earlier writes. A microtask
- * clears the pending state. After that, a sort can drop a preceding filter
- * if `input` still has the old search params. Reads follow `input` throughout.
- * For async navigation, use a local signal as `input` and update it in
- * `onWrite` before navigating. Reconcile it with the router on cancellation,
- * rejection or history changes. Ignore completions of superseded navigations.
+ * Writes in one synchronous handler build on each other. A microtask then
+ * clears the pending state, so a later write starts from `input` again. If an
+ * async router still exposes the old search params, a sort drops the filter
+ * set before it. Reads show the old values until `input` changes.
+ *
+ * For async navigation, pass a local signal as `input` and set it in `onWrite`
+ * before navigating. Set it back to the router's search params when the latest
+ * navigation fails or is cancelled, and on Back or Forward. Ignore the results
+ * of superseded navigations.
  */
 export function createTableBinding<
   TDef extends AnyTableDef,

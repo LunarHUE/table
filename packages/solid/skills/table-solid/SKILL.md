@@ -87,7 +87,26 @@ Each primitive mirrors one store snapshot in a signal for the life of its owner.
 ### 6. SSR behavior
 On the server (`isServer`), every primitive reads the table's initial snapshot and subscribes to nothing; `createTable` applies only its initial options. For URL-driven SSR, pass the server search string into `createTableBinding(def, adapter, { input: () => search(), onWrite })` or pre-resolve on the server with `resolveTableState`.
 
-### 7. Keep router input current
-`createTableBinding` combines writes in one synchronous handler. A microtask clears pending writes. If the router still exposes the previous search params after an `await`, sorting can lose a filter you just set. Reads also follow `input`.
+### 7. Update `input` synchronously in `onWrite`
+Writes in one synchronous handler build on each other. A microtask then clears the pending state, so a later write starts from `input` again. If an async router still exposes the old search params, a sort drops the filter set before it. Reads such as `table.filtering.get()` also return the old values until `input` changes.
 
-For async navigation, pass a local signal as `input`. In `onWrite`, update that signal synchronously with the search params in the format the adapter parses, then navigate. Keep the latest request until the router confirms it. Ignore stale completions and restore the actual URL on rejection, cancellation, Back or Forward.
+For async navigation, pass a local signal as `input` and set it before navigating:
+
+```tsx
+// Bad: router.search() stays old until the navigation commits
+createTableBinding(def, adapter, { input: () => router.search(), onWrite: (sp) => router.navigate(sp) });
+
+// Good: the next write sees this one
+const [search, setSearch] = createSignal(router.search());
+createTableBinding(def, adapter, {
+  input: search,
+  onWrite(sp) {
+    setSearch(Object.fromEntries(sp)); // the shape adapter.parse reads
+    router.navigate(sp);
+  },
+});
+```
+
+`router` stands for your router's API. The local signal also has to follow the router:
+- Set it back to the router's search params when the latest navigation fails or is cancelled, and on Back, Forward or a link.
+- Ignore the results of superseded navigations, so an older one can't overwrite a newer write.
