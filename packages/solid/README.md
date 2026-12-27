@@ -52,8 +52,18 @@ function Users(props: { users: readonly User[] }) {
 Cell components take one prop, `cell`, and read it without destructuring:
 `props.cell.value`. Attach a feature's part with `defineCell` to get its
 members, as `defineCell(SelectCell, selectable())` gives `cell.selected` and
-`cell.toggleSelected`. Every command the primitives hand out takes no
-arguments, so it can go straight into `onClick` or `onChange`.
+`cell.toggleSelected`. Stable zero-argument commands such as `pager.next`,
+`table.selection.clear` and `cell.toggleSelected` can go directly into
+`onClick` or `onChange`.
+
+`createSelectAll(table, () => view().rows)` returns an accessor. Read
+`selectAll().checked` and `selectAll().indeterminate` in reactive JSX, and
+call the accessor inside event handlers, as in
+`onClick={() => selectAll().toggle()}` or `onChange={() => selectAll().toggle()}`.
+
+Pagination setters `pager.setPage`, `pager.setPageSize` and `pager.setCursor`
+take an argument. Wrap them in a handler that supplies it, for example
+`onClick={() => pager.setPage(0)}`.
 
 `createTable` takes its options, or an accessor of them, and passes changes
 to `omitColumns`, `meta` and controlled feature bindings to the table. On the
