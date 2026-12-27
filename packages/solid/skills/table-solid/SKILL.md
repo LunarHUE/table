@@ -46,7 +46,8 @@ const view = createTableRows(table, () => props.users, () => ({ totalCount: prop
 ### 3. Never destructure `props` or reactive control objects
 - Use `defineRenderers(columns)({ name: { cell: NameCell } })` for checked slot props. Pass the returned columns to `defineTable`. Direct column options leave slots unchecked.
 - Slot components (`cell`, `header`, `footer`) receive one prop (`props.cell`, `props.header`, `props.footer`) whose members are reactive getters. Read `props.cell.value` inside JSX/memos — never `const { value } = props.cell`.
-- `createPagination(table, view)` and `createSelectAll(table, rows)` return objects with **reactive getters** (`pager.pageIndex`, `pager.canNext`, `selectAll.checked`, `selectAll.indeterminate`) and **stable zero-arg commands** (`pager.next`, `pager.prev`, `selectAll.toggle`). Reading `pager.canNext` in JSX tracks reactively; destructuring `const { canNext } = pager` reads it once and breaks updates.
+- `createPagination(table, view)` returns an object with **reactive getters** (`pager.pageIndex`, `pager.canNext`) and **stable zero-arg commands** (`pager.next`, `pager.prev`). Reading `pager.canNext` in JSX tracks reactively; destructuring `const { canNext } = pager` reads it once and breaks updates.
+- `createSelectAll(table, rows)` returns an accessor. Read `selectAll().checked` and `selectAll().indeterminate` in reactive JSX. Use `onChange={() => selectAll().toggle()}` so the accessor is read when the event runs.
 
 ```tsx
 // Bad: breaks reactivity in Solid 2
