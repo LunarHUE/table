@@ -15,7 +15,7 @@ import {
   type Table,
 } from "@lunarhue/table-core";
 import { dynamic } from "@solidjs/web";
-import { createComponent, createMemo, merge, untrack, type Accessor, type Component, type Element as SolidElement } from "solid-js";
+import { createComponent, createMemo, merge, NotReadyError, untrack, type Accessor, type Component, type Element as SolidElement } from "solid-js";
 import { createSelectAll, type SelectionTable } from "./controls.js";
 import { derived, type AnyTable } from "./store.js";
 import { createRowState, createTableMeta } from "./table.js";
@@ -71,12 +71,31 @@ const asComponent = <P extends object>(value: unknown): Component<P> | undefined
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   typeof value === "function" ? (value as Component<P>) : undefined;
 
-/** Text for a value: ISO for a date, JSON for other objects, and empty for null, undefined and functions. Give the column a cell component to show it otherwise. */
+/** JSON for an object, with nested bigints as strings, or empty when it has no JSON, as with a circular one. */
+const json = (value: object): string => {
+  try {
+    // `stringify` gives undefined when `toJSON` does, which its type leaves out.
+    const written: string | undefined = JSON.stringify(value, (_key, item: unknown) => (typeof item === "bigint" ? String(item) : item));
+    return written ?? "";
+  } catch (error) {
+    // Solid throws this to wait for pending data in a store, so it has to get through.
+    if (error instanceof NotReadyError) throw error;
+    return "";
+  }
+};
+
+/**
+ * Text for a value: ISO for a date, JSON for other objects, and empty for
+ * null, undefined, functions, invalid dates and objects with no JSON. Give
+ * the column a cell component to show it otherwise. Bad data must not throw
+ * here, since an uncaught error in a text binding stops every Solid root on
+ * the page.
+ */
 const text = (value: unknown): string => {
   if (typeof value === "string") return value;
   if (typeof value === "number" || typeof value === "boolean" || typeof value === "bigint") return String(value);
-  if (value instanceof Date) return value.toISOString();
-  if (typeof value === "object" && value !== null) return JSON.stringify(value);
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? "" : value.toISOString();
+  if (typeof value === "object" && value !== null) return json(value);
   return "";
 };
 
@@ -148,8 +167,9 @@ const ValueCell = (props: { readonly cell: CellApi<unknown> }): SolidElement => 
 
 /**
  * Renders the column's `cell` component for a row, or the value as text when
- * the column has none. Pass the column from `createVisibleColumns` and the
- * row from `createTableRows`. A new table, row or column object updates the
+ * the column has none. An invalid date, or an object that can't be written as
+ * JSON, renders empty. Pass the column from `createVisibleColumns` and the row
+ * from `createTableRows`. A new table, row or column object updates the
  * cell in place; only a different component, or a table that gains or loses
  * the selection the cell uses, renders it again.
  */

@@ -1,4 +1,17 @@
-import { createRenderEffect, createRoot, createSignal, createStore, Errored, flush, For, merge, type Accessor, type Element as SolidElement } from "solid-js";
+import {
+  createMemo,
+  createRenderEffect,
+  createRoot,
+  createSignal,
+  createStore,
+  Errored,
+  flush,
+  For,
+  Loading,
+  merge,
+  type Accessor,
+  type Element as SolidElement,
+} from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import {
   Cell,
@@ -1071,5 +1084,76 @@ describe("withProps", () => {
     setData([{ ...ada, name: "Augusta" }]);
     flush();
     expect(texts(host, "span")).toEqual(["Augusta"]);
+  });
+});
+
+describe("a column without a cell component", () => {
+  interface Item {
+    readonly id: string;
+    readonly value: unknown;
+  }
+  const def = defineTable<Item>()({ getRowId: (item) => item.id, columns: (col) => [col.key("value")] });
+  const circular: Record<string, unknown> = {};
+  circular["self"] = circular;
+
+  const mountItems = (items: () => readonly Item[]) =>
+    mount(() => {
+      const table = createTable(def);
+      const view = createTableRows(table, items);
+      const columns = createVisibleColumns(table);
+      return (
+        <For each={view().rows}>
+          {(row) => <For each={columns()}>{(column) => <p><Cell table={table} row={row} column={column} /></p>}</For>}
+        </For>
+      );
+    }).host;
+
+  const cases: readonly (readonly [name: string, value: unknown, shown: string])[] = [
+    ["an invalid date", new Date(""), ""],
+    ["an object with a bigint", { cents: 6n }, '{"cents":"6"}'],
+    ["an array with a bigint", [1n], '["1"]'],
+    ["a circular object", circular, ""],
+    ["an object whose toJSON gives undefined", { toJSON: () => undefined }, ""],
+  ];
+
+  it.each(cases)("renders %s in the first rows", (_name, value, shown) => {
+    const host = mountItems(() => [{ id: "a", value: new Date("2026-01-02") }, { id: "b", value }]);
+    expect(texts(host, "p")).toEqual(["2026-01-02T00:00:00.000Z", shown]);
+  });
+
+  it.each(cases)("keeps every root reactive when %s arrives later", async (_name, value, shown) => {
+    const [items, setItems] = createSignal<readonly Item[]>([{ id: "a", value: "first" }]);
+    const [count, setCount] = createSignal(0);
+    const host = mountItems(items);
+    const { host: other } = mount(() => <output>{count()}</output>);
+    setItems([{ id: "a", value }]);
+    await settle();
+    expect(texts(host, "p")).toEqual([shown]);
+    setCount(1);
+    setItems([{ id: "a", value: "last" }]);
+    await settle();
+    expect(texts(host, "p")).toEqual(["last"]);
+    expect(texts(other, "output")).toEqual(["1"]);
+  });
+
+  it("still waits for pending data read inside an object", async () => {
+    const { host } = mount(() => {
+      const name = createMemo(() => Promise.resolve("Ada"));
+      const value = { get name() { return name(); } };
+      const table = createTable(def);
+      const view = createTableRows(table, () => [{ id: "a", value }]);
+      const columns = createVisibleColumns(table);
+      return (
+        <Loading fallback={<i>Loading</i>}>
+          <For each={view().rows}>
+            {(row) => <For each={columns()}>{(column) => <p><Cell table={table} row={row} column={column} /></p>}</For>}
+          </For>
+        </Loading>
+      );
+    });
+    expect(texts(host, "i")).toEqual(["Loading"]);
+    await new Promise((done) => setTimeout(done));
+    await settle();
+    expect(texts(host, "p")).toEqual(['{"name":"Ada"}']);
   });
 });
