@@ -66,7 +66,14 @@ export interface FilteringBaseOptions<TFilters extends object> {
   readonly initial?: TFilters;
   /** The filters `clear` sets. */
   readonly empty?: TFilters;
-  /** Whether two filters are equal, to skip writes that change nothing. Defaults to comparing values deeply. */
+  /**
+   * Whether two whole filter states are equal, to skip writes that change
+   * nothing. By default, arrays compare item by item and plain objects key by
+   * key, at any depth. Everything else compares by `Object.is`, including
+   * `Date`, `Map`, `Set`, class instances and objects with a null prototype,
+   * so a new `Date` for the same time counts as a change. Pass `isEqual` to
+   * compare those by value.
+   */
   isEqual?(this: void, a: TFilters, b: TFilters): boolean;
 }
 
