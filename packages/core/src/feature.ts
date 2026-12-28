@@ -75,6 +75,13 @@ export interface FeatureApiContext<TName extends string, TState, TOptions, TRequ
    * context built by hand, as in a feature's test, still type-checks.
    */
   definedColumns?(this: void): readonly ColumnInfo[];
+  /**
+   * The columns the table shows when this feature's state is `state`, after
+   * every feature's `columnStage`. Pass the updater's `prev`, since on a
+   * controlled slice it can be newer than `getState()`. The table always
+   * passes it.
+   */
+  visibleColumns?(this: void, state: TState): readonly ColumnViewInfo[];
 }
 
 /** What `state.onRowsEffect` gets besides the effect and the state. */

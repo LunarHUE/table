@@ -246,11 +246,14 @@ const zoneIds = (columns: readonly ColumnInfo[], state: ColumnLayoutState): Read
  * `defined` has every column and `present` leaves out the omitted ones. The
  * move works on `defined`, since an omitted column missing from the new
  * lists would lose its place for good once the app stops omitting it.
+ * `visible` holds the ids that show, since `state.hidden` misses the
+ * columns other features hide.
  */
 const moveInLayout = (
   defined: readonly ColumnInfo[],
   present: readonly ColumnInfo[],
   state: ColumnLayoutState,
+  visible: ReadonlySet<string>,
   id: ColumnId,
   toIndex: number,
 ): ColumnLayoutState => {
@@ -259,8 +262,7 @@ const moveInLayout = (
   const zones = zoneIds(defined, state);
   const zone = (["start", "center", "end"] as const).find((name) => zones[name].includes(id));
   if (zone === undefined) return state;
-  const hidden = new Set(state.hidden);
-  const showing = (ids: readonly ColumnId[]) => ids.filter((other) => presentIds.has(other) && !hidden.has(other));
+  const showing = (ids: readonly ColumnId[]) => ids.filter((other) => visible.has(other));
   const before =
     zone === "start" ? 0 : showing(zones.start).length + (zone === "end" ? showing(zones.center).length : 0);
   const ids = zones[zone];
@@ -269,7 +271,7 @@ const moveInLayout = (
   const last = shown[shown.length - 1];
   if (last === undefined) return state;
   const to = Math.max(0, Math.min(shown.length, (Math.trunc(toIndex) || 0) - before));
-  if (!hidden.has(id) && showing(ids).indexOf(id) === to) return state;
+  if (visible.has(id) && showing(ids).indexOf(id) === to) return state;
   // Go in front of the shown column that will follow, or after the zone's last shown one.
   const anchor = shown[to];
   const at = anchor === undefined ? others.indexOf(last) + 1 : others.indexOf(anchor);
@@ -302,7 +304,10 @@ const layoutApi = (ctx: FeatureApiContext<"columnLayout", ColumnLayoutState, voi
     moveColumn: (id, toIndex) =>
       ctx.setState((prev) => {
         const present = ctx.columns();
-        return moveInLayout(ctx.definedColumns?.() ?? present, present, prev, id, toIndex);
+        const visible = ctx.visibleColumns
+          ? columnIds(ctx.visibleColumns(prev))
+          : new Set(present.filter((c) => !prev.hidden.includes(c.id)).map((c) => c.id));
+        return moveInLayout(ctx.definedColumns?.() ?? present, present, prev, visible, id, toIndex);
       }),
     pin: (id, zone) =>
       ctx.setState((prev) => {

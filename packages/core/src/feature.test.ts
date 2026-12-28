@@ -75,6 +75,7 @@ describe("defineFeature", () => {
       patch: () => {},
       getFeatureState: noRequirements,
       columns: () => columns,
+      visibleColumns: () => [],
     });
     api?.sortBy("age");
     expect(writes).toEqual([[{ by: "age" }, undefined]]);

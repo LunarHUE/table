@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ColumnViewInfo } from "../contract.js";
 import { defineTable } from "../define-table.js";
 import { filtering, pagination, seen, stageRuns, users, type User } from "../fixtures/table.js";
+import { defineFeature } from "../feature.js";
 import { createTableStore } from "../store.js";
 import { remoteSorting } from "./sorting.js";
 import {
@@ -520,6 +521,80 @@ describe("columnLayout.moveColumn", () => {
     table.columnLayout.moveColumn("a", 5);
     for (const fn of queued) state = fn(state);
     expect(state.order).toEqual(["f", "b", "c", "d", "e", "a"]);
+  });
+
+  describe.each([
+    { order: "visibility first", features: () => [visibility(), columnLayout()] as const },
+    { order: "columnLayout first", features: () => [columnLayout(), visibility()] as const },
+  ])("with columns hidden by visibility, $order", ({ features }) => {
+    const makeBoth = (hidden: readonly string[], initial: Partial<WideLayout> = {}) =>
+      createTableStore(
+        defineTable<User>()({
+          getRowId: (row) => row.id,
+          columns: wide,
+          features: features(),
+          initialState: { visibility: { hidden }, columnLayout: { ...blank, ...initial } },
+        }),
+      );
+    const bothIds = (table: ReturnType<typeof makeBoth>) => table.getColumns().visibleColumns.map((column) => column.id);
+
+    it("skips them when counting", () => {
+      const table = makeBoth([]);
+      table.visibility.set("b", false);
+      table.columnLayout.moveColumn("a", 1);
+      expect(bothIds(table)).toEqual(["c", "a", "d", "e", "f"]);
+      expect(table.getFeatureState("columnLayout").order).toEqual(["b", "c", "a", "d", "e", "f"]);
+    });
+
+    it("skips them in the zones before", () => {
+      const table = makeBoth(["a"], { pinned: { start: ["a"], end: [] } });
+      table.columnLayout.moveColumn("b", 1);
+      expect(bothIds(table)).toEqual(["c", "b", "d", "e", "f"]);
+    });
+
+    it("skips them together with the columns the layout hides", () => {
+      const table = makeBoth(["b"], { hidden: ["c"] });
+      table.columnLayout.moveColumn("a", 1);
+      expect(bothIds(table)).toEqual(["d", "a", "e", "f"]);
+    });
+
+    it("moves one so it shows at the index once shown again", () => {
+      const table = makeBoth(["b"]);
+      table.columnLayout.moveColumn("b", 2);
+      table.visibility.set("b", true);
+      expect(bothIds(table)).toEqual(["a", "c", "b", "d", "e", "f"]);
+    });
+  });
+
+  it("skips columns a custom feature hides or drops", () => {
+    const custom = defineFeature({
+      name: "custom",
+      columnStage: (views) =>
+        views.filter(({ id }) => id !== "b").map((column) => (column.id === "c" ? { ...column, visible: false } : column)),
+    });
+    const table = createTableStore(
+      defineTable<User>()({ getRowId: (row) => row.id, columns: wide, features: [columnLayout(), custom()] }),
+    );
+    table.columnLayout.moveColumn("a", 1);
+    expect(table.getColumns().visibleColumns.map((column) => column.id)).toEqual(["d", "a", "e", "f"]);
+  });
+
+  it("counts from the queued layout, not the last render's, on a controlled slice", () => {
+    let state: WideLayout = blank;
+    const queued: ((prev: WideLayout) => WideLayout)[] = [];
+    const table = createTableStore(
+      defineTable<User>()({
+        getRowId: (row) => row.id,
+        columns: wide,
+        features: [visibility(), columnLayout()],
+        initialState: { visibility: { hidden: ["b"] } },
+      }),
+      { bind: { columnLayout: { kind: "controlled", state, onStateChange: (updater) => queued.push(updater) } } },
+    );
+    table.columnLayout.setVisible("c", false);
+    table.columnLayout.moveColumn("a", 1);
+    for (const fn of queued) state = fn(state);
+    expect(state.order).toEqual(["b", "c", "d", "a", "e", "f"]);
   });
 });
 

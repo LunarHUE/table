@@ -234,6 +234,11 @@ function run(def: AnyTableDef, options: Options) {
     (): readonly ColumnInfo[] => Object.freeze(def.columns.filter((column) => !omitCell.snapshot.has(column.id))),
   );
 
+  const columnSteps = (readSlice: Read): readonly ColumnStep[] =>
+    columnFeatures.flatMap(({ name, options: featureOptions, def: { columnStage } }) =>
+      columnStage ? [(columns) => columnStage(columns, readSlice(name), featureOptions)] : [],
+    );
+
   /** The state, columns and request, derived from one way of reading slices. */
   const derive = (readSlice: Read) => {
     const state = memo(
@@ -244,11 +249,7 @@ function run(def: AnyTableDef, options: Options) {
         return Object.freeze(result);
       },
     );
-    const steps: ColumnStep[] = [];
-    for (const feature of columnFeatures) {
-      const stage = feature.def.columnStage;
-      if (stage) steps.push((columns) => stage(columns, readSlice(feature.name), feature.options));
-    }
+    const steps = columnSteps(readSlice);
     const columns = memo(
       () => [omitCell.snapshot, ...columnFeatures.map((feature) => readSlice(feature.name))],
       () => computeColumns(def.columns, omitCell.snapshot, steps),
@@ -307,6 +308,12 @@ function run(def: AnyTableDef, options: Options) {
       patch: (updates, writeOptions) => write(feature, updates, writeOptions),
       columns: baseColumns,
       definedColumns: () => def.columns,
+      visibleColumns: (state) =>
+        computeColumns(
+          def.columns,
+          omitCell.snapshot,
+          columnSteps((other) => (other === name ? state : read(other))),
+        ).visibleColumns,
       getFeatureState: read,
     });
   }
