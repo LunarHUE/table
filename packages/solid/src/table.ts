@@ -17,7 +17,7 @@ import {
   type TableStoreOptions,
 } from "@lunarhue/table-core";
 import { isServer } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, getOwner, onCleanup, untrack, type Accessor } from "solid-js";
+import { createEffect, createMemo, createSignal, getOwner, isHydrating, onCleanup, untrack, type Accessor } from "solid-js";
 import {
   followOptions,
   isStateful,
@@ -108,10 +108,18 @@ export function createTableMeta(table: AnyTable): Accessor<Meta> {
   return metas.get(store) ?? (() => store.meta);
 }
 
-/** `options` with the page size from pagination's state, when the table has pagination and `options` gives none. */
-const withPageSize = (store: Store, options: TableRowsOptions | undefined): TableRowsOptions | undefined => {
+/**
+ * `options` with the page size from pagination's state, when the table has
+ * pagination and `options` gives none. `read` is the store's client or server
+ * read, whichever the rows are computed from.
+ */
+const withPageSize = (
+  store: Store,
+  options: TableRowsOptions | undefined,
+  read: (name: string) => unknown,
+): TableRowsOptions | undefined => {
   if (options?.pageSize !== undefined || !isStateful(store, "pagination")) return options;
-  const state = store.getFeatureState("pagination");
+  const state = read("pagination");
   const pageSize = typeof state === "object" && state !== null && "pageSize" in state ? state.pageSize : undefined;
   return typeof pageSize === "number" ? { ...options, pageSize } : options;
 };
@@ -158,7 +166,9 @@ export type RowsOptions = TableRowsOptions | Accessor<TableRowsOptions | undefin
  * the options or a slice a row stage reads changes: a write the row stages
  * don't read, such as a selection or column visibility change, doesn't run
  * it. With pagination installed, the page size comes from the table's state
- * unless the options give one, so `pageCount` is set.
+ * unless the options give one, so `pageCount` is set. While hydrating it
+ * starts from the server's rows, so the markup matches, and catches up a
+ * microtask later.
  */
 export function createTableRows<TRow>(
   table: Table<TRow>,
@@ -169,8 +179,12 @@ export function createTableRows<TRow>(
   const resolve = typeof options === "function" ? options : () => options;
   // The store computes rows from the data it's given, which is `TRow[]`.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  const compute = () => store.computeRows(data(), withPageSize(store, resolve())) as TableRowsView<TRow>;
-  if (isServer || getOwner() === null) return compute;
+  const compute = () => store.computeRows(data(), withPageSize(store, resolve(), store.getFeatureState)) as TableRowsView<TRow>;
+  const computeServer = () =>
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    store.computeServerRows(data(), withPageSize(store, resolve(), store.getServerFeatureState)) as TableRowsView<TRow>;
+  if (isServer) return computeServer;
+  if (getOwner() === null) return compute;
   const [version, setVersion] = createSignal(0, { ownedWrite: true });
   const bump = () => setVersion((n) => n + 1);
   const withRequest = createMemo(() => resolve()?.requestKey !== undefined, { transparent: true });
@@ -179,11 +193,18 @@ export function createTableRows<TRow>(
     return true;
   }, { transparent: true });
   const applied = optionsOf(store);
+  let live = !isHydrating();
+  if (!live) {
+    queueMicrotask(() => {
+      live = true;
+      bump();
+    });
+  }
   return createMemo(() => {
     applied();
     subscribed();
     version();
-    return compute();
+    return live ? compute() : computeServer();
   }, { transparent: true });
 }
 

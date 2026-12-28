@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createFeatureState, createRowState, createTable, type StateOf } from "./index.js";
 import { counted } from "./test/counted.js";
 import { DataTable, makeDef, people } from "./test/fixture.js";
+import { serverMarkup, SortedNames, sortedTable } from "./test/hydration.js";
 
 describe("server rendering", () => {
   it("renders the table from server snapshots and subscribes to nothing", () => {
@@ -25,5 +26,12 @@ describe("server rendering", () => {
       return <p>{`${sorting().length}:${String(selected())}`}</p>;
     });
     expect(html).toContain("0:false");
+  });
+
+  it("renders the server snapshot's rows without reading the client's value", () => {
+    const { table } = sortedTable(() => {
+      throw new ReferenceError("localStorage is not defined");
+    });
+    expect(renderToString(() => <SortedNames table={table} />)).toBe(serverMarkup);
   });
 });
