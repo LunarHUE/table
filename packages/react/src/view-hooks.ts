@@ -155,18 +155,25 @@ export function useSelectAll(table: SelectableTable, rows: readonly Row<unknown>
   return useSelectAllOf(storeOf(table), table.selection, rows, options?.scope ?? "page", options?.totalCount);
 }
 
+/** What `useSelection` reads from a rows view. */
+export interface SelectionView extends CountsView {
+  readonly rows: readonly Row<unknown>[];
+  /** The matching rows on every page the browser has. Defaults to `rows`. */
+  readonly matchingRowIds?: readonly string[];
+}
+
 /**
  * What a selection bar shows and a bulk action sends: how many rows are
  * selected in all and on screen, and the target to send. In "all matching"
  * mode the count comes from `view.totalCount`, and is undefined while a
  * `remotePagination()` table has no `totalCount` from the app.
  */
-export function useSelection(table: SelectableTable, view: CountsView & { readonly rows: readonly Row<unknown>[] }): SelectionSummary {
+export function useSelection(table: SelectableTable, view: SelectionView): SelectionSummary {
   const state = selectionOf(useSource(featureSource(storeOf(table), "selection")));
-  const { rows } = view;
+  const { rows, matchingRowIds } = view;
   // The fallback total is the loaded page, and the target covers rows past it.
   const totalCount = view.isTotalKnown === false ? undefined : view.totalCount;
-  return useMemo(() => computeSelectionSummary(state, dataIds(rows), totalCount), [state, rows, totalCount]);
+  return useMemo(() => computeSelectionSummary(state, dataIds(rows), totalCount, matchingRowIds), [state, rows, totalCount, matchingRowIds]);
 }
 
 const startingFilters = new WeakMap<Store, unknown>();

@@ -141,7 +141,7 @@ export function createSelection(table: SelectionTable, view: Accessor<TableRowsV
     const current = view();
     // The fallback total is the loaded page, and the target covers rows past it.
     const totalCount = current.isTotalKnown === false ? undefined : current.totalCount;
-    return computeSelectionSummary(selection(), idsOf(current.rows), totalCount);
+    return computeSelectionSummary(selection(), idsOf(current.rows), totalCount, current.matchingRowIds);
   });
 }
 

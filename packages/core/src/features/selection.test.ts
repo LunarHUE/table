@@ -523,6 +523,33 @@ describe("computeSelectAllState", () => {
   });
 });
 
+/** The summary counts for a store's rows, as the adapters work them out. */
+const summaryOf = (store: ReturnType<typeof make>, data: readonly User[]) => {
+  const { rows, totalCount, matchingRowIds } = store.computeRows(data);
+  const { count, visibleCount } = computeSelectionSummary(
+    store.getFeatureState("selection"),
+    rows.map((row) => row.id),
+    totalCount,
+    matchingRowIds,
+  );
+  return { count, visibleCount };
+};
+
+describe("computeSelectionSummary over a table's view", () => {
+  it("counts every row left after an excluded row on another page is deleted", () => {
+    const store = make(undefined, all("d"));
+    store.pagination.setPageSize(2);
+    expect(summaryOf(store, users)).toEqual({ count: 3, visibleCount: 2 });
+    expect(summaryOf(store, users.slice(0, 3))).toEqual({ count: 3, visibleCount: 2 });
+  });
+
+  it("counts every row left after an excluded row is filtered out", () => {
+    const store = make({ resetOnRowsChange: "never" }, all("b"));
+    store.filtering.setQuery("a");
+    expect(summaryOf(store, users)).toEqual({ count: 3, visibleCount: 3 });
+  });
+});
+
 describe("computeSelectionSummary", () => {
   it("sums up ids", () => {
     expect(computeSelectionSummary(ids("a", "z"), ["a", "b"])).toEqual({
@@ -544,6 +571,23 @@ describe("computeSelectionSummary", () => {
     });
     expect(computeSelectionSummary(all("b"), ["a"]).count).toBeUndefined();
     expect(computeSelectionSummary(all("a", "b"), [], 1).count).toBe(0);
+  });
+
+  it("ignores exceptions that no longer match when every matching row is loaded", () => {
+    expect(computeSelectionSummary(all("c"), ["a", "b"], 2)).toMatchObject({ count: 2, visibleCount: 2, except: ["c"] });
+    expect(computeSelectionSummary(all("b", "c"), ["a"], 1)).toMatchObject({ count: 1, visibleCount: 1 });
+    expect(computeSelectionSummary(all("b", "gone"), ["a", "b"], 2)).toMatchObject({ count: 1, visibleCount: 1 });
+  });
+
+  it("checks exceptions against the matching rows on every page", () => {
+    const matching = ["a", "b", "d", "e"];
+    expect(computeSelectionSummary(all("c"), ["a", "b"], 4, matching)).toMatchObject({ count: 4, visibleCount: 2 });
+    expect(computeSelectionSummary(all("c", "e"), ["a", "b"], 4, matching)).toMatchObject({ count: 3, visibleCount: 2 });
+  });
+
+  it("takes unseen exceptions only from the rows that aren't loaded", () => {
+    expect(computeSelectionSummary(all("x"), ["a", "b"], 5).count).toBe(4);
+    expect(computeSelectionSummary(all("x", "y", "z"), ["a", "b"], 3)).toMatchObject({ count: 2, visibleCount: 2 });
   });
 
   it("gives JSON-safe targets", () => {

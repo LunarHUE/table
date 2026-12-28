@@ -768,3 +768,35 @@ describe("createSelection with every matching row selected", () => {
     expect(summary()).toMatchObject({ count: 5, visibleCount: 2 });
   });
 });
+
+describe("createSelection when the data changes", () => {
+  it("counts every row left after an excluded row on another page is deleted", () => {
+    const [data, setData] = createSignal<readonly User[]>(people);
+    const table = createRoot(() => createTable(makeDef()));
+    const summary = createRoot(() => createSelection(table, createTableRows(table, data)));
+    table.selection.selectAllMatching();
+    table.selection.toggle("u5");
+    flush();
+    expect(summary()).toMatchObject({ count: 4, visibleCount: 2 });
+    setData(people.slice(0, 4));
+    flush();
+    expect(summary()).toMatchObject({ count: 4, visibleCount: 2 });
+  });
+
+  it("counts every row on a remote page after an excluded row is deleted", () => {
+    const def = defineTable<User>()({
+      getRowId: (user) => user.id,
+      columns: (col) => [col.key("name")],
+      features: [remotePagination(), selection()],
+    });
+    const [data, setData] = createSignal<readonly User[]>(people.slice(0, 3));
+    const table = createRoot(() => createTable(def));
+    const summary = createRoot(() => createSelection(table, createTableRows(table, data, () => ({ totalCount: data().length }))));
+    table.selection.selectAllMatching();
+    table.selection.toggle("u3");
+    flush();
+    setData(people.slice(0, 2));
+    flush();
+    expect(summary()).toMatchObject({ count: 2, visibleCount: 2 });
+  });
+});
