@@ -102,7 +102,8 @@ export interface SelectAllControls extends SelectAllState {
   /**
    * In `"page"` scope, selects every data row in `rows`, or deselects them
    * when all are selected. In `"matching"` scope, selects every matching row,
-   * or clears the selection when all are selected. Ignores its arguments.
+   * or clears the selection when all are selected. In single mode, does
+   * nothing unless `"page"` scope has exactly one data row. Ignores its arguments.
    */
   readonly toggle: () => void;
 }
@@ -142,8 +143,11 @@ export function useSelectAllOf(
       if (!api) return;
       // `state` is from the last render, so ask the store, which has the writes made earlier in the same handler.
       const current = computeSelectAllState(selectionOf(store.getFeatureState("selection")), ids, scope, totalCount);
-      if (scope === "page") api.set(ids, !current.checked);
-      else if (current.checked) api.clear();
+      if (scope === "page") {
+        // Single mode would keep only the last id, replacing the user's row and never reaching `checked`.
+        if (!current.checked && api.mode === "single" && ids.length > 1) return;
+        api.set(ids, !current.checked);
+      } else if (current.checked) api.clear();
       else api.selectAllMatching();
     };
     return { checked, indeterminate, toggle };

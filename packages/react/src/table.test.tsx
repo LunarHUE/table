@@ -238,6 +238,43 @@ describe("a matching-scope checkbox with no rows", () => {
   });
 });
 
+const singleTable = defineTable<User>()({
+  getRowId: (user) => user.id,
+  columns: (col) => [col.custom("select", { parts: [selectable()], header: SelectAllHeader })],
+  features: [pagination({ sizes: [5] }), selection({ mode: "single" })],
+});
+
+describe("page-scoped select-all in single mode", () => {
+  it("leaves the selection alone when there are several rows", () => {
+    const table = createTableStore(singleTable);
+    const { result } = renderHook(() => useSelectAll(table, useTableRows(table, users).rows));
+    act(() => result.current.toggle());
+    expect(table.getFeatureState("selection")).toEqual({ mode: "ids", ids: [] });
+    act(() => table.selection.toggle("1"));
+    act(() => result.current.toggle());
+    expect(table.getFeatureState("selection")).toEqual({ mode: "ids", ids: ["1"] });
+  });
+
+  it("toggles the only row", () => {
+    const table = createTableStore(singleTable);
+    const one = users.slice(0, 1);
+    const { result } = renderHook(() => useSelectAll(table, useTableRows(table, one).rows));
+    act(() => result.current.toggle());
+    expect(result.current.checked).toBe(true);
+    act(() => result.current.toggle());
+    expect(table.getFeatureState("selection")).toEqual({ mode: "ids", ids: [] });
+  });
+
+  it("keeps the selected row when the header checkbox is clicked", async () => {
+    const user = userEvent.setup();
+    const table = createTableStore(singleTable);
+    table.selection.toggle("1");
+    render(<DataTable table={table} data={users} />);
+    await user.click(screen.getByRole("checkbox", { name: "select page" }));
+    expect(table.getFeatureState("selection")).toEqual({ mode: "ids", ids: ["1"] });
+  });
+});
+
 interface SortProbeProps {
   readonly table: UserTable;
   readonly id: string;
