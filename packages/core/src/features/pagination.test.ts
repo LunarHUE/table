@@ -351,6 +351,43 @@ describe("cursor mode", () => {
     expect(store.getFeatureState("pagination")).toEqual({ pageIndex: 0, pageSize: 25, cursor: null });
   });
 
+  it.each([
+    ["remote", serverTable({ mode: "cursor" })],
+    ["client", clientTable({ mode: "cursor" })],
+  ])("clears the cursor in the same write when a %s table goes back to the first page", (_, def) => {
+    const store = createTableStore(def);
+    store.pagination.setPage(1);
+    store.pagination.setCursor("c10");
+    const seen: unknown[] = [];
+    store.subscribeFeature("pagination", () => seen.push(store.getFeatureState("pagination")));
+    store.pagination.setPage(0);
+    expect(seen).toEqual([{ pageIndex: 0, pageSize: 10, cursor: null }]);
+  });
+
+  it("sends a null cursor in the request after going back to the first page", () => {
+    const store = createTableStore(serverTable({ mode: "cursor" }));
+    store.pagination.setPage(1);
+    store.pagination.setCursor("c10");
+    store.pagination.setPage((index) => index - 1);
+    expect(store.getRequest().pagination).toEqual({ pageIndex: 0, pageSize: 10, cursor: null });
+  });
+
+  it("keeps the cursor when it goes to a later page", () => {
+    const store = createTableStore(serverTable({ mode: "cursor" }));
+    store.pagination.setPage(2);
+    store.pagination.setCursor("c20");
+    store.pagination.setPage(1);
+    expect(store.getFeatureState("pagination")).toEqual({ pageIndex: 1, pageSize: 10, cursor: "c20" });
+  });
+
+  it("gets the starting request key back when no cursor was set", () => {
+    const store = createTableStore(serverTable({ mode: "cursor" }));
+    const requestKey = store.getRequestKey();
+    store.pagination.setPage(1);
+    store.pagination.setPage(0);
+    expect(store.getRequestKey()).toBe(requestKey);
+  });
+
   it("puts the cursor in the request once the state has one", () => {
     const store = createTableStore(serverTable({ mode: "cursor" }));
     expect(store.getRequest().pagination).toEqual({ pageIndex: 0, pageSize: 10 });
