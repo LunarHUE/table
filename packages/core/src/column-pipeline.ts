@@ -16,7 +16,11 @@ export interface ColumnView<TRow = unknown> extends ColumnViewInfo {
  * `column`; a group cell has neither, and `group` names its group.
  */
 export interface HeaderCell<TRow = unknown> {
-  /** Unique among the table's header cells. */
+  /**
+   * Unique among the table's header cells. The cell with a column's label
+   * has the column's id. Treat the id of a group cell or a placeholder as
+   * opaque, and read `group` or `columnId` instead.
+   */
   readonly id: string;
   readonly columnId: string | undefined;
   readonly group: string | undefined;
@@ -82,6 +86,17 @@ const cell = <TRow>(
   });
 
 /**
+ * Makes the ids of cells that can't use a column's own id. Column and group
+ * ids can be any string, so JSON keeps the parts apart whatever they hold,
+ * and the prefix is one that no column id starts with.
+ */
+const cellIdMaker = (columnIds: readonly string[]) => {
+  let prefix = ":";
+  while (columnIds.some((id) => id.startsWith(prefix))) prefix += ":";
+  return (...parts: readonly string[]) => prefix + JSON.stringify(parts);
+};
+
+/**
  * Works out the header rows from the shown columns' `group`.
  *
  * With no group, there is one row with a cell per column.
@@ -91,13 +106,21 @@ const cell = <TRow>(
  * each ungrouped column with `rowSpan: 2`. Row 1 has the cells of the
  * grouped columns, and a placeholder under each ungrouped column, so both
  * rows cover every column.
+ *
+ * Pass the id of every column the table has as `columnIds`, shown or not.
+ * Otherwise a column that appears later could take the id a group cell had,
+ * and a keyed list would hand it that cell's DOM.
  */
-export function computeHeaderGroups<TRow>(columns: readonly ColumnView<TRow>[]): readonly HeaderGroup<TRow>[] {
+export function computeHeaderGroups<TRow>(
+  columns: readonly ColumnView<TRow>[],
+  columnIds: readonly string[] = columns.map((view) => view.id),
+): readonly HeaderGroup<TRow>[] {
   const row = (depth: number, headers: HeaderCell<TRow>[]): HeaderGroup<TRow> =>
     Object.freeze({ id: `header-${depth}`, depth, headers: Object.freeze(headers) });
   if (!columns.some((view) => view.group !== undefined)) {
     return Object.freeze([row(0, columns.map((view) => cell(view.id, 0, view, undefined, 1, 1)))]);
   }
+  const makeId = cellIdMaker(columnIds);
   const top: HeaderCell<TRow>[] = [];
   const leaves: HeaderCell<TRow>[] = [];
   for (let i = 0; i < columns.length; ) {
@@ -106,7 +129,7 @@ export function computeHeaderGroups<TRow>(columns: readonly ColumnView<TRow>[]):
     const { group } = first;
     if (group === undefined) {
       top.push(cell(first.id, 0, first, undefined, 1, 2));
-      leaves.push(cell(`${first.id}:placeholder`, 1, first, undefined, 1, 1, true));
+      leaves.push(cell(makeId(first.id), 1, first, undefined, 1, 1, true));
       i++;
       continue;
     }
@@ -116,7 +139,7 @@ export function computeHeaderGroups<TRow>(columns: readonly ColumnView<TRow>[]):
       span++;
     }
     // A group split by a zone or another column shows twice, so the first column names the cell.
-    top.push(cell(`${group}:${first.id}`, 0, undefined, group, span, 1));
+    top.push(cell(makeId(group, first.id), 0, undefined, group, span, 1));
   }
   return Object.freeze([row(0, top), row(1, leaves)]);
 }
@@ -166,6 +189,9 @@ export function computeColumns<TRow>(
     allColumns,
     visibleColumns,
     zones: Object.freeze({ start: inZone("start"), center: inZone("center"), end: inZone("end") }),
-    headerGroups: computeHeaderGroups(visibleColumns),
+    headerGroups: computeHeaderGroups(
+      visibleColumns,
+      columns.map((column) => column.id),
+    ),
   });
 }
