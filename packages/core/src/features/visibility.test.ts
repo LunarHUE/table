@@ -464,6 +464,43 @@ describe("columnLayout.moveColumn", () => {
     expect(ids(table)).toEqual(["b", "f", "c", "d", "e"]);
   });
 
+  it("keeps an omitted column's slot in the moved column's pinned zone", () => {
+    const start = makeWide({ pinned: { start: ["a", "b", "c"], end: [] } }, ["a"]);
+    start.columnLayout.moveColumn("b", 1);
+    expect(ids(start)).toEqual(["c", "b", "d", "e", "f"]);
+    expect(layout(start).pinned).toEqual({ start: ["a", "c", "b"], end: [] });
+    start.updateOptions({ omitColumns: [] });
+    expect(ids(start)).toEqual(["a", "c", "b", "d", "e", "f"]);
+
+    const end = makeWide({ pinned: { start: [], end: ["d", "e", "f"] } }, ["e"]);
+    end.columnLayout.moveColumn("f", 3);
+    expect(ids(end)).toEqual(["a", "b", "c", "f", "d"]);
+    expect(layout(end).pinned).toEqual({ start: [], end: ["f", "d", "e"] });
+  });
+
+  it("keeps an omitted column's place in the order across a center move", () => {
+    const listed = makeWide({ order: ["d", "a", "b", "c"] }, ["d"]);
+    listed.columnLayout.moveColumn("b", 2);
+    expect(ids(listed)).toEqual(["a", "c", "b", "e", "f"]);
+    listed.updateOptions({ omitColumns: [] });
+    expect(ids(listed)).toEqual(["d", "a", "c", "b", "e", "f"]);
+
+    // An omitted column the order never listed keeps its place from the definition.
+    const unlisted = makeWide({}, ["a"]);
+    unlisted.columnLayout.moveColumn("f", 0);
+    unlisted.columnLayout.moveColumn("b", 2);
+    unlisted.updateOptions({ omitColumns: [] });
+    expect(ids(unlisted)).toEqual(["a", "f", "c", "b", "d", "e"]);
+  });
+
+  it("doesn't move an omitted column, or write when only an omitted neighbour would move", () => {
+    const table = makeWide({}, ["a"]);
+    const before = layout(table);
+    table.columnLayout.moveColumn("a", 3);
+    table.columnLayout.moveColumn("b", 0);
+    expect(layout(table)).toBe(before);
+  });
+
   it("treats a fractional or non-number index as the nearest whole index toward zero", () => {
     const table = makeWide();
     table.columnLayout.moveColumn("c", 1.9);

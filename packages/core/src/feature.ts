@@ -66,8 +66,15 @@ export interface FeatureApiContext<TName extends string, TState, TOptions, TRequ
     updates: StatePatch<{ readonly [K in TName as [TState] extends [never] ? never : K]: TState } & RequiredStateMap<TRequires>>,
     options?: WriteOptions,
   ): void;
-  /** The table's columns now. */
+  /** The table's columns now, without those in `omitColumns`. */
   columns(this: void): readonly ColumnInfo[];
+  /**
+   * Every column in the table definition, those in `omitColumns` included.
+   * Use it to rewrite saved state, so an omitted column keeps its place for
+   * when it comes back. The table always passes it. It is optional so that a
+   * context built by hand, as in a feature's test, still type-checks.
+   */
+  definedColumns?(this: void): readonly ColumnInfo[];
 }
 
 /** What `state.onRowsEffect` gets besides the effect and the state. */

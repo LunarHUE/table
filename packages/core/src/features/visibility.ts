@@ -57,9 +57,9 @@ export interface ColumnLayoutApi {
    * A column stays in its zone: a `toIndex` outside the zone clamps to the
    * zone's first or last slot. To move a column into another zone, `pin` it
    * there first, then move it. Hidden columns don't count toward `toIndex`
-   * and keep their order. A hidden column moves as if it were shown, so it
-   * shows at `toIndex` once shown again. If its zone shows no columns,
-   * nothing changes.
+   * and keep their order, and so do columns in `omitColumns`. A hidden
+   * column moves as if it were shown, so it shows at `toIndex` once shown
+   * again. If its zone shows no columns, nothing changes.
    */
   moveColumn(this: void, id: ColumnId, toIndex: number): void;
   /** Pins a column to the start or the end, or unpins it with `"center"`. */
@@ -240,20 +240,27 @@ const zoneIds = (columns: readonly ColumnInfo[], state: ColumnLayoutState): Read
 
 /**
  * The layout with `id` moved to `toIndex` among the shown columns, kept in
- * its zone. Returns `state` itself when the column is unknown or the move
- * changes nothing.
+ * its zone. Returns `state` itself when the column isn't in `present` or
+ * the move changes nothing.
+ *
+ * `defined` has every column and `present` leaves out the omitted ones. The
+ * move works on `defined`, since an omitted column missing from the new
+ * lists would lose its place for good once the app stops omitting it.
  */
 const moveInLayout = (
-  columns: readonly ColumnInfo[],
+  defined: readonly ColumnInfo[],
+  present: readonly ColumnInfo[],
   state: ColumnLayoutState,
   id: ColumnId,
   toIndex: number,
 ): ColumnLayoutState => {
-  const zones = zoneIds(columns, state);
+  const presentIds = columnIds(present);
+  if (!presentIds.has(id)) return state;
+  const zones = zoneIds(defined, state);
   const zone = (["start", "center", "end"] as const).find((name) => zones[name].includes(id));
   if (zone === undefined) return state;
   const hidden = new Set(state.hidden);
-  const showing = (ids: readonly ColumnId[]) => ids.filter((other) => !hidden.has(other));
+  const showing = (ids: readonly ColumnId[]) => ids.filter((other) => presentIds.has(other) && !hidden.has(other));
   const before =
     zone === "start" ? 0 : showing(zones.start).length + (zone === "end" ? showing(zones.center).length : 0);
   const ids = zones[zone];
@@ -274,7 +281,7 @@ const moveInLayout = (
   // Pinned columns keep their slots in `order`, so unpinning one puts it back where it was.
   const pinned = new Set([...zones.start, ...zones.end]);
   let i = 0;
-  const order = inOrder(columns, keepKnown(state.order, columnIds(columns))).map((column) =>
+  const order = inOrder(defined, keepKnown(state.order, columnIds(defined))).map((column) =>
     pinned.has(column.id) ? column.id : (next[i++] ?? column.id),
   );
   return { ...state, order };
@@ -292,7 +299,11 @@ const layoutApi = (ctx: FeatureApiContext<"columnLayout", ColumnLayoutState, voi
     toggleVisible: (id) => setVisible(id, (prev) => !isColumnVisible(prev, id)),
     showAll: () => ctx.setState((prev) => (prev.hidden.length === 0 ? prev : { ...prev, hidden: none })),
     setOrder: (order) => ctx.setState((prev) => ({ ...prev, order })),
-    moveColumn: (id, toIndex) => ctx.setState((prev) => moveInLayout(ctx.columns(), prev, id, toIndex)),
+    moveColumn: (id, toIndex) =>
+      ctx.setState((prev) => {
+        const present = ctx.columns();
+        return moveInLayout(ctx.definedColumns?.() ?? present, present, prev, id, toIndex);
+      }),
     pin: (id, zone) =>
       ctx.setState((prev) => {
         const start = withId(prev.pinned.start, id, zone === "start");
