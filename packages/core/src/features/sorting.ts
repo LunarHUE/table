@@ -28,7 +28,7 @@ export type SortComparator = (a: unknown, b: unknown, rowA: RowLike, rowB: RowLi
 
 /** The options both sorting features take. */
 export interface RemoteSortingOptions {
-  /** Whether `{ multi: true }` adds to the sort list. Defaults to `true`; `false` keeps one column sorted at a time. */
+  /** Whether `{ multi: true }` adds to the sort list. Defaults to `true`; `false` keeps one column sorted at a time: the first sortable one, when a longer list comes in. */
   readonly multi?: boolean;
   /** Whether `toggle` goes back to unsorted after descending. Defaults to `true`; `false` cycles between ascending and descending. */
   readonly enableRemoval?: boolean;
@@ -106,13 +106,13 @@ const api = (ctx: FeatureApiContext<"sorting", SortingState, RemoteSortingOption
 };
 
 /** The state seam both features share. */
-const state = (): FeatureStateSeam<SortingState, never> => ({
+const state = (): FeatureStateSeam<SortingState, RemoteSortingOptions | undefined> => ({
   initial: none,
   keyed: "column",
   keyedRead: getSortDir,
   // A new sort reorders every row, so features that hold a place in the rows, such as a page index, start over.
   rowsEffect: "matching",
-  normalize: (sort, columns) => {
+  normalize: (sort, columns, options) => {
     const sortable = new Set(columns.filter((column) => column.sortable === true).map((column) => column.id));
     const seen = new Set<string>();
     const kept = sort.filter((entry) => {
@@ -120,7 +120,9 @@ const state = (): FeatureStateSeam<SortingState, never> => ({
       seen.add(entry.id);
       return true;
     });
-    return kept.length === sort.length ? sort : kept;
+    // Cut after the filter, so a stale id in front doesn't take the one place from a column that can sort.
+    const fitting = options?.multi === false ? kept.slice(0, 1) : kept;
+    return fitting.length === sort.length ? sort : fitting;
   },
 });
 
