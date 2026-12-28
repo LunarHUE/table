@@ -27,6 +27,8 @@ export interface HeaderProps<TRow> {
   readonly header: HeaderCell<TRow>;
   /** The rows on screen, for a select-all checkbox in the header. Leave it out while there are none, as in a skeleton. */
   readonly rows?: readonly Row<TRow>[];
+  /** How many rows match in all, `view.totalCount`. A select-all with `"matching"` scope needs it to read as off once every matching row is deselected. */
+  readonly totalCount?: number | undefined;
 }
 
 /** Props for `<Footer>`. */
@@ -87,13 +89,13 @@ export function Cell<TRow>(props: CellProps<TRow>): ReactNode {
  * scope is `"matching"`.
  */
 export function Header<TRow>(props: HeaderProps<TRow>): ReactNode {
-  const { table, header, rows } = props;
+  const { table, header, rows, totalCount } = props;
   const store = storeOf(table);
   const column = header.column;
   const component = column?.column.header;
   const part = findFeaturePart("selection", column?.column.parts, component);
   const selection = part === undefined ? undefined : selectionApi(table);
-  const selectAll = useSelectAllOf(store, selection, rows ?? noRows, selectionScopeOf(part));
+  const selectAll = useSelectAllOf(store, selection, rows ?? noRows, selectionScopeOf(part), totalCount);
   const meta = useSource(metaSource(store));
   const api = useMemo(() => {
     const base = { header, column, table, meta };

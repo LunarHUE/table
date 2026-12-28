@@ -25,7 +25,6 @@ import {
   useTableRows,
   useVisibleColumns,
   visibility,
-  selectable,
   selection,
   type CellApi,
   type FooterApi,
@@ -37,7 +36,7 @@ import {
 } from "./index.js";
 import * as server from "./server.js";
 import { DataTable } from "./test/data-table.js";
-import { counts, pagedTable, since, track, type User, userTable, users } from "./test/fixtures.js";
+import { counts, pagedTable, SelectAllHeader, since, track, type User, userTable, users } from "./test/fixtures.js";
 
 const names = () =>
   screen
@@ -67,6 +66,35 @@ function SelectionBar({ table }: FilterBoxProps) {
       <span>{`${String(summary.count)} selected, ${summary.visibleCount} on page, ${summary.target.kind}`}</span>
       <input type="checkbox" aria-label="select matching" checked={all.checked} onChange={all.toggle} />
     </p>
+  );
+}
+
+const matchingTable = defineTable<User>()({
+  getRowId: (user) => user.id,
+  columns: (col) => [col.custom("select", { parts: [selectable({ scope: "matching" })], header: SelectAllHeader })],
+  features: [selection()],
+});
+
+interface MatchingSelectAllProps {
+  readonly totalCount: number;
+}
+
+/** The same matching-scope checkbox twice: from `<Header>`, and from `useSelectAll`. */
+function MatchingSelectAll({ totalCount }: MatchingSelectAllProps) {
+  const table = useTable(matchingTable);
+  const view = useTableRows(table, users, { totalCount });
+  const all = useSelectAll(table, view.rows, { scope: "matching", totalCount: view.totalCount });
+  const headers = useHeaderGroups(table).flatMap((group) => group.headers);
+  return (
+    <div>
+      {headers.map((header) => (
+        <Header key={header.id} table={table} header={header} rows={view.rows} totalCount={view.totalCount} />
+      ))}
+      <output>{all.indeterminate ? "some" : all.checked ? "all" : "none"}</output>
+      <button type="button" onClick={() => users.forEach((user) => table.selection.toggle(user.id))}>
+        toggle each
+      </button>
+    </div>
   );
 }
 
@@ -141,6 +169,25 @@ describe("a full table", () => {
     await user.click(screen.getByRole("checkbox", { name: "select matching" }));
     expect(screen.getByText("0 selected, 0 on page, ids")).toBeTruthy();
   });
+
+  it("turns a matching select-all off once every matching row is deselected", async () => {
+    const user = userEvent.setup();
+    const view = render(<MatchingSelectAll totalCount={3} />);
+    const box = screen.getByRole<HTMLInputElement>("checkbox", { name: "select page" });
+    await user.click(box);
+    expect(box.checked).toBe(true);
+    expect(screen.getByRole("status").textContent).toBe("all");
+
+    await user.click(screen.getByRole("button", { name: "toggle each" }));
+    expect(box.checked).toBe(false);
+    expect(box.dataset["indeterminate"]).toBe("false");
+    expect(screen.getByRole("status").textContent).toBe("none");
+
+    // More rows match now, and none of the new ones is deselected.
+    view.rerender(<MatchingSelectAll totalCount={5} />);
+    expect(box.dataset["indeterminate"]).toBe("true");
+    expect(screen.getByRole("status").textContent).toBe("some");
+  });
 });
 
 type MatchingHeaderApi = HeaderApi<User, SelectionHeaderApi>;
@@ -149,7 +196,7 @@ function MatchingHeader({ header }: { readonly header: MatchingHeaderApi }) {
   return <input type="checkbox" aria-label="select matching" checked={header.checked} onChange={header.toggle} />;
 }
 
-const matchingTable = defineTable<User>()({
+const emptyMatchingTable = defineTable<User>()({
   getRowId: (user) => user.id,
   columns: (col) => [col.custom("select", { parts: [selectable({ scope: "matching" })], header: MatchingHeader })],
   features: [selection()],
@@ -158,7 +205,7 @@ const matchingTable = defineTable<User>()({
 describe("a matching-scope checkbox with no rows", () => {
   it("clears the selection from a Header without the rows prop", async () => {
     const user = userEvent.setup();
-    const table = createTableStore(matchingTable);
+    const table = createTableStore(emptyMatchingTable);
     function Headers() {
       const [group] = useHeaderGroups(table);
       return group?.headers.map((header) => <Header key={header.id} table={table} header={header} />);
@@ -175,7 +222,7 @@ describe("a matching-scope checkbox with no rows", () => {
 
   it("clears the selection from useSelectAll once the rows go away", async () => {
     const user = userEvent.setup();
-    const table = createTableStore(matchingTable);
+    const table = createTableStore(emptyMatchingTable);
     function SelectAll({ data }: { readonly data: readonly User[] }) {
       const view = useTableRows(table, data);
       const all = useSelectAll(table, view.rows, { scope: "matching" });
