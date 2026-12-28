@@ -30,6 +30,7 @@ import {
   selection,
   sortDir,
   sorting,
+  withProps,
   type CellApi,
   type FooterApi,
   type HeaderApi,
@@ -845,5 +846,55 @@ describe("createSelection when the data changes", () => {
     setData(people.slice(0, 2));
     flush();
     expect(summary()).toMatchObject({ count: 2, visibleCount: 2 });
+  });
+});
+
+const Badge = (props: { readonly tone: string; readonly label: string }) => <span data-tone={props.tone}>{props.label}</span>;
+const InfoBadge = withProps(Badge, { tone: "info" });
+
+describe("withProps", () => {
+  it("updates an unbound prop in place", () => {
+    const [label, setLabel] = createSignal("draft");
+    const { host } = mount(() => <InfoBadge label={label()} />);
+    const badge = get(host, "span", HTMLSpanElement);
+    expect(badge.textContent).toBe("draft");
+    setLabel("paid");
+    flush();
+    expect(get(host, "span", HTMLSpanElement)).toBe(badge);
+    expect(badge.textContent).toBe("paid");
+    expect(badge.dataset["tone"]).toBe("info");
+  });
+
+  it("follows a reactive override of a bound prop", () => {
+    const [tone, setTone] = createSignal("warning");
+    const { host } = mount(() => <InfoBadge label="draft" tone={tone()} />);
+    const badge = get(host, "span", HTMLSpanElement);
+    expect(badge.dataset["tone"]).toBe("warning");
+    setTone("danger");
+    flush();
+    expect(badge.dataset["tone"]).toBe("danger");
+  });
+
+  it("follows the cell's value inside a cell component", () => {
+    const def = defineTable<User>()({
+      getRowId: (user) => user.id,
+      columns: (col) => [col.key("name", { cell: (props: { readonly cell: CellApi<string> }) => <InfoBadge label={props.cell.value} /> })],
+    });
+    const ada: User = { id: "u1", name: "Ada", age: 36, joined: new Date("2020-01-02T00:00:00Z") };
+    const [data, setData] = createSignal<readonly User[]>([ada]);
+    const table = createRoot(() => createTable(def));
+    const { host } = mount(() => {
+      const rows = createTableRows(table, data);
+      const columns = createVisibleColumns(table);
+      return (
+        <For each={rows().rows} keyed={(row) => row.id}>
+          {(row) => <For each={columns()}>{(column) => <Cell table={table} row={row()} column={column} />}</For>}
+        </For>
+      );
+    });
+    expect(texts(host, "span")).toEqual(["Ada"]);
+    setData([{ ...ada, name: "Augusta" }]);
+    flush();
+    expect(texts(host, "span")).toEqual(["Augusta"]);
   });
 });

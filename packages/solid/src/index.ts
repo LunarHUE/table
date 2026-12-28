@@ -1,7 +1,8 @@
 // The Solid 2 adapter. Each primitive mirrors one store snapshot in a
 // signal for the life of its owner, so a write wakes only the readers of
 // what it changed. Core's definitions, features and helpers are re-exported,
-// so an app imports everything from this package.
+// so an app imports everything from this package. `withProps` is the
+// exception: the one exported here replaces core's.
 
 export * from "@lunarhue/table-core";
 export {
@@ -41,6 +42,7 @@ export {
   defineCell,
   Footer,
   Header,
+  withProps,
   type CellApi,
   type CellProps,
   type FooterApi,
