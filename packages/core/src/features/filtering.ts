@@ -73,6 +73,11 @@ export interface FilteringBaseOptions<TFilters extends object> {
    * `Date`, `Map`, `Set`, class instances and objects with a null prototype,
    * so a new `Date` for the same time counts as a change. Pass `isEqual` to
    * compare those by value.
+   *
+   * Only the table's own filter writes use this. When a bound owner changes
+   * the filters itself, the table compares the old and new values by their
+   * JSON content, so a value `isEqual` calls equal can still reset the page
+   * and an all-matching selection.
    */
   isEqual?(this: void, a: TFilters, b: TFilters): boolean;
 }
