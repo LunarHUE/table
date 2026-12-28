@@ -842,6 +842,31 @@ function CursorPager({ items, onRequest }: CursorPagerProps) {
   );
 }
 
+const selectableItems = defineTable<Item>()({
+  getRowId: (item) => item.id,
+  columns: (col) => [col.key("id")],
+  features: [remotePagination({ sizes: [10] }), selection()],
+});
+
+const twoItems = itemsOf(2);
+
+function RemoteSelectionBar({ items, totalCount }: ItemPagerProps) {
+  const table = useTable(selectableItems);
+  const view = useTableRows(table, items, totalCount === undefined ? undefined : { totalCount });
+  const summary = useSelection(table, view);
+  return (
+    <div>
+      <output aria-label="selected">{`${String(summary.count)} selected, ${summary.visibleCount} on page, ${summary.target.kind}`}</output>
+      <button type="button" onClick={table.selection.selectAllMatching}>
+        select matching
+      </button>
+      <button type="button" onClick={() => table.selection.toggle("i0")}>
+        toggle first
+      </button>
+    </div>
+  );
+}
+
 describe("usePagination in cursor mode", () => {
   it.each(["prev", "first"])("drops the cursor from the request when %s goes back to the first page", async (command) => {
     const user = userEvent.setup();
@@ -853,5 +878,23 @@ describe("usePagination in cursor mode", () => {
     await user.click(button(command));
     expect(requests).toEqual([{ pageIndex: 0, pageSize: 10 }]);
     expect(text("cursor")).toBe("null");
+  });
+});
+
+describe("useSelection with every matching row selected", () => {
+  it("has no count on a remotePagination table until totalCount arrives", async () => {
+    const user = userEvent.setup();
+    const view = render(<RemoteSelectionBar items={twoItems} />);
+    await user.click(button("toggle first"));
+    expect(text("selected")).toBe("1 selected, 1 on page, ids");
+    await user.click(button("select matching"));
+    expect(text("selected")).toBe("undefined selected, 2 on page, all");
+    await user.click(button("toggle first"));
+    expect(text("selected")).toBe("undefined selected, 1 on page, all");
+    // A total equal to the loaded page is still a real total.
+    view.rerender(<RemoteSelectionBar items={twoItems} totalCount={2} />);
+    expect(text("selected")).toBe("1 selected, 1 on page, all");
+    view.rerender(<RemoteSelectionBar items={twoItems} totalCount={500} />);
+    expect(text("selected")).toBe("499 selected, 1 on page, all");
   });
 });

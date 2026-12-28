@@ -38,6 +38,8 @@ export interface PaginationControls extends PaginationMeta {
 /** Counts from a rows view that the pager and selection hooks read. */
 export interface CountsView {
   readonly totalCount: number;
+  /** False when `totalCount` covers only the loaded rows. Left out, the total is known. */
+  readonly isTotalKnown?: boolean;
 }
 
 const firstPage: PaginationState = Object.freeze({ pageIndex: 0, pageSize: 10 });
@@ -156,11 +158,14 @@ export function useSelectAll(table: SelectableTable, rows: readonly Row<unknown>
 /**
  * What a selection bar shows and a bulk action sends: how many rows are
  * selected in all and on screen, and the target to send. In "all matching"
- * mode the count comes from `view.totalCount`.
+ * mode the count comes from `view.totalCount`, and is undefined while a
+ * `remotePagination()` table has no `totalCount` from the app.
  */
 export function useSelection(table: SelectableTable, view: CountsView & { readonly rows: readonly Row<unknown>[] }): SelectionSummary {
   const state = selectionOf(useSource(featureSource(storeOf(table), "selection")));
-  const { rows, totalCount } = view;
+  const { rows } = view;
+  // The fallback total is the loaded page, and the target covers rows past it.
+  const totalCount = view.isTotalKnown === false ? undefined : view.totalCount;
   return useMemo(() => computeSelectionSummary(state, dataIds(rows), totalCount), [state, rows, totalCount]);
 }
 
