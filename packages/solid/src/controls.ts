@@ -79,7 +79,10 @@ export function createPagination(table: PaginationTable, view: Accessor<TableRow
 
 /** What `createSelectAll` gives: the checkbox's state, and the command that flips it. */
 export interface SelectAllControls extends SelectAllState {
-  /** Selects every row in scope, or deselects them when all are selected. */
+  /**
+   * Selects every row in scope, or deselects them when all are selected. In
+   * single mode, does nothing unless `"page"` scope has exactly one data row.
+   */
   readonly toggle: () => void;
 }
 
@@ -121,9 +124,12 @@ export function createSelectAll(
     // `state` lags until Solid flushes, so ask the store, which has the writes made earlier in the same handler.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     const current = storeOf(table).getFeatureState("selection") as SelectionState;
-    const { checked } = computeSelectAllState(current, rowIds, over);
-    if (over === "page") api.set(rowIds, !checked);
-    else if (checked) api.clear();
+    const { checked } = computeSelectAllState(current, rowIds, over, untrack(() => options?.totalCount?.()));
+    if (over === "page") {
+      // Single mode would keep only the last id, replacing the user's row and never reaching `checked`.
+      if (!checked && api.mode === "single" && rowIds.length > 1) return;
+      api.set(rowIds, !checked);
+    } else if (checked) api.clear();
     else api.selectAllMatching();
   };
   return derived(() => ({ ...state(), toggle }));
