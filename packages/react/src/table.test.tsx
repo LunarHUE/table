@@ -25,7 +25,6 @@ import {
   useTableRows,
   useVisibleColumns,
   visibility,
-  selectable,
   selection,
   type CellApi,
   type FooterApi,
@@ -197,7 +196,7 @@ function MatchingHeader({ header }: { readonly header: MatchingHeaderApi }) {
   return <input type="checkbox" aria-label="select matching" checked={header.checked} onChange={header.toggle} />;
 }
 
-const matchingTable = defineTable<User>()({
+const emptyMatchingTable = defineTable<User>()({
   getRowId: (user) => user.id,
   columns: (col) => [col.custom("select", { parts: [selectable({ scope: "matching" })], header: MatchingHeader })],
   features: [selection()],
@@ -206,7 +205,7 @@ const matchingTable = defineTable<User>()({
 describe("a matching-scope checkbox with no rows", () => {
   it("clears the selection from a Header without the rows prop", async () => {
     const user = userEvent.setup();
-    const table = createTableStore(matchingTable);
+    const table = createTableStore(emptyMatchingTable);
     function Headers() {
       const [group] = useHeaderGroups(table);
       return group?.headers.map((header) => <Header key={header.id} table={table} header={header} />);
@@ -223,7 +222,7 @@ describe("a matching-scope checkbox with no rows", () => {
 
   it("clears the selection from useSelectAll once the rows go away", async () => {
     const user = userEvent.setup();
-    const table = createTableStore(matchingTable);
+    const table = createTableStore(emptyMatchingTable);
     function SelectAll({ data }: { readonly data: readonly User[] }) {
       const view = useTableRows(table, data);
       const all = useSelectAll(table, view.rows, { scope: "matching" });
