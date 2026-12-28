@@ -164,6 +164,13 @@ interface Group {
   readonly values: readonly unknown[];
 }
 
+/** The column's own comparator, or the built-in one. */
+const comparatorFor = (comparators: SortingOptions["comparators"], id: string): SortComparator => {
+  // A column id can match a name every object inherits, such as "constructor", and that isn't a comparator.
+  if (!comparators || !Object.prototype.hasOwnProperty.call(comparators, id)) return compareValues;
+  return comparators[id] ?? compareValues;
+};
+
 const sortRows = (rows: readonly RowLike[], ctx: RowStageContext<SortingState, SortingOptions | undefined>): readonly RowLike[] => {
   const { state: sort, options, columns } = ctx;
   if (sort.length === 0) return rows;
@@ -171,7 +178,7 @@ const sortRows = (rows: readonly RowLike[], ctx: RowStageContext<SortingState, S
   const keys = sort.map((entry) => ({
     sign: entry.desc ? -1 : 1,
     read: valueReader(columns.find((column) => column.id === entry.id)),
-    compare: options?.comparators?.[entry.id] ?? compareValues,
+    compare: comparatorFor(options?.comparators, entry.id),
   }));
   const lead: RowLike[] = [];
   const groups: Group[] = [];
