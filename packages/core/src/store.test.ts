@@ -436,6 +436,58 @@ describe("createTableStore", () => {
     });
   });
 
+  describe("server getters with the client's state", () => {
+    const stale = defineTable<User>()({
+      getRowId: (row) => row.id,
+      columns: def.columns,
+      features: def.features,
+      initialState: { visibility: ["email", "gone"] },
+    });
+
+    it.each(["client", "server"])("give the client getters' objects when the %s reads first", (first) => {
+      // Each read of the bound slice heals the same stale array.
+      const bound: readonly string[] = ["email", "gone"];
+      for (const options of [{}, { bind: { visibility: external(bound).binding } }]) {
+        const store = createTableStore(stale, options);
+        const readClient = () => [store.getState(), store.getColumns(), store.getRequest()];
+        const readServer = () => [store.getServerState(), store.getServerColumns(), store.getServerRequest()];
+        const [a, b] = first === "client" ? [readClient, readServer] : [readServer, readClient];
+        const before = a();
+        b().forEach((value, i) => expect(value).toBe(before[i]));
+        a().forEach((value, i) => expect(value).toBe(before[i]));
+      }
+    });
+
+    it("give the client's request when equal slices are different objects", () => {
+      const sort = external<readonly SortEntry[]>([{ id: "age", desc: true }], [{ id: "age", desc: true }]);
+      const store = createTableStore(def, { bind: { sorting: sort.binding } });
+      expect(store.getRequest()).toBe(store.getServerRequest());
+    });
+
+    it("keep the server's objects after the client's state changes", () => {
+      const store = createTableStore(def);
+      const columns = store.getServerColumns();
+      const request = store.getServerRequest();
+      expect(store.getColumns()).toBe(columns);
+      expect(store.getRequest()).toBe(request);
+      store.visibility.hide("email");
+      store.sorting.sortBy("name");
+      expect(store.getColumns()).not.toBe(columns);
+      expect(store.getRequest()).not.toBe(request);
+      expect(store.getServerColumns()).toBe(columns);
+      expect(store.getServerRequest()).toBe(request);
+    });
+
+    it("don't read the client's side of an owner", () => {
+      const sort = external<readonly SortEntry[]>([], []);
+      const store = createTableStore(def, { bind: { sorting: sort.binding } });
+      store.getServerState();
+      store.getServerColumns();
+      store.getServerRequest();
+      expect(sort.binding.get).not.toHaveBeenCalled();
+    });
+  });
+
   describe("normalize", () => {
     it("heals stale initial state", () => {
       const stale = defineTable<User>()({
