@@ -77,7 +77,7 @@ The package is compiled and tested with React Compiler (`zero "use no memo"`). D
 ### 5. Slot components (`<Cell>`, `<Header>`, `<Footer>`)
 - Use `defineRenderers(columns)({ name: { cell: NameCell } })` for checked slot props. Pass the returned columns to `defineTable`. Direct column options leave slots unchecked.
 - Column slot components receive a single prop: `{ cell }`, `{ header }`, or `{ footer }`.
-- Pass `rows={view.rows}` to `<Header>` when using a header select-all checkbox (`selectable()`), and to `<Footer>` when summarizing visible rows.
+- Pass `rows={view.rows}` to `<Header>` when using a header select-all checkbox (`selectable()`), and to `<Footer>` when summarizing visible rows. With `selectable({ scope: "matching" })`, also pass `totalCount={view.totalCount}` to `<Header>`, or `{ scope: "matching", totalCount: view.totalCount }` to `useSelectAll`, so the checkbox turns off when every matching row is deselected.
 - Columns without a `cell` component render primitive values as text automatically.
 
 ### 6. Accessibility (`@lunarhue/table-react/a11y`)

@@ -109,6 +109,11 @@ export interface SelectAllControls extends SelectAllState {
 export interface SelectAllOptions {
   /** Which rows the checkbox covers. Defaults to `"page"`, the rows given. */
   readonly scope?: SelectionScope;
+  /**
+   * How many rows match in all, `view.totalCount`. In `"matching"` scope the
+   * checkbox needs it to read as off once every matching row is deselected.
+   */
+  readonly totalCount?: number | undefined;
 }
 
 /** A table with selection. */
@@ -125,26 +130,27 @@ export function useSelectAllOf(
   api: SelectionApi | undefined,
   rows: readonly Row<unknown>[],
   scope: SelectionScope,
+  totalCount: number | undefined,
 ): SelectAllControls {
   const state = selectionOf(useSource(selectionSource(store, api !== undefined)));
   return useMemo(() => {
     const ids = dataIds(rows);
-    const { checked, indeterminate } = computeSelectAllState(state, ids, scope);
+    const { checked, indeterminate } = computeSelectAllState(state, ids, scope, totalCount);
     const toggle = () => {
       if (!api) return;
       // `state` is from the last render, so ask the store, which has the writes made earlier in the same handler.
-      const current = computeSelectAllState(selectionOf(store.getFeatureState("selection")), ids, scope);
+      const current = computeSelectAllState(selectionOf(store.getFeatureState("selection")), ids, scope, totalCount);
       if (scope === "page") api.set(ids, !current.checked);
       else if (current.checked) api.clear();
       else api.selectAllMatching();
     };
     return { checked, indeterminate, toggle };
-  }, [store, state, rows, scope, api]);
+  }, [store, state, rows, scope, totalCount, api]);
 }
 
 /** The select-all checkbox over `rows`, the rows a view shows. */
 export function useSelectAll(table: SelectableTable, rows: readonly Row<unknown>[], options?: SelectAllOptions): SelectAllControls {
-  return useSelectAllOf(storeOf(table), table.selection, rows, options?.scope ?? "page");
+  return useSelectAllOf(storeOf(table), table.selection, rows, options?.scope ?? "page", options?.totalCount);
 }
 
 /**
