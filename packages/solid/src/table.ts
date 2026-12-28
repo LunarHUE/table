@@ -46,9 +46,7 @@ const sameMeta = (a: Meta, b: Meta): boolean => {
   return keys.length === Object.keys(b).length && keys.every((key) => key in b && Object.is(a[key], b[key]));
 };
 
-const noColumns: readonly string[] = Object.freeze([]);
 const noBindings = Object.freeze({});
-
 /** What `createTable` takes: options, or an accessor of them, which the table follows. */
 export type CreateTableOptions<TDef extends AnyTableDef> = TableStoreOptions<TDef> | Accessor<TableStoreOptions<TDef> | undefined>;
 
@@ -60,7 +58,8 @@ export type CreateTableOptions<TDef extends AnyTableDef> = TableStoreOptions<TDe
  * component's props. Each time it changes, the table takes the new `bind`
  * (controlled slices only: each slice keeps its owner for the table's life,
  * and binding or unbinding one later throws `bind:owner`),
- * `omitColumns` (leaving it out shows every column again) and `meta`. When
+ * `omitColumns` (leaving it out shows every column again) and `meta`. A Solid
+ * store given as `omitColumns` or `meta` may also change in place. When
  * one write changes both the options and the data, readers see both changes
  * at once. On the server, and with no owner, the table takes the first
  * options only.
@@ -85,8 +84,10 @@ export function createTable<TDef extends AnyTableDef>(def: TDef, options?: Creat
       // `updateOptions` skips a missing `bind`, which would leave a controlled
       // slice frozen on its last state. Empty bindings make it throw instead.
       const bind = next?.bind ?? noBindings;
-      const omitColumns = next?.omitColumns ?? noColumns;
-      const meta = next?.meta ?? {};
+      // The copies read every entry here, where reads track, so a change made
+      // in place to a Solid store is followed too.
+      const omitColumns = [...(next?.omitColumns ?? [])];
+      const meta = { ...next?.meta };
       if (first) {
         // The store was made with these.
         first = false;
