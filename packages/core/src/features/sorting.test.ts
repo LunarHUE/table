@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import type { RowLike } from "../contract.js";
+import { bindGroup } from "../bindings.js";
+import type { ColumnInfo, RowLike } from "../contract.js";
 import { defineTable } from "../define-table.js";
 import { resolveTableState } from "../state-adapter.js";
 import { createTableStore } from "../store.js";
@@ -68,6 +69,8 @@ const makeRemote = (options?: Parameters<typeof remoteSorting>[0]) =>
       features: [remoteSorting(options)],
     }),
   );
+
+const bindControlled = (state: SortingState) => ({ sorting: { kind: "controlled", state, onStateChange: () => {} } }) as const;
 
 const ids = (table: ReturnType<typeof makeTable>, data: readonly Person[] = people) => table.computeRows(data).rows.map((row) => row.id);
 
@@ -456,6 +459,106 @@ describe.each([
     const one: SortingState = [{ id: "age", desc: true }];
     table.sorting.replace(one);
     expect(table.getFeatureState("sorting")).toBe(one);
+  });
+});
+
+describe.each([
+  ["sorting", sorting],
+  ["remoteSorting", remoteSorting],
+] as const)("%s when its owner changes the sort", (_, feature) => {
+  const byName = { id: "name", desc: false } as const;
+  const start: SortingState = [byName];
+  // An owner such as a URL can name any column, so the ids are plain strings here.
+  const anyColumns: readonly ColumnInfo[] = columns;
+  const def = defineTable<Person>()({
+    getRowId: (row) => row.id,
+    columns: anyColumns,
+    features: [feature(), pagination(), selection()],
+  });
+
+  /** An external owner of the sort. `emit` is a change the owner makes itself. */
+  const makeOwner = () => {
+    let value = start;
+    const listeners = new Set<() => void>();
+    return {
+      get: () => value,
+      set: vi.fn<(next: SortingState) => void>(),
+      subscribe: (listener: () => void) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      emit: (next: SortingState) => {
+        value = next;
+        listeners.forEach((listener) => listener());
+      },
+    };
+  };
+
+  const external = () => {
+    const owner = makeOwner();
+    return { table: createTableStore(def, { bind: { sorting: owner } }), change: owner.emit };
+  };
+  const externalGroup = () => {
+    const owner = makeOwner();
+    const bind = bindGroup(["sorting"] as const, {
+      get: () => ({ sorting: owner.get() }),
+      set: (next: { readonly sorting: SortingState }) => owner.set(next.sorting),
+      subscribe: owner.subscribe,
+    });
+    return { table: createTableStore(def, { bind }), change: owner.emit };
+  };
+  const controlled = () => {
+    const table = createTableStore(def, { bind: bindControlled(start) });
+    const change = (state: SortingState) => {
+      table.updateOptions({ bind: bindControlled(state) });
+      table.flush();
+    };
+    return { table, change };
+  };
+
+  describe.each([
+    ["an external", external],
+    ["an external group", externalGroup],
+    ["a controlled", controlled],
+  ] as const)("through %s binding", (_kind, make) => {
+    const setup = () => {
+      const { table, change } = make();
+      table.subscribeState(() => {});
+      table.pagination.setPage(3);
+      table.selection.selectAllMatching();
+      return { table, change };
+    };
+
+    it.each<[string, SortingState]>([
+      ["a duplicate", [byName, byName]],
+      ["an unknown column", [byName, { id: "missing", desc: false }]],
+      ["a column that can't sort", [{ id: "email", desc: true }, byName]],
+    ])("keeps the page and the all-matching selection when the owner only adds %s", (_entry, next) => {
+      const { table, change } = setup();
+      change(next);
+      // The way back compares a list `normalize` cuts with one it leaves alone.
+      change([byName]);
+      expect(table.getFeatureState("sorting")).toEqual(start);
+      expect(table.getFeatureState("pagination").pageIndex).toBe(3);
+      expect(table.getFeatureState("selection")).toEqual({ mode: "all", except: [] });
+    });
+
+    it("goes to the first page and clears the all-matching selection when the sort changes", () => {
+      const { table, change } = setup();
+      change([{ id: "missing", desc: false }, { id: "age", desc: true }]);
+      expect(table.getFeatureState("sorting")).toEqual([{ id: "age", desc: true }]);
+      expect(table.getFeatureState("pagination").pageIndex).toBe(0);
+      expect(table.getFeatureState("selection")).toEqual({ mode: "ids", ids: [] });
+    });
+  });
+
+  it("keeps the state object it read before the first listener came", () => {
+    const { table, change } = external();
+    table.subscribeState(() => {})();
+    change([byName, byName]);
+    const before = table.getFeatureState("sorting");
+    table.subscribeState(() => {});
+    expect(table.getFeatureState("sorting")).toBe(before);
   });
 });
 
