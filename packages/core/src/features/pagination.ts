@@ -55,7 +55,7 @@ export interface PaginationApi {
 export type PaginationRequest = {
   readonly pageIndex: number;
   readonly pageSize: number;
-  /** Set only when the state has a cursor, as in cursor mode. */
+  /** Set only when the state has a cursor. Absent on the first page, where the state's cursor is null or unset. */
   readonly cursor?: string | null;
 };
 
@@ -72,9 +72,12 @@ const toSize = (n: number, fallback: number) => (Number.isFinite(n) ? Math.max(1
 const resolveNumber = (updater: StateUpdater<number>, prev: number): number =>
   typeof updater === "function" ? updater(prev) : updater;
 
-// A missing cursor and a null one differ, since only null goes in the request.
+// State starts without a cursor and goes back to a null one. Both mean the
+// first page, so they must never count as a change or as different requests.
+const hasCursor = (s: PaginationState): s is PaginationState & { readonly cursor: string } => s.cursor !== undefined && s.cursor !== null;
+
 const samePage = (a: PaginationState, b: PaginationState): boolean =>
-  a.pageIndex === b.pageIndex && a.pageSize === b.pageSize && a.cursor === b.cursor;
+  a.pageIndex === b.pageIndex && a.pageSize === b.pageSize && (a.cursor ?? null) === (b.cursor ?? null);
 
 const stateSeam: FeatureStateSeam<PaginationState, Options> = {
   initial: (options) => ({ pageIndex: 0, pageSize: options?.sizes?.[0] ?? defaultSize }),
@@ -83,9 +86,9 @@ const stateSeam: FeatureStateSeam<PaginationState, Options> = {
     isIndex(s.pageIndex) && isSize(s.pageSize) ? s : { ...s, pageIndex: toIndex(s.pageIndex), pageSize: toSize(s.pageSize, defaultSize) },
   onRowsEffect: (effect, s) => {
     if (effect !== "matching") return s;
-    const keepCursor = s.cursor === undefined || s.cursor === null;
-    if (s.pageIndex === 0 && keepCursor) return s;
-    return keepCursor ? { ...s, pageIndex: 0 } : { ...s, pageIndex: 0, cursor: null };
+    const resetCursor = hasCursor(s);
+    if (s.pageIndex === 0 && !resetCursor) return s;
+    return resetCursor ? { ...s, pageIndex: 0, cursor: null } : { ...s, pageIndex: 0 };
   },
 };
 
@@ -107,11 +110,11 @@ const api = (ctx: FeatureApiContext<"pagination", PaginationState, Options>): Pa
     setPageSize: (size) =>
       ctx.setState((prev) => {
         const pageSize = toSize(resolveNumber(size, prev.pageSize), prev.pageSize);
-        const resetCursor = mode === "cursor" && prev.cursor !== null;
+        const resetCursor = mode === "cursor" && hasCursor(prev);
         if (pageSize === prev.pageSize && prev.pageIndex === 0 && !resetCursor) return prev;
         return resetCursor ? { ...prev, pageIndex: 0, pageSize, cursor: null } : { ...prev, pageIndex: 0, pageSize };
       }),
-    setCursor: (cursor) => ctx.setState((prev) => (prev.cursor === cursor ? prev : { ...prev, cursor })),
+    setCursor: (cursor) => ctx.setState((prev) => ((prev.cursor ?? null) === cursor ? prev : { ...prev, cursor })),
     // An owner such as the URL can hold an equal object of its own. Returning
     // it keeps the reset from reaching the owner as a write.
     reset: () => ctx.setState((prev) => (samePage(prev, ctx.initial) ? prev : ctx.initial)),
@@ -168,7 +171,7 @@ export const remotePagination = /* @__PURE__ */ defineFeature({
   state: stateSeam,
   api,
   request: (s: PaginationState): PaginationRequest =>
-    s.cursor === undefined ? { pageIndex: s.pageIndex, pageSize: s.pageSize } : { pageIndex: s.pageIndex, pageSize: s.pageSize, cursor: s.cursor },
+    hasCursor(s) ? { pageIndex: s.pageIndex, pageSize: s.pageSize, cursor: s.cursor } : { pageIndex: s.pageIndex, pageSize: s.pageSize },
 });
 
 /** What a pager shows, from `computePaginationMeta`. */

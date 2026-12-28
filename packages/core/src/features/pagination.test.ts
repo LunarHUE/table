@@ -404,12 +404,12 @@ describe("cursor mode", () => {
     expect(seen).toEqual([{ pageIndex: 0, pageSize: 10, cursor: null }]);
   });
 
-  it("sends a null cursor in the request after going back to the first page", () => {
+  it("omits the cursor from the request after going back to the first page", () => {
     const store = createTableStore(serverTable({ mode: "cursor" }));
     store.pagination.setPage(1);
     store.pagination.setCursor("c10");
     store.pagination.setPage((index) => index - 1);
-    expect(store.getRequest().pagination).toEqual({ pageIndex: 0, pageSize: 10, cursor: null });
+    expect(store.getRequest().pagination).toEqual({ pageIndex: 0, pageSize: 10 });
   });
 
   it("keeps the cursor when it goes to a later page", () => {
@@ -433,6 +433,29 @@ describe("cursor mode", () => {
     expect(store.getRequest().pagination).toEqual({ pageIndex: 0, pageSize: 10 });
     store.pagination.setCursor("abc");
     expect(store.getRequest().pagination).toEqual({ pageIndex: 0, pageSize: 10, cursor: "abc" });
+  });
+
+  it("keeps the state object and request key when a write on the untouched first page changes nothing", () => {
+    const store = createTableStore(serverTable({ mode: "cursor", sizes: [2, 5] }));
+    const state = store.getFeatureState("pagination");
+    const requestKey = store.getRequestKey();
+    store.pagination.setPageSize(2);
+    expect(store.getFeatureState("pagination")).toBe(state);
+    store.pagination.setCursor(null);
+    expect(store.getFeatureState("pagination")).toBe(state);
+    expect(store.getRequestKey()).toBe(requestKey);
+    expect(store.computeRows(users, { requestKey }).isStale).toBe(false);
+  });
+
+  it("goes back to the first page's request key when the cursor goes back to null", () => {
+    const store = createTableStore(serverTable({ mode: "cursor", sizes: [2, 5] }));
+    const requestKey = store.getRequestKey();
+    store.pagination.setCursor("c1");
+    expect(store.computeRows(users, { requestKey }).isStale).toBe(true);
+    store.pagination.setCursor(null);
+    expect(store.getRequest().pagination).toEqual({ pageIndex: 0, pageSize: 2 });
+    expect(store.getRequestKey()).toBe(requestKey);
+    expect(store.computeRows(users, { requestKey }).isStale).toBe(false);
   });
 });
 

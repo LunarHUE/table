@@ -629,7 +629,7 @@ describe("createPagination in cursor mode", () => {
     if (command === "prev") pager.prev();
     else pager.setPage(0);
     flush();
-    expect(requests).toEqual([{ pageIndex: 0, pageSize: 10, cursor: null }]);
+    expect(requests).toEqual([{ pageIndex: 0, pageSize: 10 }]);
     expect(pager).toMatchObject({ pageIndex: 0, cursor: null });
   });
 });
