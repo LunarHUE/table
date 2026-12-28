@@ -132,6 +132,20 @@ describe("fine-grained updates", () => {
     expect(runs).toEqual({ u1: 2, u2: 1 });
   });
 
+  it("updates a createRowState made mid-batch when the batch puts the selection back", () => {
+    const table = createRoot(() => createTable(makeDef()));
+    createRoot(() => createRowState(table, "u2", "selection"));
+    const selected = table.batch(() => {
+      table.selection.toggle("u1");
+      const made = createRoot(() => createRowState(table, "u1", "selection"));
+      expect(made()).toBe(true);
+      table.selection.toggle("u1");
+      return made;
+    });
+    flush();
+    expect(selected()).toBe(false);
+  });
+
   it("sorting a column runs only that column's createColumnState", () => {
     const table = createRoot(() => createTable(makeDef()));
     const runs = { name: 0, age: 0 };

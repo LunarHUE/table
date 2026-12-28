@@ -149,8 +149,10 @@ export interface StateCoordinator<TState extends object> {
   /**
    * Calls `listener` when the feature changes. The first listener subscribes
    * to the external owners and the last one to leave unsubscribes from them.
+   * With `always`, a batch that changes the feature and changes it back still
+   * calls `listener`.
    */
-  readonly subscribe: (feature: keyof TState, listener: () => void) => () => void;
+  readonly subscribe: (feature: keyof TState, listener: () => void, always?: boolean) => () => void;
   /**
    * Applies changes to several features at once. Table features change in one
    * batch, and each owner hears once, however many of its features changed.
@@ -176,7 +178,7 @@ type Entries = readonly (readonly [string, unknown])[];
 interface Erased {
   readonly getSnapshot: (slice: string) => unknown;
   readonly getServerSnapshot: (slice: string) => unknown;
-  readonly subscribe: (slice: string, listener: () => void) => () => void;
+  readonly subscribe: (slice: string, listener: () => void, always?: boolean) => () => void;
   readonly applyPatch: (patch: Patch) => void;
   readonly updateControlled: (bindings: Bindings) => void;
   readonly flush: () => void;
@@ -393,9 +395,9 @@ function coordinate(initial: Values, bindings: Bindings, shared: Cells | undefin
       if (binding.kind === "group") return (binding.getServerSnapshot ?? binding.get)()[slice];
       return (binding.getServerSnapshot ?? binding.get)();
     },
-    subscribe: (slice, listener) => {
+    subscribe: (slice, listener, always) => {
       if (listeners++ === 0) attach();
-      const unlisten = listen(cellOf(slice), listener);
+      const unlisten = listen(cellOf(slice), listener, always);
       let active = true;
       return () => {
         if (!active) return;

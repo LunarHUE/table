@@ -3,6 +3,8 @@ interface Subscription {
   readonly listener: () => void;
   /** The snapshot this listener last saw. It isn't called again until the snapshot differs. */
   seen: unknown;
+  /** Wakes after any change, even one that ends back at `seen`. */
+  readonly always: boolean;
   active: boolean;
 }
 
@@ -19,13 +21,15 @@ export interface Cell<S> {
  * - `replace` gives a cell its new snapshot and queues its listeners. An
  *   equal snapshot, by `Object.is`, changes nothing.
  * - `listen` adds a listener to a cell and returns the function that removes it.
+ *   With `always`, the listener also runs when the snapshot changed and then
+ *   changed back before the flush.
  * - `flush` runs the queued listeners, each once, unless a batch is open.
  *   It throws the first error a listener threw, after running the rest.
  * - `batch` runs `fn` and holds listeners until the outermost batch returns.
  */
 export type Cells = readonly [
   replace: <S>(cell: Cell<S>, next: S) => void,
-  listen: <S>(cell: Cell<S>, listener: () => void) => () => void,
+  listen: <S>(cell: Cell<S>, listener: () => void, always?: boolean) => () => void,
   flush: () => void,
   batch: <T>(fn: () => T) => T,
 ];
@@ -49,9 +53,10 @@ export function createCells(): Cells {
       cell.before = undefined;
       if (!cell.subscriptions) continue;
       // A Set skips entries deleted during the loop. One added during the loop
-      // has already seen the current snapshot, so the check below skips it.
+      // has already seen the current snapshot, so the check below skips it
+      // unless it's an `always` listener, for which the extra call is harmless.
       for (const subscription of cell.subscriptions) {
-        if (!subscription.active || Object.is(subscription.seen, cell.snapshot)) continue;
+        if (!subscription.active || (!subscription.always && Object.is(subscription.seen, cell.snapshot))) continue;
         subscription.seen = cell.snapshot;
         try {
           subscription.listener();
@@ -76,8 +81,8 @@ export function createCells(): Cells {
         pending.add(cell);
       }
     },
-    (cell, listener) => {
-      const subscription: Subscription = { listener, seen: cell.snapshot, active: true };
+    (cell, listener, always = false) => {
+      const subscription: Subscription = { listener, seen: cell.snapshot, always, active: true };
       (cell.subscriptions ??= new Set()).add(subscription);
       return () => {
         if (!subscription.active) return;
