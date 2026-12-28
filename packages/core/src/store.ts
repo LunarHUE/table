@@ -12,8 +12,13 @@ import { createRowPipeline, sameList, type RowPipelineDef, type TableRowsOptions
 // from the state. It subscribes to nothing until something subscribes to
 // it, and lets go of every owner when the last listener leaves.
 
-const encode = (value: unknown): string | undefined => {
-  if (Array.isArray(value)) return `[${value.map((item) => encode(item) ?? "null").join(",")}]`;
+const hasToJSON = (value: unknown): value is { toJSON(key: string): unknown } =>
+  typeof value === "object" && value !== null && "toJSON" in value && typeof value.toJSON === "function";
+
+const encode = (input: unknown, at: string): string | undefined => {
+  // A `Date` has no keys of its own, so without `toJSON` every date would read as `{}`.
+  const value = hasToJSON(input) ? input.toJSON(at) : input;
+  if (Array.isArray(value)) return `[${value.map((item, i) => encode(item, String(i)) ?? "null").join(",")}]`;
   if (value !== null && typeof value === "object") {
     const parts: string[] = [];
     // `toSorted` is newer than the ES2020 target, and `Object.keys` returns a fresh array.
@@ -21,7 +26,7 @@ const encode = (value: unknown): string | undefined => {
     for (const key of Object.keys(value).sort()) {
       // Only arrays and objects reach here, and an object's keys index it.
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-      const item = encode((value as Readonly<Record<string, unknown>>)[key]);
+      const item = encode((value as Readonly<Record<string, unknown>>)[key], key);
       if (item !== undefined) parts.push(`${JSON.stringify(key)}:${item}`);
     }
     return `{${parts.join(",")}}`;
@@ -33,9 +38,11 @@ const encode = (value: unknown): string | undefined => {
 /**
  * `JSON.stringify` with object keys sorted, so equal values give equal
  * strings whatever order their keys were set in. A top-level value JSON
- * can't write, such as `undefined`, gives `"null"`.
+ * can't write, such as `undefined`, gives `"null"`. As in JSON, a `Date`
+ * gives its ISO string, and every `Map` and `Set` gives `{}`, so two of them
+ * always read as equal. Keep arrays or plain objects in state instead.
  */
-export const stableStringify = (value: unknown): string => encode(value) ?? "null";
+export const stableStringify = (value: unknown): string => encode(value, "") ?? "null";
 
 /** What `createTableStore` and `updateOptions` take. */
 export interface TableStoreOptions<TDef extends AnyTableDef> {
