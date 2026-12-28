@@ -47,6 +47,7 @@ const sameMeta = (a: Meta, b: Meta): boolean => {
 };
 
 const noColumns: readonly string[] = Object.freeze([]);
+const noBindings = Object.freeze({});
 
 /** What `createTable` takes: options, or an accessor of them, which the table follows. */
 export type CreateTableOptions<TDef extends AnyTableDef> = TableStoreOptions<TDef> | Accessor<TableStoreOptions<TDef> | undefined>;
@@ -77,7 +78,9 @@ export function createTable<TDef extends AnyTableDef>(def: TDef, options?: Creat
     () => {
       const next = resolve();
       // Each read tracks, so a getter in `options` is followed as an accessor is.
-      const bind = next?.bind;
+      // `updateOptions` skips a missing `bind`, which would leave a controlled
+      // slice frozen on its last state. Empty bindings make it throw instead.
+      const bind = next?.bind ?? noBindings;
       const omitColumns = next?.omitColumns ?? noColumns;
       const meta = next?.meta ?? {};
       if (first) {
@@ -88,7 +91,7 @@ export function createTable<TDef extends AnyTableDef>(def: TDef, options?: Creat
       untrack(() =>
         table.updateOptions({
           omitColumns,
-          ...(bind === undefined ? {} : { bind }),
+          bind,
           ...(sameMeta(store.meta, meta) ? {} : { meta }),
         }),
       );

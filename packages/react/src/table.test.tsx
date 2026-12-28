@@ -462,6 +462,18 @@ describe("useTable", () => {
     expect(names()).toEqual(["Ada", "Bob"]);
   });
 
+  it.each([
+    ["leaves `bind` out", {}],
+    ["sets `bind` to undefined", { bind: undefined }],
+    ["is undefined", undefined],
+  ])("throws when a controlled slice's next options %s", (_, dropped) => {
+    const controlled = {
+      bind: { selection: { kind: "controlled" as const, state: { mode: "ids" as const, ids: [] }, onStateChange: () => {} } },
+    };
+    const view = renderHook(({ bound }) => useTable(userTable, bound ? controlled : dropped), { initialProps: { bound: true } });
+    expect(() => view.rerender({ bound: false })).toThrow(/"selection"/);
+  });
+
   it("reads and writes an external slice", async () => {
     const user = userEvent.setup();
     let value: Sorting = [];
