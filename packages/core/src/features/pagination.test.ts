@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ExternalGroupBinding } from "../bindings.js";
+import type { ExternalBinding, ExternalGroupBinding } from "../bindings.js";
 import type { RowLike } from "../contract.js";
 import { defineTable } from "../define-table.js";
 import { defineFeature } from "../feature.js";
@@ -169,6 +169,46 @@ describe("pagination", () => {
     const store = createTableStore(clientTable());
     expect(store.getRequest()).not.toHaveProperty("pagination");
     expect(store.getRequestKey()).not.toContain("pagination");
+  });
+});
+
+/** An external owner that starts with its own state object. */
+const ownerOf = (start: PaginationState) => {
+  let value = start;
+  const set = vi.fn<(next: PaginationState) => void>((next) => {
+    value = next;
+  });
+  const binding: ExternalBinding<PaginationState> = { get: () => value, set, subscribe: () => () => {} };
+  return { binding, set };
+};
+
+describe("reset with a bound owner", () => {
+  it.each([
+    { name: "pagination", def: clientTable() },
+    { name: "remotePagination", def: serverTable() },
+  ])("$name writes only when the owner's state differs from the starting state", ({ def }) => {
+    const { binding, set } = ownerOf({ pageIndex: 0, pageSize: 10 });
+    const store = createTableStore(def, { bind: { pagination: binding } });
+    store.pagination.reset();
+    expect(set).not.toHaveBeenCalled();
+
+    store.pagination.setPage(1);
+    store.pagination.setPage(0);
+    set.mockClear();
+    store.pagination.reset();
+    expect(set).not.toHaveBeenCalled();
+
+    store.pagination.setPageSize(25);
+    set.mockClear();
+    store.pagination.reset();
+    expect(set.mock.calls).toEqual([[{ pageIndex: 0, pageSize: 10 }]]);
+  });
+
+  it("writes when only the cursor differs", () => {
+    const { binding, set } = ownerOf({ pageIndex: 0, pageSize: 10, cursor: "abc" });
+    const store = createTableStore(serverTable({ mode: "cursor" }), { bind: { pagination: binding } });
+    store.pagination.reset();
+    expect(set.mock.calls).toEqual([[{ pageIndex: 0, pageSize: 10 }]]);
   });
 });
 
