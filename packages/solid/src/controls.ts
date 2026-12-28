@@ -87,6 +87,12 @@ export interface SelectAllControls extends SelectAllState {
 export interface SelectAllOptions {
   /** The rows shown (`"page"`, the default), or every matching row. */
   readonly scope?: SelectionScope;
+  /**
+   * How many rows match in all, as in `() => view().totalCount`. In
+   * `"matching"` scope the checkbox needs it to read as off once every
+   * matching row is deselected.
+   */
+  readonly totalCount?: Accessor<number | undefined>;
 }
 
 const idsOf = (rows: readonly Row<unknown>[]): readonly string[] => rows.filter((row) => row.kind === "data").map((row) => row.id);
@@ -108,7 +114,7 @@ export function createSelectAll(
   const selection = createFeatureState(table, "selection") as Accessor<SelectionState>;
   const ids = derived(() => idsOf(rows()));
   const scope = () => options?.scope ?? "page";
-  const state = derived(() => computeSelectAllState(selection(), ids(), scope()));
+  const state = derived(() => computeSelectAllState(selection(), ids(), scope(), options?.totalCount?.()));
   const toggle = () => {
     const over = untrack(scope);
     const rowIds = untrack(ids);

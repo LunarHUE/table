@@ -36,7 +36,7 @@ import {
   type Table,
 } from "./index.js";
 import { counted, get, mount, settle, texts } from "./test/dom.js";
-import { DataTable, makeDef, people, selectReads, type User } from "./test/fixture.js";
+import { DataTable, makeDef, people, SelectHeader, selectReads, type User } from "./test/fixture.js";
 
 const names = (host: ParentNode) => texts(host, "td[data-col=name]");
 
@@ -256,6 +256,47 @@ describe("primitives", () => {
     flush();
     expect(table.getFeatureState("selection")).toEqual({ mode: "ids", ids: [] });
     expect(all().checked).toBe(false);
+  });
+
+  it("turns a matching select-all off once every matching row is deselected", async () => {
+    const def = defineTable<User>()({
+      getRowId: (user) => user.id,
+      columns: (col) => [col.custom("select", { parts: [selectable({ scope: "matching" })], header: SelectHeader })],
+      features: [selection()],
+    });
+    const [total, setTotal] = createSignal(people.length);
+    const { table, view, all, headerGroups } = createRoot(() => {
+      const made = createTable(def);
+      const rows = createTableRows(made, () => people, () => ({ totalCount: total() }));
+      return {
+        table: made,
+        view: rows,
+        all: createSelectAll(made, () => rows().rows, { scope: "matching", totalCount: () => rows().totalCount }),
+        headerGroups: createHeaderGroups(made),
+      };
+    });
+    const { host } = mount(() => (
+      <For each={headerGroups()[0]?.headers}>
+        {(header) => <Header table={table} header={header} rows={view().rows} totalCount={view().totalCount} />}
+      </For>
+    ));
+    const box = get(host, "input.select-all", HTMLInputElement);
+    box.click();
+    await settle();
+    expect(all()).toMatchObject({ checked: true, indeterminate: false });
+    expect(box.checked).toBe(true);
+
+    people.forEach((user) => table.selection.toggle(user.id));
+    await settle();
+    expect(all()).toMatchObject({ checked: false, indeterminate: false });
+    expect(box.checked).toBe(false);
+    expect(box.dataset["indeterminate"]).toBe("false");
+
+    // More rows match now, and none of the new ones is deselected.
+    setTotal(people.length + 1);
+    await settle();
+    expect(all()).toMatchObject({ checked: false, indeterminate: true });
+    expect(box.dataset["indeterminate"]).toBe("true");
   });
 
   it("reads without subscribing when there is no owner", () => {

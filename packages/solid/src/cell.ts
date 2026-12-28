@@ -150,6 +150,8 @@ export interface HeaderProps<TRow> {
   readonly header: HeaderCell<TRow>;
   /** The rows shown, for a select-all checkbox over the page. */
   readonly rows?: readonly Row<TRow>[];
+  /** How many rows match in all, `view().totalCount`. A select-all with `"matching"` scope needs it to read as off once every matching row is deselected. */
+  readonly totalCount?: number | undefined;
 }
 
 const noRows: readonly Row<unknown>[] = Object.freeze([]);
@@ -164,7 +166,7 @@ function headerApi(props: HeaderProps<unknown>, selectionPart: AnyFeaturePart | 
     meta: metaOf(props),
   });
   if (selectionPart) {
-    const options = { scope: selectionScopeOf(selectionPart) };
+    const options = { scope: selectionScopeOf(selectionPart), totalCount: () => props.totalCount };
     const current = derived(() => {
       const table: AnyTable = props.table;
       // A table without selection can arrive just before the slot renders again without these members.

@@ -47,6 +47,7 @@ const view = createTableRows(table, () => props.users, () => ({ totalCount: prop
 - Use `defineRenderers(columns)({ name: { cell: NameCell } })` for checked slot props. Pass the returned columns to `defineTable`. Direct column options leave slots unchecked.
 - Slot components (`cell`, `header`, `footer`) receive one prop (`props.cell`, `props.header`, `props.footer`) whose members are reactive getters. Read `props.cell.value` inside JSX/memos — never `const { value } = props.cell`.
 - `createPagination(table, view)` and `createSelectAll(table, rows)` return objects with **reactive getters** (`pager.pageIndex`, `pager.canNext`, `selectAll.checked`, `selectAll.indeterminate`) and **stable zero-arg commands** (`pager.next`, `pager.prev`, `selectAll.toggle`). Reading `pager.canNext` in JSX tracks reactively; destructuring `const { canNext } = pager` reads it once and breaks updates.
+- For a select-all over every matching row, pass the total too: `createSelectAll(table, () => view().rows, { scope: "matching", totalCount: () => view().totalCount })`, or `totalCount={view().totalCount}` on `<Header>` with `selectable({ scope: "matching" })`. Without it the checkbox stays indeterminate when every matching row is deselected.
 
 ```tsx
 // Bad: breaks reactivity in Solid 2
