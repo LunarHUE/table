@@ -68,6 +68,10 @@ const toSize = (n: number, fallback: number) => (Number.isFinite(n) ? Math.max(1
 const resolveNumber = (updater: StateUpdater<number>, prev: number): number =>
   typeof updater === "function" ? updater(prev) : updater;
 
+// A missing cursor and a null one differ, since only null goes in the request.
+const samePage = (a: PaginationState, b: PaginationState): boolean =>
+  a.pageIndex === b.pageIndex && a.pageSize === b.pageSize && a.cursor === b.cursor;
+
 const stateSeam: FeatureStateSeam<PaginationState, Options> = {
   initial: (options) => ({ pageIndex: 0, pageSize: options?.sizes?.[0] ?? defaultSize }),
   rowsEffect: "view",
@@ -99,7 +103,9 @@ const api = (ctx: FeatureApiContext<"pagination", PaginationState, Options>): Pa
         return resetCursor ? { ...prev, pageIndex: 0, pageSize, cursor: null } : { ...prev, pageIndex: 0, pageSize };
       }),
     setCursor: (cursor) => ctx.setState((prev) => (prev.cursor === cursor ? prev : { ...prev, cursor })),
-    reset: () => ctx.setState(ctx.initial),
+    // An owner such as the URL can hold an equal object of its own. Returning
+    // it keeps the reset from reaching the owner as a write.
+    reset: () => ctx.setState((prev) => (samePage(prev, ctx.initial) ? prev : ctx.initial)),
   };
 };
 
