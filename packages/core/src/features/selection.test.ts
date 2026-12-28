@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { bindGroup, type ExternalBinding, type ExternalGroupBinding } from "../bindings.js";
+import { bindGroup, type ControlledBinding, type ExternalBinding, type ExternalGroupBinding } from "../bindings.js";
 import { defineColumn, type AnyColumn } from "../column.js";
 import { defineTable } from "../define-table.js";
 import { filtering, sorting, stageRuns, users, type User } from "../fixtures/table.js";
 import { problem } from "../problem.js";
+import { resolveTableState } from "../state-adapter.js";
 import { createTableStore } from "../store.js";
 import { pagination, type PaginationState } from "./pagination.js";
 import {
@@ -31,6 +32,8 @@ const make = (options?: SelectionOptions, initial?: SelectionState) => createTab
 
 const ids = (...list: string[]): SelectionState => ({ mode: "ids", ids: list });
 const all = (...except: string[]): SelectionState => ({ mode: "all", except });
+
+const controlledSelection = (state: SelectionState): ControlledBinding<SelectionState> => ({ kind: "controlled", state, onStateChange: () => {} });
 
 /** The selection after a filter write, from a starting state. */
 const afterFilter = (options: SelectionOptions | undefined, start: SelectionState) => {
@@ -106,6 +109,10 @@ describe("multi mode", () => {
   });
 });
 
+it("keeps several ids and all matching from initialState in multi mode", () => {
+  for (const start of [ids("a", "b"), all("c")]) expect(make(undefined, start).getFeatureState("selection")).toBe(start);
+});
+
 describe("single mode", () => {
   it("keeps at most one row", () => {
     const store = make({ mode: "single" });
@@ -135,6 +142,46 @@ describe("single mode", () => {
     store.selection.toggle("a");
     store.selection.selectAllMatching();
     expect(store.getFeatureState("selection")).toEqual(ids("a"));
+  });
+
+  describe.each([
+    { name: "several ids", start: ids("a", "b"), fixed: ids("b") },
+    { name: "all matching", start: all(), fixed: ids() },
+    { name: "all matching except some", start: all("a"), fixed: ids() },
+  ])("given $name", ({ start, fixed }) => {
+    it("fixes initialState", () => {
+      const state = make({ mode: "single" }, start).getFeatureState("selection");
+      expect(state).toEqual(fixed);
+      expect(Object.isFrozen(state)).toBe(true);
+    });
+
+    it("fixes what resolveTableState is given", () => {
+      expect(resolveTableState(makeTable({ mode: "single" }, start)).state.selection).toEqual(fixed);
+      expect(resolveTableState(makeTable({ mode: "single" }), { selection: start }).state.selection).toEqual(fixed);
+    });
+
+    it("fixes an external binding's state on the client and server, and per row", () => {
+      const binding: ExternalBinding<SelectionState> = { kind: "external", get: () => start, set: () => {}, subscribe: () => () => {} };
+      const store = createTableStore(makeTable({ mode: "single" }), { bind: { selection: binding } });
+      expect(store.getFeatureState("selection")).toEqual(fixed);
+      expect(store.getServerFeatureState("selection")).toEqual(fixed);
+      expect(store.getFeatureState("selection")).toBe(store.getFeatureState("selection"));
+      expect(["a", "b", "c"].filter((id) => store.getKeyedState("selection", id))).toEqual(fixed.mode === "ids" ? fixed.ids : []);
+    });
+
+    it("fixes a controlled binding's state, first and after an update", () => {
+      const store = createTableStore(makeTable({ mode: "single" }), { bind: { selection: controlledSelection(start) } });
+      expect(store.getFeatureState("selection")).toEqual(fixed);
+      store.updateOptions({ bind: { selection: controlledSelection(ids("c")) } });
+      expect(store.getFeatureState("selection")).toEqual(ids("c"));
+      store.updateOptions({ bind: { selection: controlledSelection(start) } });
+      expect(store.getFeatureState("selection")).toEqual(fixed);
+    });
+  });
+
+  it("keeps valid state as the same object", () => {
+    const start = ids("a");
+    expect(make({ mode: "single" }, start).getFeatureState("selection")).toBe(start);
   });
 });
 
