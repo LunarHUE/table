@@ -4,10 +4,12 @@ import { createTableBinding } from "./binding.js";
 import {
   columnLayout,
   createFeatureState,
+  createFilterDraft,
   createTable,
   createTableRequest,
   defineStateAdapter,
   defineTable,
+  filtering,
   pagination,
   remoteFiltering,
   remotePagination,
@@ -342,6 +344,45 @@ describe("createTableBinding", () => {
       setKnown({ check: byName });
       flush();
       expect(state().sorting).toEqual([{ id: "name", desc: false }]);
+      dispose();
+    });
+  });
+
+  it.each([
+    { name: "filtering", feature: filtering({ rows: () => true, initial: { q: "", status: "all" } }) },
+    { name: "remoteFiltering", feature: remoteFiltering({ initial: { q: "", status: "all" } }) },
+  ])("keeps earlier writes when a $name draft commits in the same handler", ({ feature }) => {
+    createRoot((dispose) => {
+      const start = { q: "", status: "all" };
+      const both = { q: "ada", status: "open" };
+      const def = defineTable<User>()({ getRowId: (u) => u.id, columns: (col) => [col.key("name")], features: [feature] });
+      const adapter = defineStateAdapter({
+        features: ["filtering"] as const,
+        parse: (filters: typeof start) => ({ filtering: filters }),
+        serialize: (state) => ({ ...start, ...state.filtering }),
+      });
+      const [filters, setFilters] = createSignal(start);
+      const { bind } = createTableBinding(def, adapter, { input: filters, onWrite: (next) => setFilters(next) });
+      const table = createTable(def, () => ({ bind: bind() }));
+      const draft = createFilterDraft<typeof start>(table);
+      flush();
+
+      table.filtering.set("status", "open");
+      draft.set("q", "ada");
+      draft.commit();
+      flush();
+      expect(filters()).toEqual(both);
+      expect(table.filtering.get()).toEqual(both);
+
+      table.filtering.reset();
+      flush();
+      draft.set("status", "open");
+      draft.commit();
+      draft.set("q", "ada");
+      draft.commit();
+      flush();
+      expect(filters()).toEqual(both);
+      expect(table.filtering.get()).toEqual(both);
       dispose();
     });
   });

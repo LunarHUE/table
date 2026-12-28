@@ -1,5 +1,6 @@
 import {
   columnLayout,
+  createFilterDraft,
   defineStateAdapter,
   defineTable,
   pagination,
@@ -332,6 +333,60 @@ describe("useTableBinding", () => {
     // Multiple commands in one event handler compose cleanly
     fireEvent.click(screen.getByText("multi"));
     expect(writes[writes.length - 1]).toBe("sort=role.asc&q=grace");
+  });
+
+  it("keeps earlier filter writes when a draft commits in the same handler", () => {
+    const writes: string[] = [];
+
+    function App() {
+      const [search, setSearch] = useState<RawSearch>({});
+      const { bind } = useTableBinding(usersTable, appTableUrl, {
+        input: search,
+        extra: usersFilters,
+        onWrite(sp) {
+          writes.push(sp.toString());
+          setSearch(Object.fromEntries(sp));
+        },
+      });
+      const table = useTable(usersTable, { bind });
+      const filters = useFeatureState(table, "filtering");
+      return (
+        <div>
+          <span data-testid="filters">{`${filters.q}/${filters.role}`}</span>
+          <button
+            type="button"
+            onClick={() => {
+              const draft = createFilterDraft<UsersFilters>(table);
+              table.filtering.set("role", "admin");
+              draft.set("q", "ada");
+              draft.commit();
+            }}
+          >
+            set then draft
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const draft = createFilterDraft<UsersFilters>(table);
+              draft.set("role", "member");
+              draft.commit();
+              draft.set("q", "grace");
+              draft.commit();
+            }}
+          >
+            draft twice
+          </button>
+        </div>
+      );
+    }
+
+    render(<App />);
+    fireEvent.click(screen.getByText("set then draft"));
+    expect(screen.getByTestId("filters").textContent).toBe("ada/admin");
+    expect(writes[writes.length - 1]).toBe("q=ada&role=admin");
+    fireEvent.click(screen.getByText("draft twice"));
+    expect(screen.getByTestId("filters").textContent).toBe("grace/member");
+    expect(writes[writes.length - 1]).toBe("q=grace&role=member");
   });
 
   it("does not re-render unaffected hooks when a fresh input object has unchanged values", () => {

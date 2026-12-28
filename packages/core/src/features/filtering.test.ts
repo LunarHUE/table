@@ -414,4 +414,40 @@ describe("createFilterDraft", () => {
     for (const fn of queued) controlled = fn(controlled);
     expect(controlled).toEqual({ search: "alice" });
   });
+
+  describe.each([
+    { name: "filtering", feature: filtering<UserFilters, User>({ rows: matches, initial: { search: "" }, isEqual: () => false }) },
+    { name: "remoteFiltering", feature: remoteFiltering<UserFilters>({ initial: { search: "" } }) },
+  ])("on a controlled $name slice", ({ feature }) => {
+    const setup = () => {
+      const queued: ((prev: UserFilters) => UserFilters)[] = [];
+      const def = defineTable<User>()({ getRowId: (u) => u.id, columns: (col) => [col.key("name")], features: [feature] });
+      const store = createTableStore(def, {
+        bind: { filtering: { kind: "controlled", state: { search: "" }, onStateChange: (updater) => queued.push(updater) } },
+      });
+      const settled = () => queued.reduce<UserFilters>((state, fn) => fn(state), { search: "" });
+      return { store, draft: createFilterDraft<UserFilters>(store), queued, settled };
+    };
+
+    it("keeps a table write made before the draft in the same handler", () => {
+      const { store, draft, queued, settled } = setup();
+      store.filtering.set("role", "admin");
+      draft.set("search", "ada");
+      expect(queued).toHaveLength(1);
+      expect(draft.get()).toEqual({ search: "ada", role: "admin" });
+      draft.commit();
+      expect(settled()).toEqual({ search: "ada", role: "admin" });
+    });
+
+    it("keeps an earlier commit made in the same handler", () => {
+      const { draft, queued, settled } = setup();
+      draft.set("role", "admin");
+      expect(queued).toHaveLength(0);
+      draft.commit();
+      draft.set("search", "ada");
+      draft.commit();
+      expect(queued).toHaveLength(2);
+      expect(settled()).toEqual({ search: "ada", role: "admin" });
+    });
+  });
 });

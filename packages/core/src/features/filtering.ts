@@ -213,7 +213,8 @@ function filteringApi<TFilters extends object>(
     const base = ctx.getState();
     const current = pending?.base === base ? pending.value : base;
     const wanted = fn(current);
-    if (isEqual(current, wanted)) return;
+    // The same object is never a write, whatever a custom `isEqual` says, so an updater can read `prev` and return it.
+    if (Object.is(current, wanted) || isEqual(current, wanted)) return;
     if (!pending) {
       void Promise.resolve().then(() => {
         pending = undefined;
@@ -343,6 +344,14 @@ export function createFilterDraft<TFilters extends object>(table: {
   let draft: { readonly value: TFilters } | undefined;
   const notify = () => listeners.forEach((listener) => listener());
   const get = () => (draft ? draft.value : api.get());
+  // A controlled table's `get` lags behind writes made earlier in the same
+  // handler, but an updater's `prev` includes them. Without them, `commit`
+  // would write the old values back. Returning `prev` itself writes nothing.
+  const latest = () => {
+    let value = api.get();
+    api.replace((prev) => (value = prev));
+    return value;
+  };
   const settle = (fn: () => void) => {
     const had = draft;
     fn();
@@ -351,7 +360,7 @@ export function createFilterDraft<TFilters extends object>(table: {
   };
   return {
     ...edits((fn) => {
-      draft = { value: fn(get()) };
+      draft = { value: fn(draft ? draft.value : latest()) };
       notify();
     }),
     get,
