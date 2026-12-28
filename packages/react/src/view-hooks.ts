@@ -132,12 +132,14 @@ export function useSelectAllOf(
     const { checked, indeterminate } = computeSelectAllState(state, ids, scope);
     const toggle = () => {
       if (!api) return;
-      if (scope === "page") api.set(ids, !checked);
-      else if (checked) api.clear();
+      // `state` is from the last render, so ask the store, which has the writes made earlier in the same handler.
+      const current = computeSelectAllState(selectionOf(store.getFeatureState("selection")), ids, scope);
+      if (scope === "page") api.set(ids, !current.checked);
+      else if (current.checked) api.clear();
       else api.selectAllMatching();
     };
     return { checked, indeterminate, toggle };
-  }, [state, rows, scope, api]);
+  }, [store, state, rows, scope, api]);
 }
 
 /** The select-all checkbox over `rows`, the rows a view shows. */

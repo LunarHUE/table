@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, renderHook, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { useEffect, useState } from "react";
 import { renderToString } from "react-dom/server";
@@ -568,6 +568,30 @@ function RemoteItemPager({ items, totalCount }: ItemPagerProps) {
 
 const text = (name: string) => screen.getByRole("status", { name }).textContent;
 const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+
+describe("useSelectAll", () => {
+  it.each([
+    { scope: "page", selected: { mode: "ids", ids: ["1", "2"] } },
+    { scope: "matching", selected: { mode: "all", except: [] } },
+  ] as const)("toggle in $scope scope sees writes made earlier in the same handler", ({ scope, selected }) => {
+    const table = createTableStore(userTable);
+    const { result } = renderHook(() => useSelectAll(table, useTableRows(table, users).rows, { scope }));
+    act(() => {
+      const { toggle } = result.current;
+      toggle();
+      toggle();
+    });
+    expect(table.getFeatureState("selection")).toEqual({ mode: "ids", ids: [] });
+    act(() => result.current.toggle());
+    expect(result.current.checked).toBe(true);
+    act(() => {
+      table.selection.clear();
+      result.current.toggle();
+    });
+    expect(table.getFeatureState("selection")).toEqual(selected);
+    expect(result.current.checked).toBe(true);
+  });
+});
 
 describe("usePagination when the data shrinks", () => {
   it("shows the last page that has rows and steps from it", async () => {
