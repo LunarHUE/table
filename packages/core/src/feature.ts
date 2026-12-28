@@ -168,6 +168,15 @@ export interface FeatureDef<
 }
 
 /**
+ * Holds a type for a `~` member. Without `exactOptionalPropertyTypes`,
+ * TypeScript reads an optional `never` as `undefined`. Wrapped, `never` stays
+ * `never`, and a state or API type that includes `undefined` keeps it.
+ */
+interface TypeBox<T> {
+  readonly type: T;
+}
+
+/**
  * A feature, as its factory makes it, ready for a table's feature list. The
  * `~` members hold types only and are never set.
  */
@@ -184,9 +193,9 @@ export interface Feature<
   readonly name: TName;
   readonly options: TOptions;
   readonly def: FeatureDef<TName, TOptions, TState, TApi, TRequest, TRequires>;
-  readonly "~state"?: TState;
-  readonly "~api"?: TApi;
-  readonly "~request"?: TRequest;
+  readonly "~state"?: TypeBox<TState>;
+  readonly "~api"?: TypeBox<TApi>;
+  readonly "~request"?: TypeBox<TRequest>;
   readonly "~hasRequest"?: THasRequest;
 }
 
@@ -253,11 +262,11 @@ export function defineFeature<
 /** The name of a feature or feature factory. */
 export type FeatureNameOf<T> = T extends FeatureFactoryLike<infer N> ? N : T extends { readonly name: infer N extends string } ? N : never;
 /** The state type of a feature, or `never` for a feature without state. */
-export type FeatureStateOf<T> = T extends { readonly "~state"?: infer S } ? S : never;
+export type FeatureStateOf<T> = T extends { readonly "~state"?: TypeBox<infer S> } ? S : never;
 /** The API type of a feature, or `never` for a feature without an API. */
-export type FeatureApiOf<T> = T extends { readonly "~api"?: infer A } ? A : never;
+export type FeatureApiOf<T> = T extends { readonly "~api"?: TypeBox<infer A> } ? A : never;
 /** The request type of a feature, or `never` for a feature without a `request` seam. */
-export type FeatureRequestOf<T> = T extends { readonly "~request"?: infer R } ? R : never;
+export type FeatureRequestOf<T> = T extends { readonly "~request"?: TypeBox<infer R> } ? R : never;
 
 /** The APIs of a feature list, by feature name. Features without an API have no key. */
 export type FeatureApiMap<TFeatures extends readonly AnyFeature[]> = {
