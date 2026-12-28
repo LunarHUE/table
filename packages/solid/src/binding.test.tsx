@@ -2,6 +2,7 @@ import { createRoot, createSignal, flush, runWithOwner } from "solid-js";
 import { describe, expect, it } from "vitest";
 import { createTableBinding } from "./binding.js";
 import {
+  columnLayout,
   createFeatureState,
   createTable,
   createTableRequest,
@@ -13,6 +14,8 @@ import {
   remoteSorting,
   selection,
   sorting,
+  visibility,
+  type TableStore,
 } from "./index.js";
 
 interface User {
@@ -86,7 +89,45 @@ const setupRouterBinding = (mirror: boolean) =>
     return { dispose, table, writes };
   });
 
+const layoutTable = defineTable<{ readonly id: string; readonly name: string }>()({
+  getRowId: (row) => row.id,
+  columns: (col) => [col.key("id"), col.key("name", { sortable: true })],
+  features: [sorting(), columnLayout(), visibility()],
+});
+
+const layoutAdapter = defineStateAdapter({
+  features: ["sorting", "columnLayout", "visibility"] as const,
+  parse: (_input: string) => ({}),
+  serialize: (state) => state,
+});
+
+const invalidWrites: readonly (readonly [
+  label: string,
+  write: (table: TableStore<typeof layoutTable>) => void,
+  feature: "sorting" | "columnLayout" | "visibility",
+  expected: unknown,
+])[] = [
+  ["a duplicate sort", (table) => table.sorting.replace([{ id: "name", desc: false }, { id: "name", desc: true }]), "sorting", [{ id: "name", desc: false }]],
+  ["an unsortable sort", (table) => table.sorting.replace([{ id: "id", desc: false }]), "sorting", []],
+  ["an unknown sort", (table) => table.sorting.set("gone", "asc"), "sorting", []],
+  ["a duplicate order", (table) => table.columnLayout.setOrder(["id", "name", "id"]), "columnLayout", { hidden: [], order: ["id", "name"], pinned: { start: [], end: [] }, sizes: {} }],
+  ["a duplicate hidden column", (table) => table.visibility.setHidden(["name", "name"]), "visibility", { hidden: ["name"] }],
+];
+
 describe("createTableBinding", () => {
+  it.each(invalidWrites)("serializes normalized state after %s", (_label, write, feature, expected) => {
+    createRoot((dispose) => {
+      const written: unknown[] = [];
+      const { bind } = createTableBinding(layoutTable, layoutAdapter, {
+        input: "",
+        onWrite: (state) => written.push(state[feature]),
+      });
+      write(createTable(layoutTable, () => ({ bind: bind() })));
+      expect(written).toEqual([expected]);
+      dispose();
+    });
+  });
+
   it("syncs reactively with a signal source and emits atomic filter + page reset writes", () => {
     createRoot((dispose) => {
       const writes: string[] = [];

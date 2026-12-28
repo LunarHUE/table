@@ -1,4 +1,5 @@
 import {
+  columnLayout,
   defineStateAdapter,
   defineTable,
   pagination,
@@ -10,6 +11,7 @@ import {
   visibility,
   type ExternalBinding,
   type StateOf,
+  type TableStore,
 } from "@lunarhue/table-core";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useEffect, useState, useTransition } from "react";
@@ -163,7 +165,51 @@ function StabilityApp({ onCommit }: { readonly onCommit: () => void }) {
   );
 }
 
+const layoutTable = defineTable<{ readonly id: string; readonly name: string }>()({
+  getRowId: (row) => row.id,
+  columns: (col) => [col.key("id"), col.key("name", { sortable: true })],
+  features: [sorting(), columnLayout(), visibility()],
+});
+
+const layoutAdapter = defineStateAdapter({
+  features: ["sorting", "columnLayout", "visibility"] as const,
+  parse: (_input: string) => ({}),
+  serialize: (state) => state,
+});
+
+const invalidWrites: readonly (readonly [
+  label: string,
+  write: (table: TableStore<typeof layoutTable>) => void,
+  feature: "sorting" | "columnLayout" | "visibility",
+  expected: unknown,
+])[] = [
+  ["a duplicate sort", (table) => table.sorting.replace([{ id: "name", desc: false }, { id: "name", desc: true }]), "sorting", [{ id: "name", desc: false }]],
+  ["an unsortable sort", (table) => table.sorting.replace([{ id: "id", desc: false }]), "sorting", []],
+  ["an unknown sort", (table) => table.sorting.set("gone", "asc"), "sorting", []],
+  ["a duplicate order", (table) => table.columnLayout.setOrder(["id", "name", "id"]), "columnLayout", { hidden: [], order: ["id", "name"], pinned: { start: [], end: [] }, sizes: {} }],
+  ["a duplicate hidden column", (table) => table.visibility.setHidden(["name", "name"]), "visibility", { hidden: ["name"] }],
+];
+
 describe("useTableBinding", () => {
+  it.each(invalidWrites)("serializes normalized state after %s", (_label, write, feature, expected) => {
+    const written: unknown[] = [];
+    function App() {
+      const { bind } = useTableBinding(layoutTable, layoutAdapter, {
+        input: "",
+        onWrite: (state) => written.push(state[feature]),
+      });
+      const table = useTable(layoutTable, { bind });
+      return (
+        <button type="button" onClick={() => write(table)}>
+          write
+        </button>
+      );
+    }
+    render(<App />);
+    fireEvent.click(screen.getByText("write"));
+    expect(written).toEqual([expected]);
+  });
+
   it("hydrates from searchParams matching appTableUrl.resolve and sends atomic filter + page reset in one onWrite", () => {
     const writes: string[] = [];
 
