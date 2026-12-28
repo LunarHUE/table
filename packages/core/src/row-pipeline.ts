@@ -51,6 +51,12 @@ export interface TableRowsView<TRow> {
   readonly matchingCount: number;
   /** `options.totalCount`, or `matchingCount` when the app gave none. */
   readonly totalCount: number;
+  /**
+   * False when a server pages the rows and the app gave no `totalCount`, so
+   * `totalCount` covers only the loaded rows. Optional, so a view made by hand
+   * can leave it out, which means the total is known.
+   */
+  readonly isTotalKnown?: boolean;
   /** `totalCount` over `options.pageSize`, rounded up. Undefined without a page size. */
   readonly pageCount: number | undefined;
   /** True when the data was fetched for another request than the table's current one. */
@@ -90,7 +96,7 @@ interface Stage {
   memo: { readonly deps: readonly unknown[]; readonly output: readonly RowLike[] } | undefined;
 }
 
-const viewKeys = ["rows", "matchingCount", "totalCount", "pageCount", "isStale", "error", "isPlaceholder"] as const;
+const viewKeys = ["rows", "matchingCount", "totalCount", "isTotalKnown", "pageCount", "isStale", "error", "isPlaceholder"] as const;
 
 const keyOf = (row: RowLike) => `${row.kind}\0${row.id}`;
 
@@ -105,6 +111,9 @@ const countData = (rows: readonly RowLike[]): number => rows.reduce((count, row)
  */
 export function createRowPipeline<TRow>(def: RowPipelineDef<TRow>, readSlice: (name: string) => unknown): RowPipeline<TRow> {
   const windowPhase = ROW_STAGE_PHASES.indexOf("window");
+  const pager = def.resolvedFeatures.byName.get("pagination");
+  // A pager that cuts no page leaves that to the server, so the rows here may be only some of the matches.
+  const pagesRemotely = pager !== undefined && pager.def.rowStage === undefined;
   // Phase by phase, and in resolved feature order within a phase.
   const stages: Stage[] = [];
   ROW_STAGE_PHASES.forEach((phase, index) => {
@@ -222,6 +231,7 @@ export function createRowPipeline<TRow>(def: RowPipelineDef<TRow>, readSlice: (n
       rows,
       matchingCount,
       totalCount,
+      isTotalKnown: !pagesRemotely || options?.totalCount !== undefined,
       pageCount: pageSize !== undefined && pageSize > 0 ? Math.ceil(totalCount / pageSize) : undefined,
       isStale: options?.requestKey !== undefined && options.requestKey !== requestKey?.(),
       error: options?.error,

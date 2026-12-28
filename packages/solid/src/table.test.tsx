@@ -10,6 +10,7 @@ import {
   createPagination,
   createRowState,
   createSelectAll,
+  createSelection,
   createTable,
   createTableMeta,
   createTableRequest,
@@ -22,6 +23,7 @@ import {
   getSortDir,
   Header,
   isSelected,
+  pagination,
   remotePagination,
   remoteSorting,
   selectable,
@@ -711,5 +713,58 @@ describe("createPagination in cursor mode", () => {
     flush();
     expect(requests).toEqual([{ pageIndex: 0, pageSize: 10 }]);
     expect(pager).toMatchObject({ pageIndex: 0, cursor: null });
+  });
+});
+
+describe("createSelection with every matching row selected", () => {
+  it("has no count on a remotePagination table until totalCount arrives", () => {
+    const def = defineTable<User>()({
+      getRowId: (user) => user.id,
+      columns: (col) => [col.key("name")],
+      features: [remotePagination(), selection()],
+    });
+    const loaded = people.slice(0, 2);
+    const [total, setTotal] = createSignal<number | undefined>(undefined);
+    const table = createRoot(() => createTable(def));
+    const summary = createRoot(() => {
+      const rows = createTableRows(
+        table,
+        () => loaded,
+        () => {
+          const totalCount = total();
+          return totalCount === undefined ? undefined : { totalCount };
+        },
+      );
+      return createSelection(table, rows);
+    });
+    table.selection.toggle("u1");
+    flush();
+    expect(summary().count).toBe(1);
+    table.selection.selectAllMatching();
+    flush();
+    expect(summary()).toMatchObject({ count: undefined, visibleCount: 2, target: { kind: "all", except: [] } });
+    table.selection.toggle("u1");
+    flush();
+    expect(summary()).toMatchObject({ count: undefined, visibleCount: 1, except: ["u1"] });
+    // A total equal to the loaded page is still a real total.
+    setTotal(2);
+    flush();
+    expect(summary().count).toBe(1);
+    setTotal(500);
+    flush();
+    expect(summary().count).toBe(499);
+  });
+
+  it("counts the rows on a client pagination table", () => {
+    const def = defineTable<User>()({
+      getRowId: (user) => user.id,
+      columns: (col) => [col.key("name")],
+      features: [pagination({ sizes: [2] }), selection()],
+    });
+    const table = createRoot(() => createTable(def));
+    const summary = createRoot(() => createSelection(table, createTableRows(table, () => people)));
+    table.selection.selectAllMatching();
+    flush();
+    expect(summary()).toMatchObject({ count: 5, visibleCount: 2 });
   });
 });

@@ -91,6 +91,7 @@ describe("pagination", () => {
     expect(ids(first)).toEqual(["a", "b"]);
     expect(first.matchingCount).toBe(4);
     expect(first.totalCount).toBe(4);
+    expect(first.isTotalKnown).toBe(true);
     store.pagination.setPage(1);
     expect(ids(store.computeRows(users))).toEqual(["c", "d"]);
   });
@@ -521,6 +522,16 @@ describe("remotePagination", () => {
     const view = store.computeRows(users, { totalCount: 40 });
     expect(ids(view)).toEqual(["a", "b", "c", "d"]);
     expect(view.totalCount).toBe(40);
+  });
+
+  it("says the total is unknown until the app gives one", () => {
+    const store = createTableStore(serverTable());
+    const loading = store.computeRows(users);
+    expect(loading).toMatchObject({ totalCount: 4, isTotalKnown: false });
+    // The same number from the server still makes a new view, so readers hear of it.
+    const loaded = store.computeRows(users, { totalCount: 4 });
+    expect(loaded).not.toBe(loading);
+    expect(loaded).toMatchObject({ totalCount: 4, isTotalKnown: true });
   });
 
   it("goes back to page 0 when the matching rows change", () => {

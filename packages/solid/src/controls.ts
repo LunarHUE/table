@@ -129,13 +129,19 @@ export function createSelectAll(
   return derived(() => ({ ...state(), toggle }));
 }
 
-/** What a selection bar shows for `view`, as an accessor: counts, ids, and the target to send a bulk action. */
+/**
+ * What a selection bar shows for `view`, as an accessor: counts, ids, and the
+ * target to send a bulk action. In "all matching" mode `count` is undefined
+ * while a `remotePagination()` table has no `totalCount` from the app.
+ */
 export function createSelection(table: SelectionTable, view: Accessor<TableRowsView<unknown>>): Accessor<SelectionSummary> {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   const selection = createFeatureState(table, "selection") as Accessor<SelectionState>;
   return derived(() => {
     const current = view();
-    return computeSelectionSummary(selection(), idsOf(current.rows), current.totalCount);
+    // The fallback total is the loaded page, and the target covers rows past it.
+    const totalCount = current.isTotalKnown === false ? undefined : current.totalCount;
+    return computeSelectionSummary(selection(), idsOf(current.rows), totalCount);
   });
 }
 
