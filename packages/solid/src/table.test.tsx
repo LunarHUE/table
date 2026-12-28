@@ -241,6 +241,23 @@ describe("primitives", () => {
     expect(all().checked).toBe(true);
   });
 
+  it("clears an all-matching selection while no rows show", () => {
+    const table = createRoot(() => createTable(makeDef()));
+    const [data, setData] = createSignal(people);
+    const all = createRoot(() => {
+      const view = createTableRows(table, data);
+      return createSelectAll(table, () => view().rows, { scope: "matching" });
+    });
+    all().toggle();
+    setData([]);
+    flush();
+    expect(all()).toMatchObject({ checked: true, indeterminate: false });
+    all().toggle();
+    flush();
+    expect(table.getFeatureState("selection")).toEqual({ mode: "ids", ids: [] });
+    expect(all().checked).toBe(false);
+  });
+
   it("reads without subscribing when there is no owner", () => {
     const table = createTable(makeDef());
     const dir = createColumnState(table, "name", "sorting");
@@ -422,6 +439,28 @@ describe("column parts without defineCell", () => {
     await settle();
     expect(boxes.every((b) => b.checked)).toBe(true);
     expect(allBox.checked).toBe(true);
+  });
+
+  it("clears an all-matching selection from a Header without the rows prop", async () => {
+    const def = defineTable<User>()({
+      getRowId: (user) => user.id,
+      columns: (col) => [col.custom("select", { parts: [selectable({ scope: "matching" })], header: PlainSelectHeader })],
+      features: [selection()],
+    });
+    const table = createRoot(() => createTable(def));
+    const { host } = mount(() => {
+      const groups = createHeaderGroups(table);
+      return <For each={groups()[0]?.headers ?? []}>{(header) => <Header table={table} header={header} />}</For>;
+    });
+    const box = get(host, "input.col-part-all", HTMLInputElement);
+    box.click();
+    await settle();
+    expect(table.getFeatureState("selection")).toEqual({ mode: "all", except: [] });
+    expect(box.checked).toBe(true);
+    box.click();
+    await settle();
+    expect(table.getFeatureState("selection")).toEqual({ mode: "ids", ids: [] });
+    expect(box.checked).toBe(false);
   });
 });
 

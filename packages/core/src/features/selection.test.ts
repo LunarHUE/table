@@ -484,6 +484,13 @@ describe("computeSelectAllState", () => {
     expect(computeSelectAllState(all(), [])).toEqual({ checked: false, indeterminate: false });
     expect(computeSelectAllState(ids(), rows)).toEqual({ checked: false, indeterminate: false });
     expect(computeSelectAllState(ids(), rows, "matching")).toEqual({ checked: false, indeterminate: false });
+    expect(computeSelectAllState(ids(), [], "matching")).toEqual({ checked: false, indeterminate: false });
+  });
+
+  it("shows a matching-scope selection when no rows are passed", () => {
+    expect(computeSelectAllState(all(), [], "matching")).toEqual({ checked: true, indeterminate: false });
+    expect(computeSelectAllState(all("a"), [], "matching")).toEqual({ checked: false, indeterminate: true });
+    expect(computeSelectAllState(ids("a"), [], "matching")).toEqual({ checked: false, indeterminate: true });
   });
 
   it("is indeterminate when some rows in scope are selected", () => {
