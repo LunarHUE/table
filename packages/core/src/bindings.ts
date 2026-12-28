@@ -5,9 +5,14 @@ import { problem } from "./problem.js";
 export type StateUpdater<T> = T | ((prev: T) => T);
 
 /**
- * Feature state kept in a store the app owns: Zustand, a Solid signal, local
- * storage, anything with get, set and subscribe. `get` must return the new
- * value as soon as `set` returns.
+ * Feature state kept in a store the app owns: Zustand, local storage, anything
+ * with get, set and subscribe. `get` must return the new value as soon as `set`
+ * returns.
+ *
+ * A Solid 2 signal doesn't do that by itself, because it keeps its old value
+ * until Solid flushes. Use a `ControlledBinding` for one. Calling `flush()` in
+ * `set` works from an event handler, but in an effect callback it does nothing,
+ * and in an action or `onSettled` it throws in development.
  */
 export interface ExternalBinding<T> {
   readonly kind?: "external";
