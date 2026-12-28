@@ -4,15 +4,19 @@ import { useEffect, useState } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
+  Cell,
   Footer,
+  Header,
   createTableStore,
   defineTable,
   pagination,
   remotePagination,
   remoteSorting,
+  selectable,
   sortDir,
   useColumnState,
   useFeatureState,
+  useHeaderGroups,
   usePagination,
   useSelectAll,
   useSelection,
@@ -22,7 +26,11 @@ import {
   useVisibleColumns,
   visibility,
   selection,
+  type CellApi,
   type FooterApi,
+  type HeaderApi,
+  type SelectionCellApi,
+  type SelectionHeaderApi,
   type StateOf,
   type TableStore,
 } from "./index.js";
@@ -501,6 +509,74 @@ describe("Footer", () => {
     );
     expect(screen.getByTestId("total").textContent).toBe("$40 (2)");
     expect(screen.getAllByRole("cell")[0]?.textContent).toBe("");
+  });
+});
+
+function SwitchCell({ cell }: { readonly cell: CellApi<unknown, Item, SelectionCellApi> }) {
+  return (
+    <button type="button" aria-label="cell" aria-pressed={cell.selected} onClick={cell.toggleSelected}>
+      {String(cell.meta["name"])}
+    </button>
+  );
+}
+
+function SwitchHeader({ header }: { readonly header: HeaderApi<Item, SelectionHeaderApi> }) {
+  return (
+    <button type="button" aria-label="header" aria-pressed={header.checked} onClick={header.toggle}>
+      {String(header.meta["name"])}
+    </button>
+  );
+}
+
+function SwitchFooter({ footer }: { readonly footer: FooterApi<unknown, Item> }) {
+  return <output aria-label="footer">{String(footer.meta["name"])}</output>;
+}
+
+const switchTable = defineTable<Item>()({
+  getRowId: (item) => item.id,
+  columns: (col) => [col.custom("select", { parts: [selectable()], cell: SwitchCell, header: SwitchHeader, footer: SwitchFooter })],
+  features: [selection()],
+});
+
+const switchItems: readonly Item[] = [{ id: "i1" }, { id: "i2" }];
+
+function SwitchSlots({ table }: { readonly table: TableStore<typeof switchTable> }) {
+  const { rows } = useTableRows(table, switchItems);
+  const column = useVisibleColumns(table)[0];
+  const header = useHeaderGroups(table)[0]?.headers[0];
+  const row = rows[0];
+  if (!row || !column || !header) return null;
+  return (
+    <>
+      <Cell table={table} row={row} column={column} />
+      <Header table={table} header={header} rows={rows} />
+      <Footer table={table} column={column} rows={rows} />
+    </>
+  );
+}
+
+describe("a new table prop", () => {
+  it("moves meta, selection and commands to the new table in place", async () => {
+    const user = userEvent.setup();
+    const a = createTableStore(switchTable, { meta: { name: "A" } });
+    const b = createTableStore(switchTable, { meta: { name: "B" } });
+    a.selection.set(["i1", "i2"], true);
+    const { rerender } = render(<SwitchSlots table={a} />);
+    const cell = button("cell");
+    const header = button("header");
+    const shown = () => [cell.textContent, cell.ariaPressed, header.textContent, header.ariaPressed, text("footer")];
+    expect(shown()).toEqual(["A", "true", "A", "true", "A"]);
+
+    rerender(<SwitchSlots table={b} />);
+    expect(button("cell")).toBe(cell);
+    expect(shown()).toEqual(["B", "false", "B", "false", "B"]);
+
+    await user.click(cell);
+    expect(b.getState().selection).toEqual({ mode: "ids", ids: ["i1"] });
+    await user.click(header);
+    expect(b.getState().selection).toEqual({ mode: "ids", ids: ["i1", "i2"] });
+    expect(shown()).toEqual(["B", "true", "B", "true", "B"]);
+    expect(a.getState().selection).toEqual({ mode: "ids", ids: ["i1", "i2"] });
   });
 });
 
