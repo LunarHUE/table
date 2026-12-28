@@ -166,7 +166,7 @@ describe("createRowPipeline", () => {
 
   it("counts every row as matching without a window stage", () => {
     const { compute } = setup([]);
-    expect(compute(users, columns).matchingCount).toBe(4);
+    expect(compute(users, columns)).toMatchObject({ matchingCount: 4, isTotalKnown: true });
   });
 
   it("marks the view stale when its request key differs from the table's", () => {
