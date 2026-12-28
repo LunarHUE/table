@@ -68,34 +68,61 @@ export const isStateful = (store: Store, name: string): boolean => store.def.res
 export const keyedScope = (store: Store, name: string): KeyedScope | undefined =>
   store.def.resolvedFeatures.byName.get(name)?.def.state?.keyed;
 
+const followed = new WeakMap<Store, Accessor<void>>();
+
+/** Records the memo that applies a table's reactive options, for `optionsOf`. */
+export const followOptions = (store: Store, applied: Accessor<void>): void => void followed.set(store, applied);
+
 /**
- * Mirrors one store snapshot in one signal, subscribed for the life of the
- * current owner. With no owner it subscribes to nothing and returns `read`.
- * On the server it returns `serverRead`. While hydrating it starts from the
- * server snapshot and catches up a microtask later, so the markup matches.
+ * Reading this in a computation applies the table's reactive options to the
+ * store first, so whatever the computation then reads from the store agrees
+ * with the app's other signals. Does nothing for a table with no options.
+ */
+export const optionsOf = (store: Store): Accessor<void> => followed.get(store) ?? nothing;
+
+/**
+ * Mirrors one store snapshot, subscribed for the life of the current owner.
+ * With no owner it subscribes to nothing and returns `read`. On the server it
+ * returns `serverRead`. While hydrating it starts from the server snapshot and
+ * catches up a microtask later, so the markup matches.
  *
  * Core calls listeners synchronously, and a write can come from a component
  * body or a computation, so the signal allows owned writes. Solid applies the
  * write at the next flush.
  */
-export function reader<S>(read: () => S, serverRead: () => S, subscribe: (listener: () => void) => () => void): Accessor<S> {
+export function reader<S>(store: Store, read: () => S, serverRead: () => S, subscribe: (listener: () => void) => () => void): Accessor<S> {
   if (isServer) return serverRead;
   if (getOwner() === null) return read;
   let set: Setter<S> | undefined;
+  let live = !isHydrating();
   const sync = () => {
+    live = true;
     const next = read();
     set?.(() => next);
   };
   // Subscribe before the first read: the first subscription pulls an external owner's current value.
   onCleanup(subscribe(sync));
-  const hydrating = isHydrating();
-  const initial = hydrating ? serverRead() : read();
+  const initial = live ? read() : serverRead();
   // Snapshots are frozen objects or plain values, never functions, so the plain-value form of `createSignal` applies.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   const [value, setValue] = createSignal<S>(initial as Exclude<S, Function>, { ownedWrite: true });
   set = setValue;
-  if (hydrating && !Object.is(initial, read())) queueMicrotask(sync);
-  return value;
+  if (!live) {
+    if (Object.is(initial, read())) live = true;
+    else queueMicrotask(sync);
+  }
+  const applied = followed.get(store);
+  if (!applied) return value;
+  // The signal hears of new options only once the store flushes, after this
+  // update's rows are computed, so read the store itself.
+  return createMemo(
+    () => {
+      applied();
+      const announced = value();
+      return live ? read() : announced;
+    },
+    { transparent: true },
+  );
 }
 
 /**
