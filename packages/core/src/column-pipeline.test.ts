@@ -32,9 +32,10 @@ const pin =
 const showAll: ColumnStep = (views) => views.map((view) => ({ ...view, visible: true }));
 const extra: ColumnStep = (views) => [...views, { id: "ghost", visible: true, zone: "center", order: 9 }, ...views.slice(0, 1)];
 const reverse: ColumnStep = (views) => views.map((_, i) => views[views.length - 1 - i]).filter((view) => view !== undefined);
-/** Each header row as `id:colSpan:rowSpan`, with `~` before placeholders. */
+/** Each header row as `name:colSpan:rowSpan`, with `~` before placeholders and `#` before groups. */
 const shape = <TRow>(groups: readonly HeaderGroup<TRow>[]) =>
-  groups.map((group) => group.headers.map((cell) => `${cell.isPlaceholder ? "~" : ""}${cell.id}:${cell.colSpan}:${cell.rowSpan}`));
+  groups.map((group) => group.headers.map((cell) => `${cell.isPlaceholder ? "~" : ""}${cell.columnId ?? `#${cell.group}`}:${cell.colSpan}:${cell.rowSpan}`));
+const headerIds = <TRow>(groups: readonly HeaderGroup<TRow>[]) => groups.flatMap((group) => group.headers.map((cell) => cell.id));
 
 describe("computeColumns", () => {
   it("shows every column in the center without stages", () => {
@@ -87,8 +88,8 @@ describe("computeColumns", () => {
     const result = computeColumns(columns, none, [hide("email")]);
     expect(result.headerGroups.map((group) => group.id)).toEqual(["header-0", "header-1"]);
     expect(shape(result.headerGroups)).toEqual([
-      ["select:1:2", "name:1:2", "address:city:2:1", "actions:1:2"],
-      ["~select:placeholder:1:1", "~name:placeholder:1:1", "city:1:1", "zip:1:1", "~actions:placeholder:1:1"],
+      ["select:1:2", "name:1:2", "#address:2:1", "actions:1:2"],
+      ["~select:1:1", "~name:1:1", "city:1:1", "zip:1:1", "~actions:1:1"],
     ]);
     const [top, leaves] = result.headerGroups;
     expect(top?.headers[2]).toMatchObject({ group: "address", label: "address", columnId: undefined, column: undefined, depth: 0 });
@@ -98,6 +99,57 @@ describe("computeColumns", () => {
 
   it("splits a group whose columns aren't neighbours", () => {
     const result = computeColumns(columns, none, [pin("end", "zip")]);
-    expect(shape(result.headerGroups)[0]).toEqual(["select:1:2", "name:1:2", "email:1:2", "address:city:1:1", "actions:1:2", "address:zip:1:1"]);
+    expect(shape(result.headerGroups)[0]).toEqual(["select:1:2", "name:1:2", "email:1:2", "#address:1:1", "actions:1:2", "#address:1:1"]);
+  });
+
+  describe("header cell ids", () => {
+    it.each([
+      {
+        name: "a column named like a group cell",
+        defs: defineColumns<User>()((col) => [col.custom("metrics:cpu"), col.custom("cpu", { group: "metrics" })]),
+      },
+      {
+        name: "an ungrouped column named like a placeholder",
+        defs: defineColumns<User>()((col) => [col.custom("a"), col.custom("a:placeholder"), col.custom("b", { group: "g" })]),
+      },
+      {
+        name: "a grouped column named like a placeholder",
+        defs: defineColumns<User>()((col) => [col.custom("a"), col.custom("a:placeholder", { group: "g" })]),
+      },
+      {
+        name: "two groups whose ids join with their columns' ids to the same text",
+        defs: defineColumns<User>()((col) => [col.custom("c", { group: "a:b" }), col.custom("b:c", { group: "a" })]),
+      },
+      {
+        name: "an empty group id",
+        defs: defineColumns<User>()((col) => [col.custom("first", { group: "" }), col.custom(":first")]),
+      },
+      {
+        name: "columns named like generated ids",
+        defs: defineColumns<User>()((col) => [
+          col.custom("a"),
+          col.custom("b", { group: "g" }),
+          col.custom(':["a"]'),
+          col.custom('::["g","b"]'),
+        ]),
+      },
+    ])("stay unique with $name", ({ defs }) => {
+      for (const steps of [[], [reverse]]) {
+        const found = headerIds(computeColumns(defs, none, steps).headerGroups);
+        expect(new Set(found).size).toBe(found.length);
+      }
+    });
+
+    it("are the column's id for the cell that shows the column", () => {
+      const cells = computeColumns(columns, none, []).headerGroups.flatMap((group) => group.headers);
+      const labels = cells.filter((cell) => cell.column && !cell.isPlaceholder);
+      expect(new Set(labels.map((cell) => cell.id))).toEqual(new Set(columns.map((column) => column.id)));
+    });
+
+    it("never pass from a group cell to a column that was hidden", () => {
+      const defs = defineColumns<User>()((col) => [col.custom("a", { group: "g" }), col.custom(':["g","a"]')]);
+      const before = computeColumns(defs, none, [hide(':["g","a"]')]);
+      expect(headerIds(before.headerGroups)).not.toContain(':["g","a"]');
+    });
   });
 });
