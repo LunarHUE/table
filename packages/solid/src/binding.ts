@@ -8,7 +8,7 @@ import {
   type StateAdapter,
   type StateOf,
 } from "@lunarhue/table-core";
-import { runWithOwner, untrack, type Accessor } from "solid-js";
+import { deep, runWithOwner, untrack, type Accessor } from "solid-js";
 import { derived } from "./store.js";
 
 // Connects a reusable `StateAdapter` (from `@lunarhue/table-core`) to Solid:
@@ -56,8 +56,39 @@ const isAccessor = (value: unknown): value is Accessor<unknown> => typeof value 
 
 const pick = (source: Values, keys: readonly string[]): Values => {
   const out: Record<string, unknown> = {};
-  for (const key of keys) out[key] = source[key];
+  for (const key of keys) out[key] = detach(source[key]);
   return Object.freeze(out);
+};
+
+const isPlainObject = (value: unknown): value is Values => {
+  if (value === null || typeof value !== "object") return false;
+  const proto: unknown = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+};
+
+/**
+ * Replaces every Solid store inside `value` with a tracked snapshot. A store
+ * proxy keeps its identity when a nested value changes, so a slice holding one
+ * would always compare equal to itself, here and in core. A value with no
+ * store in it comes back as the same object.
+ */
+const detach = (value: unknown): unknown => {
+  if (Array.isArray(value)) {
+    const plain: readonly unknown[] = deep(value);
+    if (plain !== value) return plain;
+    const items = plain.map(detach);
+    return items.every((item, i) => Object.is(item, plain[i])) ? value : items;
+  }
+  if (value === null || typeof value !== "object") return value;
+  const plain: unknown = deep(value);
+  if (plain !== value || !isPlainObject(value)) return plain;
+  const out: Record<string, unknown> = {};
+  let changed = false;
+  for (const key of Object.keys(value)) {
+    out[key] = detach(value[key]);
+    if (!Object.is(out[key], value[key])) changed = true;
+  }
+  return changed ? out : value;
 };
 
 const stabilize = (prev: Values | undefined, next: Values, keys: readonly string[]): Values => {
