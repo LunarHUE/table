@@ -248,6 +248,46 @@ function Undo() {
   );
 }
 
+/** React holds the filter, and the table keeps the page and selection. */
+function FilterOwner() {
+  const [filters, setFilters] = useState<Filters>({ search: "" });
+  const table = useTable(membersTable, { bind: { filtering: { kind: "controlled", state: filters, onStateChange: setFilters } } });
+  const page = useFeatureState(table, "pagination");
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          table.filtering.set("search", "a");
+          table.pagination.setPage(1);
+          table.selection.selectAllMatching();
+        }}
+      >
+        filter and page
+      </button>
+      <button type="button" onClick={() => setFilters({ search: "ali" })}>
+        app filter
+      </button>
+      <output>{`${filters.search} ${page.pageIndex}`}</output>
+      <SelectionState table={table} />
+    </>
+  );
+}
+
+describe("a controlled filter beside an internal page and selection", () => {
+  it("keeps what the handler set after the filter, and resets on the app's own change", async () => {
+    const user = userEvent.setup();
+    render(<FilterOwner />);
+    await user.click(screen.getByRole("button", { name: "filter and page" }));
+    expect(screen.getByRole("status").textContent).toBe("a 1");
+    expect(screen.getByTestId("selection").textContent).toBe("all");
+
+    await user.click(screen.getByRole("button", { name: "app filter" }));
+    expect(screen.getByRole("status").textContent).toBe("ali 0");
+    expect(screen.getByTestId("selection").textContent).toBe("ids");
+  });
+});
+
 describe("a table with three owners", () => {
   it("resets the page in the same URL change as the filter, and clears an all-matching selection", async () => {
     const user = userEvent.setup();

@@ -145,6 +145,12 @@ export interface CoordinatorOptions<TState extends object> {
    * with the rest, so its values stand.
    */
   readonly onOwnerChange?: (changes: readonly OwnerChange<TState>[]) => StatePatch<TState> | undefined;
+  /**
+   * Whether a controlled owner's new value is the one the table wrote.
+   * Defaults to `Object.is`. Pass a deeper comparison when an owner may
+   * rebuild the value, as one that keeps it in the URL does.
+   */
+  readonly isSameValue?: (written: unknown, value: unknown) => boolean;
 }
 
 /** A table's state, feature by feature, whoever owns each one. */
@@ -204,7 +210,16 @@ interface Owner {
   seen: unknown[] | undefined;
   /** True while `set` runs, so the owner's own echo of a table write isn't taken for its own change. */
   writing: boolean;
+  /**
+   * What the table's updaters gave a controlled owner for each slice, oldest
+   * first, until the owner hands the value back. An owner may commit several
+   * writes one at a time, so the latest alone isn't enough.
+   */
+  readonly written: Map<string, unknown[]>;
 }
+
+/** The most writes to remember for one slice, so an owner that turns every write down doesn't grow the list for good. */
+const maxWritten = 32;
 
 const controlled = (binding: Binding) => binding.kind === "controlled" || binding.kind === "controlled-group";
 /** Who holds a slice's state. Updates compare this and not the bindings, since an app may make a new binding object each render. */
@@ -238,12 +253,18 @@ export function createStateCoordinator<TState extends object>(
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   const onOwnerChange = options.onOwnerChange as OnOwnerChange | undefined;
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  const erased = coordinate(options.initial as Values, (options.bindings ?? {}) as Bindings, options.cells, onOwnerChange);
+  const erased = coordinate(options.initial as Values, (options.bindings ?? {}) as Bindings, options.cells, onOwnerChange, options.isSameValue);
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   return erased as unknown as StateCoordinator<TState>;
 }
 
-function coordinate(initial: Values, bindings: Bindings, shared: Cells | undefined, onOwnerChange: OnOwnerChange | undefined): Erased {
+function coordinate(
+  initial: Values,
+  bindings: Bindings,
+  shared: Cells | undefined,
+  onOwnerChange: OnOwnerChange | undefined,
+  isSameValue: (written: unknown, value: unknown) => boolean = Object.is,
+): Erased {
   const [replace, listen, flush, batch] = shared ?? createCells();
   const slices = new Map<string, Cell<unknown>>();
   const owners = new Map<string, Owner>();
@@ -258,7 +279,7 @@ function coordinate(initial: Values, bindings: Bindings, shared: Cells | undefin
     if (!binding) continue;
     let owner = grouped(binding) ? groups.get(binding) : undefined;
     if (!owner) {
-      owner = { binding, keys: [], off: undefined, seen: undefined, writing: false };
+      owner = { binding, keys: [], off: undefined, seen: undefined, writing: false, written: new Map() };
       all.push(owner);
       if (grouped(binding)) groups.set(binding, owner);
     }
@@ -286,10 +307,32 @@ function coordinate(initial: Values, bindings: Bindings, shared: Cells | undefin
 
   const current = (owner: Owner) => owner.keys.map((key) => cellOf(key).snapshot);
 
+  /** Notes a value the table gave a controlled owner. An unchanged one may hold the app's own queued change, so it isn't the table's. */
+  const note = (owner: Owner, key: string, prev: unknown, next: unknown) => {
+    if (!onOwnerChange || Object.is(prev, next)) return;
+    const values = owner.written.get(key) ?? [];
+    owner.written.set(key, values);
+    if (values.push(next) > maxWritten) values.shift();
+  };
+
+  /** Whether the slice's value is one the table wrote. Forgets that write and those before it. */
+  const isEcho = (owner: Owner, key: string, value: unknown, changed: boolean): boolean => {
+    const values = owner.written.get(key);
+    if (!values) return false;
+    let at = values.length - 1;
+    while (at >= 0 && !isSameValue(values[at], value)) at--;
+    // An unchanged value may come from a render before the owner commits the
+    // write, so the write still waits. Any other value replaced it.
+    if (at < 0 && !changed) return false;
+    if (at < 0 || at === values.length - 1) owner.written.delete(key);
+    else values.splice(0, at + 1);
+    return at >= 0;
+  };
+
   /**
    * Marks the owner's slices as answered. With `answer`, returns the patch
-   * `onOwnerChange` gives for what changed since the last time, less the
-   * slices this owner holds.
+   * `onOwnerChange` gives for what the owner itself changed since the last
+   * time, less the slices this owner holds.
    */
   const settle = (owner: Owner, answer: boolean): Patch | undefined => {
     const before = owner.seen;
@@ -298,7 +341,10 @@ function coordinate(initial: Values, bindings: Bindings, shared: Cells | undefin
     if (!answer || !before || !onOwnerChange) return undefined;
     const changes: OwnerChange<Values>[] = [];
     owner.keys.forEach((feature, i) => {
-      if (!Object.is(before[i], now[i])) changes.push({ feature, prev: before[i], next: now[i] });
+      const changed = !Object.is(before[i], now[i]);
+      // Asked for unchanged slices too, since a write can end on the value the slice had.
+      const echo = isEcho(owner, feature, now[i], changed);
+      if (changed && !echo) changes.push({ feature, prev: before[i], next: now[i] });
     });
     if (changes.length === 0) return undefined;
     const patch = onOwnerChange(changes);
@@ -315,13 +361,23 @@ function coordinate(initial: Values, bindings: Bindings, shared: Cells | undefin
 
   const dispatch = (owner: Owner, entries: Entries) => {
     const { binding } = owner;
-    const single = entries[0]?.[1];
+    const [name = "", single] = entries[0] ?? [];
+    // The table answered these writes in the same patch. The owner may run
+    // the updaters later, so each notes its result when it runs.
     if (binding.kind === "controlled") {
-      binding.onStateChange((prev) => resolve(single, prev));
+      binding.onStateChange((prev) => {
+        const next = resolve(single, prev);
+        note(owner, name, prev, next);
+        return next;
+      });
       return;
     }
     if (binding.kind === "controlled-group") {
-      binding.onStateChange((prev) => merge(prev, entries));
+      binding.onStateChange((prev) => {
+        const next = merge(prev, entries);
+        for (const [key] of entries) note(owner, key, prev[key], next[key]);
+        return next;
+      });
       return;
     }
     owner.writing = true;

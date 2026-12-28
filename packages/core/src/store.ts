@@ -44,6 +44,8 @@ const encode = (input: unknown, at: string): string | undefined => {
  */
 export const stableStringify = (value: unknown): string => encode(value, "") ?? "null";
 
+const isSameValue = (a: unknown, b: unknown): boolean => Object.is(a, b) || stableStringify(a) === stableStringify(b);
+
 /** What `createTableStore` and `updateOptions` take. */
 export interface TableStoreOptions<TDef extends AnyTableDef> {
   /** The owners of the feature state the app keeps, by feature name. */
@@ -239,7 +241,7 @@ function run(def: AnyTableDef, options: Options) {
     for (const { feature, prev, next } of changes) {
       const own = def.resolvedFeatures.byName.get(feature)?.def.state?.rowsEffect ?? "view";
       if (own === "none" || effect === "matching" || (own === "view" && effect === "view")) continue;
-      if (stableStringify(normalizeOwned(feature, prev)) === stableStringify(normalizeOwned(feature, next))) continue;
+      if (isSameValue(normalizeOwned(feature, prev), normalizeOwned(feature, next))) continue;
       effect = own;
       source = feature;
     }
@@ -256,6 +258,7 @@ function run(def: AnyTableDef, options: Options) {
     bindings: options.bind ?? {},
     cells,
     onOwnerChange,
+    isSameValue,
   });
   const read: Read = (name) => normalize(name, coordinator.getSnapshot(name));
   const readServer: Read = (name) => normalizeServer(name, coordinator.getServerSnapshot(name));

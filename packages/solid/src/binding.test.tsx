@@ -248,6 +248,36 @@ describe("createTableBinding", () => {
     });
   });
 
+  it("keeps a page and all-matching selection set after a filter write in the same handler", () => {
+    createRoot((dispose) => {
+      const filterUrl = defineStateAdapter({
+        features: ["filtering"] as const,
+        parse: (raw: { readonly q: string }) => ({ filtering: { q: raw.q } }),
+        serialize: ({ filtering }) => ({ q: typeof filtering?.q === "string" ? filtering.q : "" }),
+      });
+      const [search, setSearch] = createSignal({ q: "" });
+      const { bind } = createTableBinding(selectableUsersTable, filterUrl, { input: search, onWrite: (next) => setSearch(next) });
+      const table = createTable(selectableUsersTable, () => ({ bind: bind() }));
+      const page = createFeatureState(table, "pagination");
+      const selected = createFeatureState(table, "selection");
+      flush();
+
+      table.filtering.set("q", "ada");
+      table.pagination.setPage(2);
+      table.selection.selectAllMatching();
+      flush();
+      expect(search()).toEqual({ q: "ada" });
+      expect(page().pageIndex).toBe(2);
+      expect(selected().mode).toBe("all");
+
+      runWithOwner(null, () => setSearch({ q: "grace" }));
+      flush();
+      expect(page().pageIndex).toBe(0);
+      expect(selected().mode).toBe("ids");
+      dispose();
+    });
+  });
+
   it("clears an all-matching selection when the source changes the filter, with no onWrite", () => {
     createRoot((dispose) => {
       const writes: string[] = [];
