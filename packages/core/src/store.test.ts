@@ -152,6 +152,32 @@ describe("createTableStore", () => {
       expect(() => store.subscribeRow("sorting", "a", vi.fn<() => void>())).toThrow(problem("feature:unknown", "sorting"));
     });
 
+    it("reads a subscribed key's current state inside a batch", () => {
+      const store = createTableStore(def);
+      const listener = vi.fn<() => void>();
+      store.subscribeRow("selection", "a", listener);
+      store.batch(() => {
+        store.selection.toggle("a");
+        expect(store.getKeyedState("selection", "a")).toBe(true);
+        store.selection.toggle("b");
+        expect(store.getKeyedState("selection", "a")).toBe(true);
+        expect(listener).not.toHaveBeenCalled();
+      });
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(store.getKeyedState("selection", "a")).toBe(true);
+    });
+
+    it("reads a subscribed key's current state in a feature listener added before the key's", () => {
+      const store = createTableStore(def);
+      const reads: unknown[] = [];
+      const listener = vi.fn<() => void>();
+      store.subscribeFeature("selection", () => reads.push(store.getKeyedState("selection", "a")));
+      store.subscribeRow("selection", "a", listener);
+      store.selection.toggle("a");
+      expect(reads).toEqual([true]);
+      expect(listener).toHaveBeenCalledTimes(1);
+    });
+
     it("lets go of a keyed feature's owner when its last key listener leaves", () => {
       const selected = external<Readonly<Record<string, boolean>>>({});
       const store = createTableStore(def, { bind: { selection: selected.binding } });

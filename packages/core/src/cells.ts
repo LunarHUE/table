@@ -116,7 +116,7 @@ export type KeyedScope = "row" | "column" | "cell";
  * million rows holds cells for the rows on screen and no more.
  */
 export interface KeyedStore<TKey, S> {
-  /** The key's snapshot. A key nobody listens to is read fresh each time. */
+  /** The key's current value, read fresh each time, even while its listeners wait to hear of a change. */
   readonly get: (key: TKey) => S;
   /** Calls `listener` when the key's snapshot changes. Returns the function that unsubscribes. */
   readonly subscribe: (key: TKey, listener: () => void) => () => void;
@@ -148,10 +148,9 @@ export function createKeyedCells<S, TKey = string>(cells: Cells, read: (key: TKe
   };
 
   return {
-    get: (key) => {
-      const cell = map.get(key);
-      return cell ? cell.snapshot : read(key);
-    },
+    // A cell's snapshot is what its listeners last heard of. It lags behind the
+    // state in a batch and until `notifyAll` runs, so it can't answer a read.
+    get: read,
     subscribe: (key, listener) => {
       let cell = map.get(key);
       if (!cell) map.set(key, (cell = createCell(read(key))));

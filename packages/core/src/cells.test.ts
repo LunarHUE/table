@@ -222,6 +222,17 @@ describe("createKeyedCells", () => {
     expect(a).toHaveBeenCalledTimes(1);
   });
 
+  it("reads a subscribed key fresh before it is notified, and still wakes its listener", () => {
+    const { rows, selected } = rowsStore();
+    const a = vi.fn<() => void>();
+    rows.subscribe("a", a);
+    selected.add("a");
+    expect(rows.get("a")).toBe(true);
+    expect(a).not.toHaveBeenCalled();
+    rows.notifyAll();
+    expect(a).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps a key's cell while any listener remains", () => {
     const { rows, selected } = rowsStore();
     const first = vi.fn<() => void>();
