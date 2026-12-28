@@ -190,13 +190,13 @@ export function resolveTableState<TDef extends AnyTableDef>(
       base = typeof seam.initial === "function" ? (seam.initial as InitialState<unknown, unknown>)(feature.options) : seam.initial;
     }
     const fix = seam.normalize;
-    const normalizedBase = fix ? fix(base, def.columns) : base;
+    const normalizedBase = fix ? fix(base, def.columns, feature.options) : base;
     const override = overrides?.[feature.name];
     if (override === undefined) {
       state[feature.name] = normalizedBase;
     } else {
       const merged = mergeFeature(normalizedBase, override);
-      state[feature.name] = fix ? fix(merged, def.columns) : merged;
+      state[feature.name] = fix ? fix(merged, def.columns, feature.options) : merged;
     }
   }
 

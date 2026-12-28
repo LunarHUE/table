@@ -6,7 +6,11 @@ import { defineFeature, part, type FeatureApiContext, type FeaturePart, type Fea
 // "every matching row except these", so a bulk action can cover rows the
 // browser never loaded.
 
-/** `"single"` keeps at most one row selected; `"multi"` keeps any number. */
+/**
+ * `"single"` keeps at most one row selected; `"multi"` keeps any number.
+ * Starting or bound state that breaks `"single"` is fixed when read: the last
+ * of several ids stays, and "all matching" becomes no selection.
+ */
 export type SelectionMode = "single" | "multi";
 
 /**
@@ -134,6 +138,13 @@ const stateSeam: FeatureStateSeam<SelectionState, Options> = {
   keyed: "row",
   keyedRead: isRowSelected,
   rowsEffect: "none",
+  normalize: (state, _columns, options) => {
+    if (options?.mode !== "single") return state;
+    // "All matching" names no one row to keep, and a bulk action would send every row.
+    if (state.mode === "all") return empty;
+    // The last id wins, as it does when `set` selects several.
+    return state.ids.length > 1 ? ofIds(state.ids.slice(-1)) : state;
+  },
   onRowsEffect: (effect, state, ctx) => {
     if (effect !== "matching") return state;
     const policy = ctx.options?.resetOnRowsChange ?? "all-only";

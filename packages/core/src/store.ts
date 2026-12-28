@@ -148,11 +148,12 @@ function run(def: AnyTableDef, options: Options) {
   const normalizer = () => {
     const cache = new Map<string, readonly [raw: unknown, value: unknown]>();
     return (name: string, raw: unknown): unknown => {
-      const fix = def.resolvedFeatures.byName.get(name)?.def.state?.normalize;
+      const feature = def.resolvedFeatures.byName.get(name);
+      const fix = feature?.def.state?.normalize;
       if (!fix) return raw;
       const hit = cache.get(name);
       if (hit && Object.is(hit[0], raw)) return hit[1];
-      const value = fix(raw, def.columns);
+      const value = fix(raw, def.columns, feature.options);
       cache.set(name, [raw, value]);
       return value;
     };
