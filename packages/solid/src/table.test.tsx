@@ -1,4 +1,4 @@
-import { createRenderEffect, createRoot, createSignal, Errored, flush, For, type Element as SolidElement } from "solid-js";
+import { createRenderEffect, createRoot, createSignal, Errored, flush, For, merge, type Accessor, type Element as SolidElement } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import {
   Cell,
@@ -32,6 +32,7 @@ import {
   sorting,
   withProps,
   type CellApi,
+  type CreateTableOptions,
   type FooterApi,
   type HeaderApi,
   type SelectionCellApi,
@@ -379,6 +380,55 @@ describe("reactive options", () => {
     await settle();
     expect(meta()).toEqual({ suffix: "yo" });
     expect(texts(host, "td[data-col=age]")).toEqual(["36yo", "29yo"]);
+  });
+
+  describe("read through getters in a component", () => {
+    type Def = ReturnType<typeof makeDef>;
+    type Options = Required<Exclude<CreateTableOptions<Def>, Accessor<unknown>>>;
+
+    // `mount` fails the test on any console report, such as Solid's STRICT_READ_UNTRACKED warning.
+    it.each<[string, (props: Options) => CreateTableOptions<Def>]>([
+      ["component props", (props) => props],
+      ["an accessor of component props", (props) => () => props],
+      ["merged props", (props) => merge({}, props)],
+      [
+        "a getter object",
+        (props) => ({
+          get omitColumns() {
+            return props.omitColumns;
+          },
+          get meta() {
+            return props.meta;
+          },
+          get bind() {
+            return props.bind;
+          },
+        }),
+      ],
+    ])("follows %s without a dev warning", async (_, optionsFrom) => {
+      const [omit, setOmit] = createSignal<readonly string[]>(["joined"]);
+      const [suffix, setSuffix] = createSignal("y");
+      const [desc, setDesc] = createSignal(false);
+      const Grid = (props: Options) => {
+        const table = createTable(makeDef(), optionsFrom(props));
+        return <DataTable table={table} data={people} />;
+      };
+      const { host } = mount(() => (
+        <Grid
+          omitColumns={omit()}
+          meta={{ suffix: suffix() }}
+          bind={{ sorting: { kind: "controlled", state: [{ id: "age", desc: desc() }], onStateChange: () => {} } }}
+        />
+      ));
+      expect(texts(host, "th")).toEqual(["", "Name", "Age"]);
+      expect(texts(host, "td[data-col=age]")).toEqual(["23y", "29y"]);
+      setOmit(["name"]);
+      setSuffix("yo");
+      setDesc(true);
+      await settle();
+      expect(texts(host, "th")).toEqual(["", "Age", "Joined"]);
+      expect(texts(host, "td[data-col=age]")).toEqual(["41yo", "36yo"]);
+    });
   });
 
   describe("changed by the write that changes the data", () => {

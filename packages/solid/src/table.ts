@@ -67,7 +67,10 @@ export type CreateTableOptions<TDef extends AnyTableDef> = TableStoreOptions<TDe
  */
 export function createTable<TDef extends AnyTableDef>(def: TDef, options?: CreateTableOptions<TDef>): TableStore<TDef> {
   const resolve = typeof options === "function" ? options : () => options;
-  const table = createTableStore(def, untrack(resolve));
+  // The store reads the options' getters as it's made, so making it is
+  // untracked too: the memo below follows them, and Solid's dev build would
+  // warn that they never update.
+  const table = untrack(() => createTableStore(def, resolve()));
   if (isServer || getOwner() === null || options === undefined) return table;
   const store = storeOf(table);
   let first = true;
