@@ -1,6 +1,7 @@
 import { act, render, renderHook, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { useEffect, useState } from "react";
+import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
@@ -559,11 +560,45 @@ function Page() {
   return <DataTable table={table} data={users} />;
 }
 
+/** `value`, or the error a server gives for reading `localStorage`. */
+const saved = <T,>(value: T | undefined): T => {
+  if (value === undefined) throw new ReferenceError("localStorage is not defined");
+  return value;
+};
+
 describe("server rendering", () => {
   it("renders from the server snapshots", () => {
     const html = renderToString(<Page />);
     expect(html).toContain("Cy");
     expect(html).toContain("page <!-- -->1<!-- --> of <!-- -->2");
+  });
+
+  it("renders the server snapshot's rows, then the client's once hydrated", async () => {
+    type Paging = StateOf<typeof userTable>["pagination"];
+    // Filled in after the server render, as `localStorage` exists only in the browser.
+    const local: { sorting?: Sorting; pagination?: Paging } = {};
+    const owner = { set: () => {}, subscribe: () => () => {} };
+    const bind = {
+      sorting: { ...owner, get: () => saved(local.sorting), getServerSnapshot: (): Sorting => [{ id: "name", desc: false }] },
+      pagination: { ...owner, get: () => saved(local.pagination), getServerSnapshot: (): Paging => ({ pageIndex: 0, pageSize: 2 }) },
+    };
+    function Names() {
+      const view = useTableRows(useTable(userTable, { bind }), users);
+      return <p>{`${view.rows.map((row) => row.original.name).join()} of ${String(view.pageCount)}`}</p>;
+    }
+    const host = document.createElement("div");
+    document.body.append(host);
+    host.innerHTML = renderToString(<Names />);
+    expect(host.textContent).toBe("Ada,Bob of 2");
+
+    local.sorting = [{ id: "name", desc: true }];
+    local.pagination = { pageIndex: 0, pageSize: 5 };
+    const mismatches: unknown[] = [];
+    const root = await act(async () => hydrateRoot(host, <Names />, { onRecoverableError: (error) => mismatches.push(error) }));
+    expect(mismatches).toEqual([]);
+    expect(host.textContent).toBe("Cy,Bob,Ada of 1");
+    act(() => root.unmount());
+    host.remove();
   });
 
   it("keeps hooks out of the react-server entry", () => {

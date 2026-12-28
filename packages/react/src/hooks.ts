@@ -84,10 +84,18 @@ export function useTable<TDef extends AnyTableDef>(def: TDef, options?: TableSto
 /** The app's data, typed by the table and not inferred from the data. */
 type RowsOf<TRow> = readonly NoInfer<TRow>[];
 
-/** `options` with the page size from pagination's state, when the table has pagination and `options` gives none. */
-const withPageSize = (store: Store, options: TableRowsOptions | undefined): TableRowsOptions | undefined => {
+/**
+ * `options` with the page size from pagination's state, when the table has
+ * pagination and `options` gives none. `read` is the store's client or server
+ * read, whichever the rows are computed from.
+ */
+const withPageSize = (
+  store: Store,
+  options: TableRowsOptions | undefined,
+  read: (name: string) => unknown,
+): TableRowsOptions | undefined => {
   if (options?.pageSize !== undefined || !isStateful(store, "pagination")) return options;
-  const state = store.getFeatureState("pagination");
+  const state = read("pagination");
   const pageSize = typeof state === "object" && state !== null && "pageSize" in state ? state.pageSize : undefined;
   return typeof pageSize === "number" ? { ...options, pageSize } : options;
 };
@@ -103,8 +111,11 @@ const withPageSize = (store: Store, options: TableRowsOptions | undefined): Tabl
 export function useTableRows<TRow>(table: Table<TRow>, data: RowsOf<TRow>, options?: TableRowsOptions): TableRowsView<TRow> {
   const store = storeOf(table);
   const subscribe = rowsSubscribe(store, options?.requestKey !== undefined);
-  const get = () => store.computeRows(data, withPageSize(store, options));
-  const view = useSyncExternalStore(subscribe, get, get);
+  const view = useSyncExternalStore(
+    subscribe,
+    () => store.computeRows(data, withPageSize(store, options, store.getFeatureState)),
+    () => store.computeServerRows(data, withPageSize(store, options, store.getServerFeatureState)),
+  );
   // The store computes rows from the data it's given, which is `TRow[]`.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   return view as TableRowsView<TRow>;

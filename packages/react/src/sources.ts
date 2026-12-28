@@ -40,6 +40,7 @@ export interface Store {
   getServerRequest(this: void): unknown;
   subscribeRequest(this: void, listener: () => void): () => void;
   computeRows(this: void, data: readonly unknown[], options?: TableRowsOptions): TableRowsView<unknown>;
+  computeServerRows(this: void, data: readonly unknown[], options?: TableRowsOptions): TableRowsView<unknown>;
   updateOptions(this: void, next: TableStoreOptions<AnyTableDef>): void;
   flush(this: void): void;
 }
