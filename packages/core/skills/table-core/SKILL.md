@@ -67,11 +67,13 @@ Every stateful feature slice is either **table-owned** (default) or **externally
 
 ### 6. Custom features (`defineFeature`)
 - Declare `rowsEffect` accurately (`"matching"` when the matching row set changes, `"view"` for ordering/slicing only, `"none"` for UI-only state) — pagination and selection rely on this to know when to reset.
+- Don't name a feature with an `api` after a `TableStore` member such as `batch`, `flush` or `meta`; `createTableStore` throws `feature:reserved`.
 - Declare dependencies with `requires` so missing features fail fast with `feature:missing`.
 
 ## Error codes (`@lunarhue/table-core: <code>`)
 
 - `feature:duplicate`: Two features with the same name (often installing both client and remote variants).
+- `feature:reserved`: A custom feature with an `api` has the name of a table store member (`batch`, `flush`, `meta`, `getState`, ...). Rename the feature.
 - `feature:missing`: A feature or column part (`selectable()`) requires a feature not in `features`.
 - `feature:cycle`: Circular `requires` between custom features.
 - `feature:unknown` / `column:unknown`: Referenced a feature name or column id not in `def`.
