@@ -23,7 +23,11 @@ export interface PaginationState {
 
 /** What `pagination` and `remotePagination` take. */
 export interface PaginationOptions {
-  /** Allowed page sizes for UI pickers and URL validation. Defaults to `[10, 25, 50, 100]`. */
+  /**
+   * The page sizes to offer in a picker. The first is the starting page size.
+   * Nothing checks `pageSize` against this list, so a URL adapter should call
+   * `sizes.includes(...)` in its `parse`. Defaults to `[10, 25, 50, 100]`.
+   */
   readonly sizes?: readonly number[];
   /** Offset paging by default; `"cursor"` adds a cursor to the state and the request. */
   readonly mode?: PaginationMode;
