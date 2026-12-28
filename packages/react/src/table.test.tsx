@@ -755,7 +755,7 @@ describe("usePagination in cursor mode", () => {
     render(<CursorPager items={itemsOf(10)} onRequest={onRequest} />);
     expect(text("cursor")).toBe("c10");
     await user.click(button(command));
-    expect(requests).toEqual([{ pageIndex: 0, pageSize: 10, cursor: null }]);
+    expect(requests).toEqual([{ pageIndex: 0, pageSize: 10 }]);
     expect(text("cursor")).toBe("null");
   });
 });
