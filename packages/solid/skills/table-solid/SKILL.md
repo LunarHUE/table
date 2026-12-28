@@ -43,6 +43,25 @@ const table = createTable(def, () => ({ bind: bind(), omitColumns: props.omit, m
 const view = createTableRows(table, () => props.users, () => ({ totalCount: props.total }));
 ```
 
+An accessor alone is not enough for data that mutates in place. `createTableRows` caches rows by reference, so a change needs a new array, and a changed row needs a new object. A `createStore` array keeps its reference when mutated. Pass a snapshot from `deep`:
+
+```tsx
+import { createStore, deep } from "solid-js";
+
+const [users, setUsers] = createStore<User[]>([]);
+
+// Bad: row count, sorting and filtering go stale after setUsers((draft) => { ... })
+const view = createTableRows(table, () => users);
+
+// Bad: sees added and removed rows, misses edits to a row's fields
+const view = createTableRows(table, () => [...users]);
+
+// Good
+const view = createTableRows(table, () => deep(users));
+```
+
+Signals work as they are when each write makes new references: `setUsers((rows) => rows.map((row) => (row.id === id ? { ...row, name } : row)))`.
+
 ### 3. Never destructure `props` or reactive control objects
 - Use `defineRenderers(columns)({ name: { cell: NameCell } })` for checked slot props. Pass the returned columns to `defineTable`. Direct column options leave slots unchecked.
 - Slot components (`cell`, `header`, `footer`) receive one prop (`props.cell`, `props.header`, `props.footer`) whose members are reactive getters. Read `props.cell.value` inside JSX/memos — never `const { value } = props.cell`.

@@ -91,6 +91,25 @@ to `omitColumns`, `meta` and controlled feature bindings to the table. On the
 server every primitive reads the table's server snapshot and subscribes to
 nothing.
 
+## Pass new references when data changes
+
+`createTableRows` caches rows by reference. When data changes, give it a new
+array, with a new object for each changed row. Mutating either in place leaves
+the row count, sorting and filtering stale.
+
+A `createStore` array keeps the same reference when you mutate it, so wrap it
+in Solid's `deep`:
+
+```tsx
+import { createStore, deep } from "solid-js";
+
+const [users, setUsers] = createStore<User[]>([]);
+const view = createTableRows(table, () => deep(users));
+```
+
+`() => users` misses every mutation. `() => [...users]` picks up added and
+removed rows but misses edits to a row's fields.
+
 ## Share columns across views
 
 Keep accessors and sorting in a plain TypeScript module with `defineColumns`.

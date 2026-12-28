@@ -173,6 +173,11 @@ export type RowsOptions = TableRowsOptions | Accessor<TableRowsOptions | undefin
  * unless the options give one, so `pageCount` is set. While hydrating it
  * starts from the server's rows, so the markup matches, and catches up a
  * microtask later.
+ *
+ * Rows are cached by reference: a change needs a new array, and a changed row
+ * needs a new object. A `createStore` array keeps its identity when it
+ * mutates, so pass `() => deep(data)`, with `deep` from `solid-js`, not
+ * `() => data`.
  */
 export function createTableRows<TRow>(
   table: Table<TRow>,
