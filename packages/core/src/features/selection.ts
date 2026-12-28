@@ -211,8 +211,8 @@ export interface SelectAllState {
  * Works out a select-all checkbox. For `"page"`, the default, it is checked
  * when there are rows in `visibleRowIds` and all are selected, and
  * indeterminate when some are. For `"matching"`, it is checked when every
- * matching row is selected with no exceptions and some rows show, and
- * indeterminate when any other selection exists.
+ * matching row is selected with no exceptions, and indeterminate when any
+ * other selection exists, whatever is in `visibleRowIds`.
  */
 export function computeSelectAllState(
   state: SelectionState,
@@ -220,7 +220,9 @@ export function computeSelectAllState(
   scope: SelectionScope = "page",
 ): SelectAllState {
   if (scope === "matching") {
-    const all = state.mode === "all" && state.except.length === 0 && visibleRowIds.length > 0;
+    // Ignores `visibleRowIds`: it is empty while a page loads, and a checkbox
+    // that then read as unchecked could not clear the selection.
+    const all = state.mode === "all" && state.except.length === 0;
     const some = state.mode === "all" ? state.except.length > 0 : state.ids.length > 0;
     return { checked: all, indeterminate: !all && some };
   }

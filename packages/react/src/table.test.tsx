@@ -25,6 +25,7 @@ import {
   useTableRows,
   useVisibleColumns,
   visibility,
+  selectable,
   selection,
   type CellApi,
   type FooterApi,
@@ -139,6 +140,54 @@ describe("a full table", () => {
     expect(screen.getByRole<HTMLInputElement>("checkbox", { name: "select matching" }).checked).toBe(true);
     await user.click(screen.getByRole("checkbox", { name: "select matching" }));
     expect(screen.getByText("0 selected, 0 on page, ids")).toBeTruthy();
+  });
+});
+
+type MatchingHeaderApi = HeaderApi<User, SelectionHeaderApi>;
+
+function MatchingHeader({ header }: { readonly header: MatchingHeaderApi }) {
+  return <input type="checkbox" aria-label="select matching" checked={header.checked} onChange={header.toggle} />;
+}
+
+const matchingTable = defineTable<User>()({
+  getRowId: (user) => user.id,
+  columns: (col) => [col.custom("select", { parts: [selectable({ scope: "matching" })], header: MatchingHeader })],
+  features: [selection()],
+});
+
+describe("a matching-scope checkbox with no rows", () => {
+  it("clears the selection from a Header without the rows prop", async () => {
+    const user = userEvent.setup();
+    const table = createTableStore(matchingTable);
+    function Headers() {
+      const [group] = useHeaderGroups(table);
+      return group?.headers.map((header) => <Header key={header.id} table={table} header={header} />);
+    }
+    render(<Headers />);
+    const box = screen.getByRole<HTMLInputElement>("checkbox", { name: "select matching" });
+    await user.click(box);
+    expect(table.getFeatureState("selection")).toEqual({ mode: "all", except: [] });
+    expect(box.checked).toBe(true);
+    await user.click(box);
+    expect(table.getFeatureState("selection")).toEqual({ mode: "ids", ids: [] });
+    expect(box.checked).toBe(false);
+  });
+
+  it("clears the selection from useSelectAll once the rows go away", async () => {
+    const user = userEvent.setup();
+    const table = createTableStore(matchingTable);
+    function SelectAll({ data }: { readonly data: readonly User[] }) {
+      const view = useTableRows(table, data);
+      const all = useSelectAll(table, view.rows, { scope: "matching" });
+      return <input type="checkbox" aria-label="select matching" checked={all.checked} onChange={all.toggle} />;
+    }
+    const { rerender } = render(<SelectAll data={users} />);
+    const box = screen.getByRole<HTMLInputElement>("checkbox", { name: "select matching" });
+    await user.click(box);
+    rerender(<SelectAll data={[]} />);
+    expect(box.checked).toBe(true);
+    await user.click(box);
+    expect(table.getFeatureState("selection")).toEqual({ mode: "ids", ids: [] });
   });
 });
 
