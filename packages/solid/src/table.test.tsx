@@ -1,6 +1,7 @@
-import { createRoot, createSignal, flush } from "solid-js";
+import { createRenderEffect, createRoot, createSignal, flush, For } from "solid-js";
 import { describe, expect, it } from "vitest";
 import {
+  Cell,
   createCellState,
   createColumnState,
   createFeatureState,
@@ -240,6 +241,94 @@ describe("reactive options", () => {
     await settle();
     expect(meta()).toEqual({ suffix: "yo" });
     expect(texts(host, "td[data-col=age]")).toEqual(["36yo", "29yo"]);
+  });
+
+  describe("changed by the write that changes the data", () => {
+    interface Pay {
+      readonly id: string;
+      readonly from: string;
+      readonly salary?: number;
+    }
+    const admin: readonly Pay[] = [{ id: "a1", from: "admin", salary: 100 }];
+    const viewer: readonly Pay[] = [{ id: "v1", from: "viewer" }];
+
+    it("never renders the new rows with the old omitColumns", async () => {
+      const Salary = (props: { readonly cell: CellApi<number | undefined, Pay> }) => {
+        const shown = () => {
+          const { value } = props.cell;
+          if (value === undefined) throw new Error("The salary cell rendered a row without a salary.");
+          return value.toFixed(0);
+        };
+        return <span>{shown()}</span>;
+      };
+      const def = defineTable<Pay>()({ getRowId: (row) => row.id, columns: (col) => [col.key("from"), col.key("salary", { cell: Salary })] });
+      const [role, setRole] = createSignal<"admin" | "viewer">("admin");
+      const { host } = mount(() => {
+        const table = createTable(def, () => ({ omitColumns: role() === "viewer" ? ["salary"] : [] }));
+        const view = createTableRows(table, () => (role() === "admin" ? admin : viewer));
+        const columns = createVisibleColumns(table);
+        return (
+          <For each={view().rows}>
+            {(row) => <For each={columns()}>{(column) => <p><Cell table={table} row={row} column={column} /></p>}</For>}
+          </For>
+        );
+      });
+      expect(texts(host, "p")).toEqual(["admin", "100"]);
+      setRole("viewer");
+      await settle();
+      expect(texts(host, "p")).toEqual(["viewer"]);
+      setRole("admin");
+      await settle();
+      expect(texts(host, "p")).toEqual(["admin", "100"]);
+    });
+
+    it("gives rows, columns, meta and controlled state in one step", () => {
+      const def = defineTable<Pay>()({
+        getRowId: (row) => row.id,
+        columns: (col) => [col.key("from", { sortable: true }), col.key("salary")],
+        features: [sorting(), selection()],
+      });
+      const [role, setRole] = createSignal<"admin" | "viewer">("admin");
+      const frames: string[] = [];
+      createRoot(() => {
+        const table = createTable(def, () => ({
+          omitColumns: role() === "viewer" ? ["salary"] : [],
+          meta: { role: role() },
+          bind: {
+            sorting: { kind: "controlled", state: role() === "viewer" ? [{ id: "from" as const, desc: true }] : [], onStateChange: () => {} },
+            selection: { kind: "controlled", state: { mode: "ids" as const, ids: role() === "viewer" ? ["v1"] : [] }, onStateChange: () => {} },
+          },
+        }));
+        const view = createTableRows(table, () => (role() === "admin" ? admin : viewer));
+        const columns = createVisibleColumns(table);
+        const meta = createTableMeta(table);
+        const dir = createColumnState(table, "from", sorting);
+        const selected = createRowState(table, "v1", selection);
+        createRenderEffect(
+          () =>
+            [view().rows.map((row) => row.id), columns().map((column) => column.id), meta()["role"], dir(), selected()]
+              .map(String)
+              .join(" "),
+          (frame) => void frames.push(frame),
+        );
+      });
+      flush();
+      setRole("viewer");
+      flush();
+      expect(frames).toEqual(["a1 from,salary admin false false", "v1 from viewer desc true"]);
+    });
+
+    it("still wakes the store's own listeners", () => {
+      const def = defineTable<Pay>()({ getRowId: (row) => row.id, columns: (col) => [col.key("from"), col.key("salary")] });
+      const [omit, setOmit] = createSignal<readonly string[]>([]);
+      const table = createRoot(() => createTable(def, () => ({ omitColumns: omit() })));
+      flush();
+      const seen: string[][] = [];
+      table.subscribeColumns(() => seen.push(table.getColumns().visibleColumns.map((column) => column.id)));
+      setOmit(["salary"]);
+      flush();
+      expect(seen).toEqual([["from"]]);
+    });
   });
 });
 

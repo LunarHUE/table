@@ -17,13 +17,15 @@ import {
   type TableStoreOptions,
 } from "@lunarhue/table-core";
 import { isServer } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, getOwner, onCleanup, runWithOwner, untrack, type Accessor, type Signal } from "solid-js";
+import { createEffect, createMemo, createSignal, getOwner, onCleanup, untrack, type Accessor } from "solid-js";
 import {
+  followOptions,
   isStateful,
   keyedReader,
   keyedScope,
   nameOf,
   nothing,
+  optionsOf,
   reader,
   selected,
   storeOf,
@@ -35,18 +37,8 @@ import {
 
 type Meta = Readonly<Record<string, unknown>>;
 
-const metaSignals = new WeakMap<Store, Signal<Meta>>();
-
-/** The signal that holds a table's `meta`. The store doesn't announce meta, so `createTable` sets it. */
-const metaSignal = (store: Store): Signal<Meta> => {
-  let signal = metaSignals.get(store);
-  if (!signal) {
-    // One signal per store, owned by no component, so it outlives the first reader.
-    signal = runWithOwner(null, () => createSignal<Meta>(store.meta, { ownedWrite: true }));
-    metaSignals.set(store, signal);
-  }
-  return signal;
-};
+/** Each table's `meta` as `createTable` reads it from its options. The store doesn't announce meta. */
+const metas = new WeakMap<Store, Accessor<Meta>>();
 
 /** True when two meta objects have the same keys with the same values. */
 const sameMeta = (a: Meta, b: Meta): boolean => {
@@ -56,7 +48,7 @@ const sameMeta = (a: Meta, b: Meta): boolean => {
 
 const noColumns: readonly string[] = Object.freeze([]);
 
-/** What `createTable` takes: options, or an accessor of them, read in an effect after the table is made. */
+/** What `createTable` takes: options, or an accessor of them, which the table follows. */
 export type CreateTableOptions<TDef extends AnyTableDef> = TableStoreOptions<TDef> | Accessor<TableStoreOptions<TDef> | undefined>;
 
 /**
@@ -64,45 +56,56 @@ export type CreateTableOptions<TDef extends AnyTableDef> = TableStoreOptions<TDe
  * state with the other primitives.
  *
  * `options` may be an accessor, or an object with getters such as a
- * component's props. An effect reads it, and each time it changes hands the
- * table the new `bind` (controlled slices only: each slice keeps its owner
- * for the table's life), `omitColumns` (leaving it out shows every column
- * again) and `meta`, then wakes the readers. On the server, and with no
- * owner, the table takes the first options only.
+ * component's props. Each time it changes, the table takes the new `bind`
+ * (controlled slices only: each slice keeps its owner for the table's life),
+ * `omitColumns` (leaving it out shows every column again) and `meta`. When
+ * one write changes both the options and the data, readers see both changes
+ * at once. On the server, and with no owner, the table takes the first
+ * options only.
  */
 export function createTable<TDef extends AnyTableDef>(def: TDef, options?: CreateTableOptions<TDef>): TableStore<TDef> {
   const resolve = typeof options === "function" ? options : () => options;
   const table = createTableStore(def, untrack(resolve));
   if (isServer || getOwner() === null || options === undefined) return table;
   const store = storeOf(table);
-  createEffect(
+  let first = true;
+  // One write can change these options and the app's data. An effect would
+  // apply them after the rows had already been computed, so a memo does, and
+  // every reader reads it before the store. `equals` is off because the memo's
+  // value says nothing about what changed in the store.
+  const applied = createMemo(
     () => {
       const next = resolve();
       // Each read tracks, so a getter in `options` is followed as an accessor is.
-      return { bind: next?.bind, omitColumns: next?.omitColumns ?? noColumns, meta: next?.meta };
+      const bind = next?.bind;
+      const omitColumns = next?.omitColumns ?? noColumns;
+      const meta = next?.meta ?? {};
+      if (first) {
+        // The store was made with these.
+        first = false;
+        return;
+      }
+      untrack(() =>
+        table.updateOptions({
+          omitColumns,
+          ...(bind === undefined ? {} : { bind }),
+          ...(sameMeta(store.meta, meta) ? {} : { meta }),
+        }),
+      );
     },
-    (next) => {
-      const meta = next.meta ?? {};
-      const [current, setMeta] = metaSignal(store);
-      const metaChanged = !sameMeta(untrack(current), meta);
-      table.updateOptions({
-        omitColumns: next.omitColumns,
-        ...(next.bind === undefined ? {} : { bind: next.bind }),
-        ...(metaChanged ? { meta } : {}),
-      });
-      table.flush();
-      if (metaChanged) setMeta(() => store.meta);
-    },
-    { defer: true, transparent: true },
+    { equals: false, transparent: true },
   );
+  followOptions(store, applied);
+  metas.set(store, createMemo(() => (applied(), store.meta), { transparent: true }));
+  // Listeners may write to the app's signals, which a memo must not do.
+  createEffect(applied, () => table.flush(), { defer: true, transparent: true });
   return table;
 }
 
 /** The table's `meta`, following the options `createTable` reads. */
 export function createTableMeta(table: AnyTable): Accessor<Meta> {
   const store = storeOf(table);
-  if (isServer) return () => store.meta;
-  return metaSignal(store)[0];
+  return metas.get(store) ?? (() => store.meta);
 }
 
 /** `options` with the page size from pagination's state, when the table has pagination and `options` gives none. */
@@ -175,7 +178,9 @@ export function createTableRows<TRow>(
     onCleanup(subscribeRows(store, withRequest(), bump));
     return true;
   }, { transparent: true });
+  const applied = optionsOf(store);
   return createMemo(() => {
+    applied();
     subscribed();
     version();
     return compute();
@@ -191,12 +196,12 @@ export function createTableRequest<TDef extends AnyTableDef>(table: Table<RowOf<
   const store = storeOf(table);
   // The store makes the request from the definition's features.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  return reader(store.getRequest, store.getServerRequest, store.subscribeRequest) as Accessor<RequestOf<TDef>>;
+  return reader(store, store.getRequest, store.getServerRequest, store.subscribeRequest) as Accessor<RequestOf<TDef>>;
 }
 
 const columnsOf = (table: AnyTable): Accessor<ColumnPipelineResult<unknown>> => {
   const store = storeOf(table);
-  return reader(store.getColumns, store.getServerColumns, store.subscribeColumns);
+  return reader(store, store.getColumns, store.getServerColumns, store.subscribeColumns);
 };
 
 const pickHeaderGroups = (columns: ColumnPipelineResult<unknown>) => columns.headerGroups;
@@ -237,6 +242,7 @@ export function createFeatureState(table: AnyTable, feature: FeatureKey): Access
   const name = nameOf(feature);
   if (!isStateful(store, name)) return nothing;
   return reader(
+    store,
     () => store.getFeatureState(name),
     () => store.getServerFeatureState(name),
     (listener) => store.subscribeFeature(name, listener),
@@ -250,9 +256,12 @@ function keyedState(table: AnyTable, scope: KeyedScope, feature: FeatureKey, key
   const store = storeOf(table);
   const name = nameOf(feature);
   if (keyedScope(store, name) !== scope) return selected<undefined, unknown>(nothing, select);
+  const pick = store.def.resolvedFeatures.byName.get(name)?.def.state?.keyedRead;
   const part = keyedReader(key, (k) =>
     reader(
-      () => store.getKeyedState(name, k),
+      store,
+      // The store's keyed parts wait for its flush, but its slices don't.
+      () => (pick ? pick(store.getFeatureState(name), k) : store.getKeyedState(name, k)),
       () => store.getServerKeyedState(name, k),
       (listener) => store.subscribeKeyed(name, k, listener),
     ),
