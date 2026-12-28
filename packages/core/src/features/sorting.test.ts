@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { RowLike } from "../contract.js";
 import { defineTable } from "../define-table.js";
+import { resolveTableState } from "../state-adapter.js";
 import { createTableStore } from "../store.js";
 import { pagination } from "./pagination.js";
 import { selection } from "./selection.js";
@@ -359,6 +360,14 @@ describe("sorting rows", () => {
     });
   });
 
+  it("breaks no ties with a second column when multi is false", () => {
+    const table = makeTable({ multi: false }, [
+      { id: "active", desc: false },
+      { id: "name", desc: true },
+    ]);
+    expect(ids(table)).toEqual(["b", "d", "a", "c", "e"]);
+  });
+
   it("orders values of different types by type name", () => {
     const table = makeTable({}, [{ id: "mixed", desc: false }]);
     expect(ids(table)).toEqual(["d", "a", "c", "e", "b"]);
@@ -392,7 +401,74 @@ describe("sorting rows", () => {
   });
 });
 
+describe.each([
+  ["sorting", sorting],
+  ["remoteSorting", remoteSorting],
+] as const)("%s with multi: false", (_, feature) => {
+  const two = [
+    { id: "name", desc: false },
+    { id: "age", desc: true },
+  ] as const;
+  const first = [{ id: "name", desc: false }];
+  const define = (initial: Sort = []) =>
+    defineTable<Person>()({
+      getRowId: (row) => row.id,
+      columns,
+      features: [feature({ multi: false })],
+      initialState: { sorting: initial },
+    });
+
+  it("keeps the first column of a replace", () => {
+    const table = createTableStore(define());
+    table.sorting.replace(two);
+    expect(table.getFeatureState("sorting")).toEqual(first);
+  });
+
+  it("keeps the first column of initialState", () => {
+    expect(createTableStore(define(two)).getFeatureState("sorting")).toEqual(first);
+    expect(resolveTableState(define(two)).state.sorting).toEqual(first);
+  });
+
+  it("keeps the first column of an external binding", () => {
+    const table = createTableStore(define(), {
+      bind: { sorting: { kind: "external", get: () => two, set: () => {}, subscribe: () => () => {} } },
+    });
+    expect(table.getFeatureState("sorting")).toEqual(first);
+  });
+
+  it("keeps the first column of a controlled binding", () => {
+    const table = createTableStore(define(), { bind: { sorting: { kind: "controlled", state: two, onStateChange: () => {} } } });
+    expect(table.getFeatureState("sorting")).toEqual(first);
+  });
+
+  it("keeps the first column resolveTableState is given", () => {
+    expect(resolveTableState(define(), { sorting: two }).state.sorting).toEqual(first);
+  });
+
+  it("keeps the first column that can sort, past stale and non-sortable ids", () => {
+    const table = createTableStore(define());
+    table.sorting.replace([{ id: "gone", desc: false }, { id: "email", desc: false }, ...two]);
+    expect(table.getFeatureState("sorting")).toEqual(first);
+  });
+
+  it("keeps the state object when one column is sorted", () => {
+    const table = createTableStore(define());
+    const one: SortingState = [{ id: "age", desc: true }];
+    table.sorting.replace(one);
+    expect(table.getFeatureState("sorting")).toBe(one);
+  });
+});
+
 describe("remoteSorting", () => {
+  it("sends one column in the request with multi: false", () => {
+    const table = makeRemote({ multi: false });
+    table.sorting.replace([
+      { id: "name", desc: false },
+      { id: "age", desc: true },
+    ]);
+    expect(table.getRequest()).toEqual({ sorting: [{ id: "name", desc: false }] });
+  });
+
   it("puts the sort list in the request and leaves the rows in data order", () => {
     const table = makeRemote();
     expect(table.getRequest()).toEqual({ sorting: [] });
