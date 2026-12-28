@@ -301,6 +301,38 @@ describe("primitives", () => {
     expect(box.dataset["indeterminate"]).toBe("true");
   });
 
+  it("leaves a single-mode selection alone in page scope with several rows", () => {
+    const def = defineTable<User>()({ getRowId: (user) => user.id, columns: (col) => [col.key("name")], features: [selection({ mode: "single" })] });
+    const table = createRoot(() => createTable(def));
+    const all = createRoot(() => {
+      const view = createTableRows(table, () => people);
+      return createSelectAll(table, () => view().rows);
+    });
+    all().toggle();
+    flush();
+    expect(table.getFeatureState("selection")).toEqual({ mode: "ids", ids: [] });
+    table.selection.toggle("u1");
+    flush();
+    all().toggle();
+    flush();
+    expect(table.getFeatureState("selection")).toEqual({ mode: "ids", ids: ["u1"] });
+  });
+
+  it("toggles the only row in single mode", () => {
+    const def = defineTable<User>()({ getRowId: (user) => user.id, columns: (col) => [col.key("name")], features: [selection({ mode: "single" })] });
+    const table = createRoot(() => createTable(def));
+    const all = createRoot(() => {
+      const view = createTableRows(table, () => people.slice(0, 1));
+      return createSelectAll(table, () => view().rows);
+    });
+    all().toggle();
+    flush();
+    expect(all().checked).toBe(true);
+    all().toggle();
+    flush();
+    expect(table.getFeatureState("selection")).toEqual({ mode: "ids", ids: [] });
+  });
+
   it("reads without subscribing when there is no owner", () => {
     const table = createTable(makeDef());
     const dir = createColumnState(table, "name", "sorting");
@@ -605,6 +637,21 @@ describe("a new table prop", () => {
     button("header").click();
     flush();
     expect(shown()).toMatchObject({ selected: "true", checked: "true" });
+  });
+
+  it("keeps the selected row when a single-mode header checkbox is clicked", async () => {
+    const def = defineTable<User>()({
+      getRowId: (user) => user.id,
+      columns: (col) => [col.custom("select", { parts: [selectable()], cell: PlainSelectCell, header: PlainSelectHeader })],
+      features: [selection({ mode: "single" })],
+    });
+    const table = createRoot(() => createTable(def));
+    const { host } = mount(() => <DataTable table={table} data={people} />);
+    table.selection.toggle("u1");
+    await settle();
+    get(host, "input.col-part-all", HTMLInputElement).click();
+    await settle();
+    expect(table.getFeatureState("selection")).toEqual({ mode: "ids", ids: ["u1"] });
   });
 });
 
