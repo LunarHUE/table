@@ -28,4 +28,5 @@ export {
   type SelectableTable,
   type SelectAllControls,
   type SelectAllOptions,
+  type SelectionView,
 } from "./view-hooks.js";

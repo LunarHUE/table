@@ -898,3 +898,32 @@ describe("useSelection with every matching row selected", () => {
     expect(text("selected")).toBe("499 selected, 1 on page, all");
   });
 });
+
+const pagedSelectableItems = defineTable<Item>()({
+  getRowId: (item) => item.id,
+  columns: (col) => [col.key("id")],
+  features: [pagination({ sizes: [2] }), selection()],
+  initialState: { selection: { mode: "all", except: ["i4"] } },
+});
+
+function ItemSelection({ items }: ItemPagerProps) {
+  const table = useTable(pagedSelectableItems);
+  const summary = useSelection(table, useTableRows(table, items));
+  return <output aria-label="selected">{`${String(summary.count)} selected, ${summary.visibleCount} on page`}</output>;
+}
+
+describe("useSelection when the data changes", () => {
+  it("counts every row left after an excluded row on another page is deleted", () => {
+    const view = render(<ItemSelection items={itemsOf(5)} />);
+    expect(text("selected")).toBe("4 selected, 2 on page");
+    view.rerender(<ItemSelection items={itemsOf(4)} />);
+    expect(text("selected")).toBe("4 selected, 2 on page");
+  });
+
+  it("updates when an excluded row on another page is swapped for a new one", () => {
+    const view = render(<ItemSelection items={itemsOf(5)} />);
+    // The rows shown and the total stay the same, so only the matching ids tell the two apart.
+    view.rerender(<ItemSelection items={[...itemsOf(4), { id: "new" }]} />);
+    expect(text("selected")).toBe("5 selected, 2 on page");
+  });
+});
