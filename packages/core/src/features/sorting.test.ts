@@ -162,6 +162,44 @@ describe.each([
     expect(table.getFeatureState("sorting")).toBe(before);
   });
 
+  it.each([
+    ["by default", undefined, undefined],
+    ["with a multi write", undefined, { multi: true }],
+    ["with multi: false", { multi: false }, undefined],
+    ["with multi: false and a multi write", { multi: false }, { multi: true }],
+  ] as const)("keeps the sort when set takes out an unsorted column %s", (_case, options, write) => {
+    const table = make(options);
+    table.sorting.set("age", "desc");
+    const before = table.getFeatureState("sorting");
+    table.sorting.set("name", null, write);
+    expect(before).toEqual([{ id: "age", desc: true }]);
+    expect(table.getFeatureState("sorting")).toBe(before);
+  });
+
+  it("takes only the named column out of a longer sort without multi", () => {
+    const table = make();
+    table.sorting.replace([
+      { id: "age", desc: true },
+      { id: "name", desc: false },
+      { id: "joined", desc: true },
+    ]);
+    table.sorting.set("name", null);
+    expect(table.getFeatureState("sorting")).toEqual([
+      { id: "age", desc: true },
+      { id: "joined", desc: true },
+    ]);
+  });
+
+  it("clears a longer sort when a toggle without multi unsorts a column", () => {
+    const table = make();
+    table.sorting.replace([
+      { id: "age", desc: true },
+      { id: "name", desc: false },
+    ]);
+    table.sorting.toggle("age");
+    expect(table.getFeatureState("sorting")).toEqual([]);
+  });
+
   it("drops ids of unknown and non-sortable columns, and repeats", () => {
     const table = make();
     const valid: SortingState = [{ id: "name", desc: false }];

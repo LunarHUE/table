@@ -75,7 +75,7 @@ export const sortDir =
 
 const none: SortingState = Object.freeze([]);
 
-/** `state` with column `id` sorted in `dir`, or taken out for `false`. Returns `state` itself when nothing changes. */
+/** `state` with column `id` sorted in `dir`, or taken out for `false`. Without `multi`, no other column stays sorted. Returns `state` itself when nothing changes. */
 const withDir = (state: SortingState, id: string, dir: SortDir, multi: boolean): SortingState => {
   const index = getSortIndex(state, id);
   if (!multi) {
@@ -98,7 +98,8 @@ const api = (ctx: FeatureApiContext<"sorting", SortingState, RemoteSortingOption
   return {
     toggle: (id, options) =>
       ctx.setState((prev) => withDir(prev, id, cycle(getSortDir(prev, id), removable), multi(options))),
-    set: (id, dir, options) => ctx.setState((prev) => withDir(prev, id, dir ?? false, multi(options))),
+    // `null` names one column to take out, so the others stay sorted whether or not the write or the feature allows multi.
+    set: (id, dir, options) => ctx.setState((prev) => withDir(prev, id, dir ?? false, dir === null || multi(options))),
     replace: (state) => ctx.setState(state),
     clear: () => ctx.setState((prev) => (prev.length === 0 ? prev : none)),
   };
