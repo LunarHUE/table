@@ -305,6 +305,7 @@ function run(def: AnyTableDef, options: Options) {
       setState: (updater, writeOptions) => write(feature, { [name]: updater }, writeOptions),
       patch: (updates, writeOptions) => write(feature, updates, writeOptions),
       columns: baseColumns,
+      definedColumns: () => def.columns,
       getFeatureState: read,
     });
   }
