@@ -35,6 +35,9 @@ export type { CellApi, FooterApi, HeaderApi, NoPartApi };
  * gives: `defineCell(SelectCell, selectable())` gives the cell `selected`
  * and `toggleSelected`. The parts are kept beside the component, which is
  * never changed. A component that only shows its value needs no `defineCell`.
+ *
+ * `withProps` returns a new component without the original's attached parts.
+ * Call `defineCell` last, or put `parts` on the column.
  */
 export function defineCell<C extends (props: never) => unknown>(Component: C, ...attached: readonly AnyFeaturePart[]): C {
   return attachParts(Component, attached);
