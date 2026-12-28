@@ -270,6 +270,30 @@ describe("sorting rows", () => {
     expect(ids(table)).toEqual(["e", "d", "c", "b", "a"]);
   });
 
+  describe.each(["constructor", "toString", "valueOf", "hasOwnProperty", "__proto__"])("with a column id of %s", (id) => {
+    const sortById = (comparators: Readonly<Record<string, SortComparator>>, desc: boolean) => {
+      const table = createTableStore(
+        defineTable<Person>()({
+          getRowId: (row) => row.id,
+          columns: [{ id, sortable: true, getValue: (row: Person) => row.name }],
+          features: [sorting({ comparators })],
+          initialState: { sorting: [{ id, desc }] },
+        }),
+      );
+      return table.computeRows(people).rows.map((row) => row.id);
+    };
+
+    it("uses the built-in comparator when the column has none of its own", () => {
+      expect(sortById({}, false)).toEqual(["b", "d", "a", "c", "e"]);
+      expect(sortById({ name: byLower }, true)).toEqual(["e", "c", "a", "d", "b"]);
+    });
+
+    it("uses the column's own comparator", () => {
+      // The computed key makes "__proto__" an own property instead of setting the prototype.
+      expect(sortById({ [id]: byLower }, false)).toEqual(["a", "b", "c", "d", "e"]);
+    });
+  });
+
   it("orders values of different types by type name", () => {
     const table = makeTable({}, [{ id: "mixed", desc: false }]);
     expect(ids(table)).toEqual(["d", "a", "c", "e", "b"]);
