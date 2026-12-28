@@ -9,6 +9,7 @@ import {
   Footer,
   Header,
   createTableStore,
+  defineCell,
   defineTable,
   pagination,
   remotePagination,
@@ -734,6 +735,16 @@ function SwitchSlots({ table }: { readonly table: TableStore<typeof switchTable>
     </>
   );
 }
+
+describe("defineCell parts without their feature", () => {
+  it.each([
+    ["cell", { cell: defineCell(SwitchCell, selectable()) }],
+    ["header", { header: defineCell(SwitchHeader, selectable()) }],
+  ])("defineTable rejects a selectable() %s when the table lacks selection()", (_slot, slots) => {
+    const define = () => defineTable<Item>()({ getRowId: (item) => item.id, columns: (col) => [col.custom("select", slots)], features: [] });
+    expect(define).toThrow("feature:missing");
+  });
+});
 
 describe("a new table prop", () => {
   it("moves meta, selection and commands to the new table in place", async () => {

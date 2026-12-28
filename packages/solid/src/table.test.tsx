@@ -599,7 +599,6 @@ describe("column parts without defineCell", () => {
 
 const metaName = (meta: Readonly<Record<string, unknown>>) => String(meta["name"]);
 
-// The parts sit on the components, since a column with parts needs selection() on its definition.
 const SwitchCell = defineCell((props: { readonly cell: CellApi<unknown, unknown, SelectionCellApi> }) => (
   <button class="cell" data-selected={String(props.cell.selected)} onClick={props.cell.toggleSelected}>
     {metaName(props.cell.meta)}
@@ -621,7 +620,8 @@ const switchColumns = [
   defineColumn("select", { cell: SwitchCell, header: SwitchHeader, footer: SwitchFooter }),
 ] as const;
 const switchDef = defineTable<User>()({ getRowId: (user) => user.id, columns: switchColumns, features: [selection()] });
-const plainDef = defineTable<User>()({ getRowId: (user) => user.id, columns: switchColumns, features: [] });
+// Without selection(), a definition can't hold the select column, so the slots below keep the first table's column.
+const plainDef = defineTable<User>()({ getRowId: (user) => user.id, columns: (col) => [col.key("name")], features: [] });
 const firstTwo = people.slice(0, 2);
 
 /** The three slots over a table the test can switch. */
@@ -654,6 +654,17 @@ const mountSwitch = (wrap: (slots: () => SolidElement) => SolidElement) => {
   });
   return { a, b, plain, setActive, button, shown };
 };
+
+describe("defineCell parts without their feature", () => {
+  it.each([
+    ["cell", { cell: SwitchCell }],
+    ["header", { header: SwitchHeader }],
+  ])("defineTable rejects a selectable() %s when the table lacks selection()", (_slot, slots) => {
+    const define = () =>
+      defineTable<User>()({ getRowId: (user) => user.id, columns: (col) => [col.custom("select", slots)], features: [] });
+    expect(define).toThrow("feature:missing");
+  });
+});
 
 describe("a new table prop", () => {
   it.each([
