@@ -156,6 +156,8 @@ const mergeFeature = (base: unknown, override: unknown): unknown => {
   if ("mode" in base && "mode" in override && base.mode !== override.mode) return override;
   const merged: Record<string, unknown> = { ...base };
   for (const key of Object.keys(override)) {
+    // JSON.parse can produce an own "__proto__" key, and assigning it would replace the merged object's prototype.
+    if (key === "__proto__") continue;
     const val = override[key];
     if (val !== undefined || !(key in base)) merged[key] = val;
   }
