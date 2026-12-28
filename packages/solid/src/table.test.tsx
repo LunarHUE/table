@@ -210,6 +210,30 @@ describe("primitives", () => {
     expect(isSelected("u1")(table.getFeatureState("selection"))).toBe(false);
   });
 
+  it.each([
+    { scope: "page", selected: { mode: "ids", ids: ["u1", "u2"] } },
+    { scope: "matching", selected: { mode: "all", except: [] } },
+  ] as const)("select-all in $scope scope sees writes made earlier in the same handler", ({ scope, selected }) => {
+    const table = createRoot(() => createTable(makeDef()));
+    const all = createRoot(() => {
+      const view = createTableRows(table, () => people);
+      return createSelectAll(table, () => view().rows, { scope });
+    });
+    const none = { mode: "ids", ids: [] };
+    const { toggle } = all();
+    toggle();
+    toggle();
+    expect(table.getFeatureState("selection")).toEqual(none);
+    toggle();
+    flush();
+    expect(all().checked).toBe(true);
+    table.selection.clear();
+    toggle();
+    expect(table.getFeatureState("selection")).toEqual(selected);
+    flush();
+    expect(all().checked).toBe(true);
+  });
+
   it("reads without subscribing when there is no owner", () => {
     const table = createTable(makeDef());
     const dir = createColumnState(table, "name", "sorting");

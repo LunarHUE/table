@@ -110,12 +110,15 @@ export function createSelectAll(
   const scope = () => options?.scope ?? "page";
   const state = derived(() => computeSelectAllState(selection(), ids(), scope()));
   const toggle = () => {
-    const matching = untrack(scope) === "matching";
-    if (untrack(state).checked) {
-      if (matching) api.clear();
-      else api.set(untrack(ids), false);
-    } else if (matching) api.selectAllMatching();
-    else api.set(untrack(ids), true);
+    const over = untrack(scope);
+    const rowIds = untrack(ids);
+    // `state` lags until Solid flushes, so ask the store, which has the writes made earlier in the same handler.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const current = storeOf(table).getFeatureState("selection") as SelectionState;
+    const { checked } = computeSelectAllState(current, rowIds, over);
+    if (over === "page") api.set(rowIds, !checked);
+    else if (checked) api.clear();
+    else api.selectAllMatching();
   };
   return derived(() => ({ ...state(), toggle }));
 }
