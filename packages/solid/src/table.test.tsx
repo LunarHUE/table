@@ -1,10 +1,11 @@
-import { createRenderEffect, createRoot, createSignal, flush, For } from "solid-js";
+import { createRenderEffect, createRoot, createSignal, flush, For, type Element as SolidElement } from "solid-js";
 import { describe, expect, it } from "vitest";
 import {
   Cell,
   createCellState,
   createColumnState,
   createFeatureState,
+  createHeaderGroups,
   createIsFiltered,
   createPagination,
   createRowState,
@@ -14,8 +15,12 @@ import {
   createTableRequest,
   createTableRows,
   createVisibleColumns,
+  defineCell,
+  defineColumn,
   defineTable,
+  Footer,
   getSortDir,
+  Header,
   isSelected,
   remotePagination,
   remoteSorting,
@@ -24,9 +29,11 @@ import {
   sortDir,
   sorting,
   type CellApi,
+  type FooterApi,
   type HeaderApi,
   type SelectionCellApi,
   type SelectionHeaderApi,
+  type Table,
 } from "./index.js";
 import { counted, get, mount, settle, texts } from "./test/dom.js";
 import { DataTable, makeDef, people, selectReads, type User } from "./test/fixture.js";
@@ -415,6 +422,107 @@ describe("column parts without defineCell", () => {
     await settle();
     expect(boxes.every((b) => b.checked)).toBe(true);
     expect(allBox.checked).toBe(true);
+  });
+});
+
+const metaName = (meta: Readonly<Record<string, unknown>>) => String(meta["name"]);
+
+// The parts sit on the components, since a column with parts needs selection() on its definition.
+const SwitchCell = defineCell((props: { readonly cell: CellApi<unknown, unknown, SelectionCellApi> }) => (
+  <button class="cell" data-selected={String(props.cell.selected)} onClick={props.cell.toggleSelected}>
+    {metaName(props.cell.meta)}
+  </button>
+), selectable());
+const SwitchHeader = defineCell((props: { readonly header: HeaderApi<unknown, SelectionHeaderApi> }) => (
+  <button
+    class="header"
+    data-checked={String(props.header.checked)}
+    data-indeterminate={String(props.header.indeterminate)}
+    onClick={props.header.toggle}
+  >
+    {metaName(props.header.meta)}
+  </button>
+), selectable());
+const SwitchFooter = (props: { readonly footer: FooterApi<unknown> }) => <b class="footer">{metaName(props.footer.meta)}</b>;
+
+const switchColumns = [
+  defineColumn("select", { cell: SwitchCell, header: SwitchHeader, footer: SwitchFooter }),
+] as const;
+const switchDef = defineTable<User>()({ getRowId: (user) => user.id, columns: switchColumns, features: [selection()] });
+const plainDef = defineTable<User>()({ getRowId: (user) => user.id, columns: switchColumns, features: [] });
+const firstTwo = people.slice(0, 2);
+
+/** The three slots over a table the test can switch. */
+const mountSwitch = (wrap: (slots: () => SolidElement) => SolidElement) => {
+  const a = counted(createTable(switchDef, { meta: { name: "A" } }));
+  const b = counted(createTable(switchDef, { meta: { name: "B" } }));
+  const plain = createTable(plainDef, { meta: { name: "plain" } });
+  a.table.selection.set(["u1", "u2"], true);
+  const [active, setActive] = createSignal<Table<User>>(a.table);
+  const { rows } = createTableRows(a.table, () => firstTwo)();
+  const row = rows[0];
+  const column = createVisibleColumns(a.table)()[0];
+  const header = createHeaderGroups(a.table)()[0]?.headers[0];
+  if (!row || !column || !header) throw new Error("The table has no row, column or header.");
+  const { host } = mount(() =>
+    wrap(() => (
+      <>
+        <Cell table={active()} row={row} column={column} />
+        <Header table={active()} header={header} rows={rows} />
+        <Footer table={active()} column={column} rows={rows} />
+      </>
+    )),
+  );
+  const button = (name: string) => get(host, `button.${name}`, HTMLButtonElement);
+  const shown = () => ({
+    meta: texts(host, "button, b"),
+    selected: button("cell").dataset["selected"],
+    checked: button("header").dataset["checked"],
+    indeterminate: button("header").dataset["indeterminate"],
+  });
+  return { a, b, plain, setActive, button, shown };
+};
+
+describe("a new table prop", () => {
+  it.each([
+    ["standalone", (slots: () => SolidElement) => slots()],
+    ["in a keyed For", (slots: () => SolidElement) => <For each={firstTwo.slice(0, 1)} keyed={(user) => user.id}>{() => slots()}</For>],
+  ])("moves meta, selection and commands to the new table in place, %s", (_name, wrap) => {
+    const { a, b, setActive, button, shown } = mountSwitch(wrap);
+    expect(shown()).toEqual({ meta: ["A", "A", "A"], selected: "true", checked: "true", indeterminate: "false" });
+    const cell = button("cell");
+    const header = button("header");
+
+    setActive(b.table);
+    flush();
+    expect(shown()).toEqual({ meta: ["B", "B", "B"], selected: "false", checked: "false", indeterminate: "false" });
+    expect(a.live()).toBe(0);
+    expect(button("cell")).toBe(cell);
+    expect(button("header")).toBe(header);
+
+    cell.click();
+    flush();
+    expect(b.table.getState().selection).toEqual({ mode: "ids", ids: ["u1"] });
+    expect(shown()).toMatchObject({ selected: "true", checked: "false", indeterminate: "true" });
+    header.click();
+    flush();
+    expect(b.table.getState().selection).toEqual({ mode: "ids", ids: ["u1", "u2"] });
+    expect(shown()).toMatchObject({ selected: "true", checked: "true", indeterminate: "false" });
+    expect(a.table.getState().selection).toEqual({ mode: "ids", ids: ["u1", "u2"] });
+  });
+
+  it("drops and restores the selection members as the table loses and gains selection", () => {
+    const { a, b, plain, setActive, button, shown } = mountSwitch((slots) => slots());
+    setActive(plain);
+    flush();
+    expect(shown()).toEqual({ meta: ["plain", "plain", "plain"], selected: "undefined", checked: "undefined", indeterminate: "undefined" });
+    expect(a.live()).toBe(0);
+    setActive(b.table);
+    flush();
+    expect(shown()).toEqual({ meta: ["B", "B", "B"], selected: "false", checked: "false", indeterminate: "false" });
+    button("header").click();
+    flush();
+    expect(shown()).toMatchObject({ selected: "true", checked: "true" });
   });
 });
 

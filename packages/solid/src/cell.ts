@@ -12,13 +12,12 @@ import {
   type HeaderCell,
   type NoPartApi,
   type Row,
-  type SelectionApi,
   type Table,
 } from "@lunarhue/table-core";
 import { dynamic } from "@solidjs/web";
 import { createComponent, createMemo, untrack, type Accessor, type Component, type Element as SolidElement } from "solid-js";
 import { createSelectAll, type SelectionTable } from "./controls.js";
-import type { AnyTable } from "./store.js";
+import { derived, type AnyTable } from "./store.js";
 import { createRowState, createTableMeta } from "./table.js";
 
 // Rendering: `<Cell>`, `<Header>` and `<Footer>` render the component a
@@ -72,10 +71,17 @@ const getters = (target: object, entries: Readonly<Record<string, () => unknown>
   }
 };
 
-const selectionOf = (table: AnyTable): SelectionApi | undefined =>
-  // A table with the feature named "selection" has the selection API under that name.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  hasFeature(table, "selection") ? (table.selection as SelectionApi) : undefined;
+/** Whether the table has selection. The feature named "selection" puts its API under that name. */
+const isSelectionTable = (table: AnyTable): table is SelectionTable => hasFeature(table, "selection");
+
+/** Whether the slot's table has selection. A memo, so switching between tables that both have it keeps the slot component mounted. */
+const hasSelectionApi = (props: { readonly table: AnyTable }): Accessor<boolean> => derived(() => isSelectionTable(props.table));
+
+/** The meta of the table in `props`, following a new table. */
+const metaOf = (props: { readonly table: AnyTable }): Accessor<unknown> => {
+  const current = derived(() => createTableMeta(props.table));
+  return () => current()();
+};
 
 const isTrue = (part: unknown): boolean => part === true;
 
@@ -86,25 +92,26 @@ export interface CellProps<TRow> {
   readonly column: ColumnView<TRow>;
 }
 
-/** The cell API for one component's parts. Getters read `props`, so it follows a new row or column. */
+/** The cell API for one component's parts. Getters read `props`, so it follows a new table, row or column. */
 function cellApi(props: CellProps<unknown>, hasSelection: boolean): CellApi<unknown> {
-  const table: AnyTable = props.table;
-  const meta = createTableMeta(table);
   const api = {};
   getters(api, {
     value: () => props.column.column.getValue?.(props.row.original),
     row: () => props.row,
     column: () => props.column,
     table: () => props.table,
-    meta,
+    meta: metaOf(props),
   });
-  const select = hasSelection ? selectionOf(table) : undefined;
-  if (select) {
-    const selected = createRowState(table, () => props.row.id, "selection", isTrue);
-    getters(api, { selected });
+  if (hasSelection) {
+    // The memo owns the subscription, so a new table drops the old table's.
+    const current = derived(() => createRowState(props.table, () => props.row.id, "selection", isTrue));
+    getters(api, { selected: () => current()() });
     Object.defineProperty(api, "toggleSelected", {
       enumerable: true,
-      value: () => select.toggle(untrack(() => props.row.id)),
+      value: () => {
+        const { table, id } = untrack(() => ({ table: props.table, id: props.row.id }));
+        if (isSelectionTable(table)) table.selection.toggle(id);
+      },
     });
   }
   // The getters above define every member of `CellApi`.
@@ -117,8 +124,9 @@ const ValueCell = (props: { readonly cell: CellApi<unknown> }): SolidElement => 
 /**
  * Renders the column's `cell` component for a row, or the value as text when
  * the column has none. Pass the column from `createVisibleColumns` and the
- * row from `createTableRows`. A new row or column object updates the cell
- * in place; only a different component renders it again.
+ * row from `createTableRows`. A new table, row or column object updates the
+ * cell in place; only a different component, or a table that gains or loses
+ * the selection the cell uses, renders it again.
  */
 export function Cell<TRow>(props: CellProps<TRow>): SolidElement {
   // The props are only read; `TRow` stays with the caller.
@@ -126,10 +134,11 @@ export function Cell<TRow>(props: CellProps<TRow>): SolidElement {
   const own = props as unknown as CellProps<unknown>;
   const component = createMemo(() => own.column.column.cell);
   const columnParts = createMemo(() => own.column.column.parts);
+  const canSelect = hasSelectionApi(own);
   // The API is made inside the slot, so it goes with the component and column parts.
   const Slot = dynamic(() => {
     const render = asComponent<{ readonly cell: CellApi<unknown> }>(component()) ?? ValueCell;
-    const hasSelection = findFeaturePart("selection", columnParts(), render) !== undefined;
+    const hasSelection = findFeaturePart("selection", columnParts(), render) !== undefined && canSelect();
     return () => createComponent(render, { cell: cellApi(own, hasSelection) });
   });
   return createComponent(Slot, {});
@@ -147,21 +156,24 @@ const noRows: readonly Row<unknown>[] = Object.freeze([]);
 
 /** The header API for one component's parts. */
 function headerApi(props: HeaderProps<unknown>, selectionPart: AnyFeaturePart | undefined): HeaderApi {
-  const table: AnyTable = props.table;
   const api = {};
   getters(api, {
     header: () => props.header,
     column: () => props.header.column,
     table: () => props.table,
-    meta: createTableMeta(table),
+    meta: metaOf(props),
   });
-  const select = selectionPart ? selectionOf(table) : undefined;
-  if (select && selectionPart) {
-    // `selectionOf` found the selection API on the table.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    const all = createSelectAll(table as SelectionTable, () => props.rows ?? noRows, { scope: selectionScopeOf(selectionPart) });
-    getters(api, { checked: () => all().checked, indeterminate: () => all().indeterminate });
-    Object.defineProperty(api, "toggle", { enumerable: true, value: untrack(all).toggle });
+  if (selectionPart) {
+    const options = { scope: selectionScopeOf(selectionPart) };
+    const current = derived(() => {
+      const table: AnyTable = props.table;
+      // A table without selection can arrive just before the slot renders again without these members.
+      if (!isSelectionTable(table)) return undefined;
+      return createSelectAll(table, () => props.rows ?? noRows, options);
+    });
+    const all = () => current()?.();
+    getters(api, { checked: () => all()?.checked ?? false, indeterminate: () => all()?.indeterminate ?? false });
+    Object.defineProperty(api, "toggle", { enumerable: true, value: () => untrack(all)?.toggle() });
   }
   // The getters above define every member of `HeaderApi`.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
@@ -179,9 +191,10 @@ export function Header<TRow>(props: HeaderProps<TRow>): SolidElement {
   const own = props as unknown as HeaderProps<unknown>;
   const component = createMemo(() => own.header.column?.column.header);
   const columnParts = createMemo(() => own.header.column?.column.parts);
+  const canSelect = hasSelectionApi(own);
   const Slot = dynamic(() => {
     const render = asComponent<{ readonly header: HeaderApi }>(component()) ?? LabelHeader;
-    const selectionPart = findFeaturePart("selection", columnParts(), render);
+    const selectionPart = canSelect() ? findFeaturePart("selection", columnParts(), render) : undefined;
     return () => createComponent(render, { header: headerApi(own, selectionPart) });
   });
   return createComponent(Slot, {});
@@ -207,7 +220,7 @@ export function Footer<TRow>(props: FooterProps<TRow>): SolidElement {
     rows: () => own.rows,
     values,
     table: () => own.table,
-    meta: createTableMeta(untrack(() => own.table)),
+    meta: metaOf(own),
   });
   const Slot = dynamic(() => asComponent<{ readonly footer: object }>(component()));
   return createComponent(Slot, { footer: api });
