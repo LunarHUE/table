@@ -297,6 +297,58 @@ describe("createFilterDraft", () => {
     expect(listener).not.toHaveBeenCalled();
   });
 
+  it("is clean again once an edit is reverted to the table's filters", () => {
+    const store = clientStore({ search: "", tags: ["vip"] });
+    const draft = createFilterDraft(store);
+    const listener = vi.fn<() => void>();
+    draft.subscribe(listener);
+    draft.set("search", "a");
+    draft.toggle("tags", "new");
+    draft.set("role", "admin");
+    expect(draft.isDirty()).toBe(true);
+    draft.set("search", "");
+    draft.toggle("tags", "new");
+    expect(draft.isDirty()).toBe(true);
+    draft.unset("role");
+    expect(draft.isDirty()).toBe(false);
+    expect(listener).toHaveBeenCalledTimes(6);
+
+    const before = store.filtering.get();
+    draft.commit();
+    expect(store.filtering.get()).toBe(before);
+    expect(draft.isDirty()).toBe(false);
+  });
+
+  it("compares the draft with the table's filters as they are now", () => {
+    const store = remoteStore();
+    const draft = createFilterDraft(store);
+    draft.set("search", "a");
+    store.filtering.set("search", "a");
+    expect(draft.isDirty()).toBe(false);
+    store.filtering.set("search", "b");
+    expect(draft.isDirty()).toBe(true);
+    expect(draft.get()).toEqual({ search: "a" });
+  });
+
+  it("uses the feature's `isEqual` for isDirty and keeps the edit it calls equal", () => {
+    const def = defineTable<User>()({
+      getRowId: (row) => row.id,
+      columns: (col) => [col.key("name")],
+      features: [
+        remoteFiltering({
+          initial: { search: "" },
+          isEqual: (a: UserFilters, b: UserFilters) => a.search.trim() === b.search.trim(),
+        }),
+      ],
+    });
+    const draft = createFilterDraft(createTableStore(def));
+    draft.set("search", " ");
+    expect(draft.isDirty()).toBe(false);
+    expect(draft.get()).toEqual({ search: " " });
+    draft.set("search", " a");
+    expect(draft.isDirty()).toBe(true);
+  });
+
   it("composes consecutive edits on a controlled filtering slice without losing updates", () => {
     let controlled: UserFilters = { search: "" };
     const queued: ((prev: UserFilters) => UserFilters)[] = [];
