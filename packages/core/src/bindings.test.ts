@@ -9,6 +9,7 @@ import {
   type StatePatch,
 } from "./bindings.js";
 import { createCells } from "./cells.js";
+import { problem } from "./problem.js";
 
 interface Sort {
   readonly id: string;
@@ -284,6 +285,43 @@ describe("controlled slices", () => {
       /selection/,
     );
     expect(() => table.updateControlled({ filter: externalStore("a").binding })).toThrow(/filter/);
+  });
+
+  it("refuses to bind a table slice to an external owner", () => {
+    const store = externalStore("a");
+    const table = createStateCoordinator({ initial });
+    expect(() => table.updateControlled({ filter: store.binding })).toThrow(problem("bind:owner", "filter"));
+    expect(store.binding.subscribe).not.toHaveBeenCalled();
+  });
+
+  it("refuses to unbind an external owner, alone or in a group", () => {
+    const store = externalStore("a");
+    const single = createStateCoordinator({ initial, bindings: { filter: store.binding } });
+    expect(() => single.updateControlled({})).toThrow(problem("bind:owner", "filter"));
+
+    const group = { kind: "group" as const, ...externalStore(initial).binding };
+    const table = createStateCoordinator({ initial, bindings: { filter: group, pagination: group } });
+    expect(() => table.updateControlled({ filter: group })).toThrow(problem("bind:owner", "pagination"));
+  });
+
+  it("takes a new binding object for a slice that stays external", () => {
+    const store = externalStore("a");
+    const table = createStateCoordinator({ initial, bindings: { filter: store.binding } });
+    expect(() => table.updateControlled({ filter: { kind: "external", ...store.binding } })).not.toThrow();
+    table.applyPatch({ filter: "b" });
+    expect(store.binding.set).toHaveBeenCalledWith("b");
+  });
+
+  it("changes no controlled slice when it refuses another", () => {
+    const owner = controlledOwner("a");
+    const table = createStateCoordinator({
+      initial,
+      bindings: { filter: owner.binding(), selection: externalStore<readonly string[]>([]).binding },
+    });
+    table.applyPatch({ filter: "b" });
+    owner.commit();
+    expect(() => table.updateControlled({ filter: owner.binding() })).toThrow(problem("bind:owner", "selection"));
+    expect(table.getSnapshot("filter")).toBe("a");
   });
 });
 

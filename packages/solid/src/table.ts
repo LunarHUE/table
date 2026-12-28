@@ -57,7 +57,8 @@ export type CreateTableOptions<TDef extends AnyTableDef> = TableStoreOptions<TDe
  *
  * `options` may be an accessor, or an object with getters such as a
  * component's props. Each time it changes, the table takes the new `bind`
- * (controlled slices only: each slice keeps its owner for the table's life),
+ * (controlled slices only: each slice keeps its owner for the table's life,
+ * and binding or unbinding one later throws `bind:owner`),
  * `omitColumns` (leaving it out shows every column again) and `meta`. When
  * one write changes both the options and the data, readers see both changes
  * at once. On the server, and with no owner, the table takes the first

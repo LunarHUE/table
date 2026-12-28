@@ -356,6 +356,17 @@ describe("createTableStore", () => {
       store.flush();
       expect(columns).toHaveBeenCalledTimes(1);
     });
+
+    it("throws when a slice moves between the table and an external owner", () => {
+      const sort = external<readonly SortEntry[]>([]);
+      const unbound = createTableStore(def);
+      expect(() => unbound.updateOptions({ bind: { sorting: sort.binding } })).toThrow(problem("bind:owner", "sorting"));
+
+      const bound = createTableStore(def, { bind: { sorting: sort.binding } });
+      expect(() => bound.updateOptions({ bind: {} })).toThrow(problem("bind:owner", "sorting"));
+      // Options without `bind` say nothing about owners.
+      expect(() => bound.updateOptions({ omitColumns: ["age"] })).not.toThrow();
+    });
   });
 
   describe("computeRows", () => {
