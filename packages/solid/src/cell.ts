@@ -30,11 +30,15 @@ import { createRowState, createTableMeta } from "./table.js";
 export type { CellApi, FooterApi, HeaderApi, NoPartApi };
 
 /**
- * Attaches feature parts to a cell, header or footer component, and returns
- * the component itself. `<Cell>` and `<Header>` then add what each part
- * gives: `defineCell(SelectCell, selectable())` gives the cell `selected`
- * and `toggleSelected`. The parts are kept beside the component, which is
- * never changed. A component that only shows its value needs no `defineCell`.
+ * Attaches feature parts to a cell, header or footer component, for every
+ * column it renders in, and returns the component itself. `<Cell>` and
+ * `<Header>` then add what each part gives: `defineCell(SelectCell,
+ * selectable())` gives the cell `selected` and `toggleSelected`. The parts
+ * are kept beside the component, which is never changed. A second call on the
+ * same component replaces its parts everywhere. To give columns different
+ * parts, wrap the component in a new function for each `defineCell` call, or
+ * set `parts` on the column. A component that only shows its value needs no
+ * `defineCell`.
  *
  * `withProps` returns a new component without the original's attached parts.
  * Call `defineCell` last, or put `parts` on the column.
