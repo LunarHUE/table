@@ -126,6 +126,20 @@ describe("createTableBinding", () => {
     });
   });
 
+  it("calls onWrite for a pagination reset only when the page changes", () => {
+    const { dispose, table, writes } = setupRouterBinding(true);
+    table.pagination.reset();
+    expect(writes).toEqual([]);
+    table.pagination.setPage(1);
+    flush();
+    table.pagination.reset();
+    flush();
+    expect(writes).toEqual(["page=2", ""]);
+    table.pagination.reset();
+    expect(writes).toEqual(["page=2", ""]);
+    dispose();
+  });
+
   it("works with a table that installs only a subset of the adapter's features", () => {
     createRoot((dispose) => {
       const [search, setSearch] = createSignal<Readonly<Record<string, string | undefined>>>({
