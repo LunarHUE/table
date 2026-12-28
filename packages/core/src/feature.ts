@@ -91,8 +91,12 @@ export interface FeatureStateSeam<TState, TOptions> {
   keyedRead?(this: void, state: TState, key: string): unknown;
   /** What a write of this state does to the rows, unless the write says otherwise. Defaults to `"view"`. */
   readonly rowsEffect?: RowsEffect;
-  /** Fixes the state after the columns change, such as by dropping ids of columns that are gone. */
-  normalize?(this: void, state: TState, columns: readonly ColumnInfo[]): TState;
+  /**
+   * Fixes state that the columns or the feature's options don't allow, such
+   * as ids of columns that are gone. It runs on the starting state and on
+   * state from an owner. Return `state` itself when nothing needs fixing.
+   */
+  normalize?(this: void, state: TState, columns: readonly ColumnInfo[], options: TOptions): TState;
   /**
    * Runs in every write whose rows effect isn't `"none"`, with the effect,
    * and returns this feature's state after it. The new state lands in the

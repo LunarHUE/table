@@ -116,7 +116,7 @@ describe("defineFeature", () => {
         normalize: (hidden, cols) => Object.fromEntries(cols.filter((c) => c.id in hidden).map((c) => [c.id, hidden[c.id] ?? true])),
       },
     })();
-    expect(visibility.def.state?.normalize?.({ name: false, gone: false }, columns)).toEqual({ name: false });
+    expect(visibility.def.state?.normalize?.({ name: false, gone: false }, columns, undefined)).toEqual({ name: false });
   });
 
   it("works inside a generic factory", () => {
