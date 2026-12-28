@@ -69,6 +69,9 @@ const isSize = (n: number) => Number.isInteger(n) && n >= 1;
 const toIndex = (n: number) => (Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0);
 const toSize = (n: number, fallback: number) => (Number.isFinite(n) ? Math.max(1, Math.trunc(n)) : fallback);
 
+// The app's first size can itself be NaN or 0, and a fallback has to be a size that works.
+const startSize = (options: Options) => toSize(options?.sizes?.[0] ?? defaultSize, defaultSize);
+
 const resolveNumber = (updater: StateUpdater<number>, prev: number): number =>
   typeof updater === "function" ? updater(prev) : updater;
 
@@ -80,10 +83,12 @@ const samePage = (a: PaginationState, b: PaginationState): boolean =>
   a.pageIndex === b.pageIndex && a.pageSize === b.pageSize && (a.cursor ?? null) === (b.cursor ?? null);
 
 const stateSeam: FeatureStateSeam<PaginationState, Options> = {
-  initial: (options) => ({ pageIndex: 0, pageSize: options?.sizes?.[0] ?? defaultSize }),
+  initial: (options) => ({ pageIndex: 0, pageSize: startSize(options) }),
   rowsEffect: "view",
-  normalize: (s) =>
-    isIndex(s.pageIndex) && isSize(s.pageSize) ? s : { ...s, pageIndex: toIndex(s.pageIndex), pageSize: toSize(s.pageSize, defaultSize) },
+  normalize: (s, _columns, options) =>
+    isIndex(s.pageIndex) && isSize(s.pageSize)
+      ? s
+      : { ...s, pageIndex: toIndex(s.pageIndex), pageSize: toSize(s.pageSize, startSize(options)) },
   onRowsEffect: (effect, s) => {
     if (effect !== "matching") return s;
     const resetCursor = hasCursor(s);

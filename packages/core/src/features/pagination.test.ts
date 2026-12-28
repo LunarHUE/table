@@ -4,6 +4,7 @@ import type { RowLike } from "../contract.js";
 import { defineTable } from "../define-table.js";
 import { defineFeature } from "../feature.js";
 import { filtering, sorting, users, type User } from "../fixtures/table.js";
+import { resolveTableState } from "../state-adapter.js";
 import { createTableStore } from "../store.js";
 import {
   clampPageIndex,
@@ -209,6 +210,45 @@ describe("reset with a bound owner", () => {
     const store = createTableStore(serverTable({ mode: "cursor" }), { bind: { pagination: binding } });
     store.pagination.reset();
     expect(set.mock.calls).toEqual([[{ pageIndex: 0, pageSize: 10 }]]);
+  });
+});
+
+describe.each([
+  ["pagination", pagination],
+  ["remotePagination", remotePagination],
+])("%s with a page size that isn't finite", (_name, paginate) => {
+  const tableWith = (sizes: readonly number[], pageSize?: number) =>
+    defineTable<User>()({
+      getRowId: (row) => row.id,
+      columns,
+      features: [paginate({ sizes })],
+      ...(pageSize === undefined ? {} : { initialState: { pagination: { pageIndex: 1, pageSize } } }),
+    });
+
+  describe.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])("%s", (pageSize) => {
+    it("falls back to the first size from initialState", () => {
+      const store = createTableStore(tableWith([25, 50], pageSize));
+      expect(store.getFeatureState("pagination")).toEqual({ pageIndex: 1, pageSize: 25 });
+    });
+
+    it("falls back to the first size from an external owner", () => {
+      const value: PaginationState = { pageIndex: 1, pageSize };
+      const store = createTableStore(tableWith([25, 50]), {
+        bind: { pagination: { kind: "external", get: () => value, set: () => {}, subscribe: () => () => {} } },
+      });
+      expect(store.getFeatureState("pagination")).toEqual({ pageIndex: 1, pageSize: 25 });
+    });
+
+    it("falls back to the first size in resolveTableState", () => {
+      const { state } = resolveTableState(tableWith([25, 50]), { pagination: { pageSize } });
+      expect(state.pagination).toEqual({ pageIndex: 0, pageSize: 25 });
+    });
+  });
+
+  it("falls back to 10 when there is no usable first size", () => {
+    for (const sizes of [[], [Number.NaN, 50]]) {
+      expect(createTableStore(tableWith(sizes, Number.NaN)).getFeatureState("pagination").pageSize).toBe(10);
+    }
   });
 });
 
@@ -468,6 +508,11 @@ describe("remotePagination", () => {
     store.pagination.setPage(2);
     expect(store.getRequest().pagination).toEqual({ pageIndex: 2, pageSize: 25 });
     expect(store.getRequestKey()).not.toBe(key);
+  });
+
+  it("requests the first size when the page size isn't finite", () => {
+    const { request } = resolveTableState(serverTable({ sizes: [25, 50] }), { pagination: { pageSize: Number.NaN } });
+    expect(request.pagination).toEqual({ pageIndex: 0, pageSize: 25 });
   });
 
   it("leaves the rows as the server sent them", () => {
