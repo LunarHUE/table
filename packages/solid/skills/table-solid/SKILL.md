@@ -62,7 +62,7 @@ function AmountCell(props: { readonly cell: CellApi<number, Invoice> }) {
 ```
 
 ### 4. Use keyed `<For>` for columns and headers
-In Solid 2, `<For each={xs} keyed={(item) => item.id}>` passes an accessor for the item (`column()`, `header()`). Keying by `id` preserves cell instances when columns are reordered, pinned, or resized:
+In Solid 2, `<For each={xs} keyed={(item) => item.id}>` passes an accessor for the item (`column()`, `header()`). Keying by `id` preserves cell instances when columns are shown, hidden, reordered, pinned, or resized:
 
 ```tsx
 <For each={view().rows}>
