@@ -294,7 +294,12 @@ export interface FilterDraft<TFilters extends object> extends FilterEdits<TFilte
   isDirty(this: void): boolean;
   /** Calls `listener` after each draft edit, commit and discard. Returns the unsubscribe. */
   subscribe(this: void, listener: () => void): () => void;
-  /** Writes the draft to the table in one change, then follows the table again. */
+  /**
+   * Replaces all of the table's filters with the draft in one change, then
+   * follows the table again. That includes keys you never edited: one changed
+   * outside the draft since its first edit goes back to the draft's value.
+   * Does nothing to the table if the draft has no edits.
+   */
   commit(this: void): void;
   /** Drops the draft's edits. */
   discard(this: void): void;
@@ -304,6 +309,10 @@ export interface FilterDraft<TFilters extends object> extends FilterEdits<TFilte
  * Makes a draft of a table's filters. Edits change the draft only: no row
  * stage runs and no rows effect fires until `commit`. A draft without edits
  * reads the table's filters, so read the table to follow them.
+ *
+ * The first edit copies every filter, not just the key you set, and `commit`
+ * replaces them all. A filter changed outside the draft after that edit is
+ * lost on `commit`; `discard` keeps it.
  */
 export function createFilterDraft<TFilters extends object>(table: {
   readonly filtering: FilteringApi<TFilters>;
