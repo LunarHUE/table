@@ -253,16 +253,37 @@ const countSelected = (state: SelectionState, rowIds: readonly string[]) =>
   rowIds.reduce((n, id) => (isRowSelected(state, id) ? n + 1 : n), 0);
 
 /**
- * Sums up a selection. In "all" mode, `count` is `totalCount` less the
- * exceptions, and undefined when `totalCount` is.
+ * Counts an "all" selection. An exception outlives its row when the row is
+ * deleted or filtered out, so an exception not in `rowIds` may only take from
+ * the rows not in `rowIds`.
  */
-export function computeSelectionSummary(state: SelectionState, visibleRowIds: readonly string[], totalCount?: number): SelectionSummary {
+const countAllExcept = (state: SelectionState, rowIds: readonly string[], totalCount: number): number => {
+  const selected = countSelected(state, rowIds);
+  const unloaded = totalCount - rowIds.length;
+  const unseenExceptions = listed(state).size - (rowIds.length - selected);
+  return selected + Math.max(0, unloaded - unseenExceptions);
+};
+
+/**
+ * Sums up a selection. In "all" mode, `count` is undefined when `totalCount`
+ * is. Otherwise it is `totalCount` less the exceptions that still match.
+ * `matchingRowIds` are the matching rows the browser has, on any page, and
+ * default to `visibleRowIds`. When they are fewer than `totalCount`, an
+ * exception missing from them counts as a match on a page not loaded, so
+ * `count` can be low until the app drops exceptions the server deleted.
+ */
+export function computeSelectionSummary(
+  state: SelectionState,
+  visibleRowIds: readonly string[],
+  totalCount?: number,
+  matchingRowIds: readonly string[] = visibleRowIds,
+): SelectionSummary {
   const visibleCount = countSelected(state, visibleRowIds);
   if (state.mode === "ids") {
     return { count: state.ids.length, visibleCount, ids: state.ids, except: none, target: { kind: "ids", ids: state.ids } };
   }
   return {
-    count: totalCount === undefined ? undefined : Math.max(0, totalCount - state.except.length),
+    count: totalCount === undefined ? undefined : countAllExcept(state, matchingRowIds, totalCount),
     visibleCount,
     ids: none,
     except: state.except,
