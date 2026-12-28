@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import type { RowLike } from "../contract.js";
 import { defineTable } from "../define-table.js";
-import { pagination } from "../fixtures/table.js";
 import { createTableStore } from "../store.js";
+import { pagination } from "./pagination.js";
+import { selection } from "./selection.js";
 import {
   getSortDir,
   getSortIndex,
@@ -213,6 +214,32 @@ describe.each([
     table.sorting.toggle("name");
     table.flush();
     expect(states).toEqual([[[{ id: "name", desc: false }], 0]]);
+  });
+
+  it("keeps the page and an all-matching selection when a write changes nothing", () => {
+    const table = createTableStore(
+      defineTable<Person>()({
+        getRowId: (row) => row.id,
+        columns,
+        features: [make === makeTable ? sorting() : remoteSorting(), pagination(), selection()],
+      }),
+    );
+    const expectNoOp = (write: () => void) => {
+      table.pagination.setPage(1);
+      table.selection.selectAllMatching();
+      const before = table.getState();
+      write();
+      expect(table.getState()).toBe(before);
+    };
+    expectNoOp(() => table.sorting.clear());
+    expectNoOp(() => table.sorting.set("name", null));
+    table.sorting.set("name", "asc");
+    expectNoOp(() => table.sorting.set("name", "asc"));
+    expectNoOp(() => table.sorting.set("age", null, { multi: true }));
+
+    table.sorting.set("name", "desc");
+    expect(table.getFeatureState("pagination").pageIndex).toBe(0);
+    expect(table.getFeatureState("selection").mode).toBe("ids");
   });
 });
 

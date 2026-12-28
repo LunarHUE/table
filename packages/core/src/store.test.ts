@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ControlledBinding, ExternalGroupBinding, ExternalBinding } from "./bindings.js";
 import { defineTable, type StateOf } from "./define-table.js";
+import { defineFeature } from "./feature.js";
 import { makeDef, seen, stageRuns, users, type PageState, type User } from "./fixtures/table.js";
 import { problem } from "./problem.js";
 import { createTableStore, stableStringify } from "./store.js";
@@ -217,6 +218,27 @@ describe("createTableStore", () => {
       store.sorting.sortBy("name");
       store.visibility.hide("email");
       expect(seen.sources).toEqual(["matching:filtering", "view:sorting"]);
+    });
+
+    it("sends a controlled owner a write that looks like a no-op beside its queued updates", () => {
+      let value: readonly string[] = [];
+      const queue: ((prev: readonly string[]) => readonly string[])[] = [];
+      const clearable = defineFeature({
+        name: "tags",
+        state: { initial: value, rowsEffect: "matching" },
+        api: (ctx) => ({
+          add: (tag: string) => ctx.setState((prev) => [...prev, tag]),
+          clear: () => ctx.setState((prev) => (prev.length === 0 ? prev : [])),
+        }),
+      });
+      const store = createTableStore(
+        defineTable<User>()({ getRowId: (row) => row.id, columns: (col) => [col.key("name")], features: [clearable()] }),
+        { bind: { tags: { kind: "controlled", state: value, onStateChange: (updater) => queue.push(updater) } } },
+      );
+      store.tags.add("a");
+      store.tags.clear();
+      for (const updater of queue) value = updater(value);
+      expect(value).toEqual([]);
     });
   });
 
