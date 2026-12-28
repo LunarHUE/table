@@ -1,6 +1,6 @@
 import type { AnyTableDef, ColumnPipelineResult, FeatureFactoryLike, KeyedScope, Table, TableRowsOptions, TableRowsView } from "@lunarhue/table-core";
 import { isServer } from "@solidjs/web";
-import { createMemo, createSignal, getOwner, isHydrating, onCleanup, type Accessor, type Setter } from "solid-js";
+import { createMemo, createSignal, getOwner, isHydrating, onCleanup, untrack, type Accessor, type Setter } from "solid-js";
 import { problem } from "./problem.js";
 
 // The bridge from the store to Solid: one signal per snapshot a primitive
@@ -101,9 +101,14 @@ export function reader<S>(store: Store, read: () => S, serverRead: () => S, subs
     const next = read();
     set?.(() => next);
   };
-  // Subscribe before the first read: the first subscription pulls an external owner's current value.
-  onCleanup(subscribe(sync));
-  const initial = live ? read() : serverRead();
+  // An external binding's `get` may read the app's signals. The subscription
+  // brings later changes, so nothing here needs to track, and without
+  // `untrack` Solid warns in development that the component won't update.
+  const initial = untrack(() => {
+    // Subscribe before the first read: the first subscription pulls an external owner's current value.
+    onCleanup(subscribe(sync));
+    return live ? read() : serverRead();
+  });
   // Snapshots are frozen objects or plain values, never functions, so the plain-value form of `createSignal` applies.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   const [value, setValue] = createSignal<S>(initial as Exclude<S, Function>, { ownedWrite: true });
