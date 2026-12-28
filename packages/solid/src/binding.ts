@@ -15,13 +15,17 @@ import { derived } from "./store.js";
 // derives normalized, reference-stable feature state from a reactive input
 // accessor and returns `{ bind, state }` for `createTable(def, () => ({ bind: bind() }))`.
 
+// A function callable with no arguments looks the same as an accessor at
+// runtime, so the types only take one wrapped as `() => fn`.
+type PlainExtra<TExtra> = TExtra extends () => unknown ? never : TExtra;
+
 type ExtraOption<TExtra> = [TExtra] extends [void]
   ? { readonly extra?: never }
   : [unknown] extends [TExtra]
     ? { readonly extra?: TExtra | Accessor<TExtra> }
     : undefined extends TExtra
-      ? { readonly extra?: TExtra | Accessor<TExtra> }
-      : { readonly extra: TExtra | Accessor<TExtra> };
+      ? { readonly extra?: PlainExtra<TExtra> | Accessor<TExtra> }
+      : { readonly extra: PlainExtra<TExtra> | Accessor<TExtra> };
 
 /** What `createTableBinding` takes besides the table definition and state adapter. */
 export type CreateTableBindingOptions<TInput, TExtra, TOutput> = {
@@ -45,6 +49,10 @@ export interface SolidTableBindingResult<TDef extends AnyTableDef> {
 }
 
 type Values = Readonly<Record<string, unknown>>;
+
+// Accessors take no arguments, so a function that declares some is itself the
+// value `parse` wants.
+const isAccessor = (value: unknown): value is Accessor<unknown> => typeof value === "function" && value.length === 0;
 
 const pick = (source: Values, keys: readonly string[]): Values => {
   const out: Record<string, unknown> = {};
@@ -81,6 +89,10 @@ const stabilize = (prev: Values | undefined, next: Values, keys: readonly string
  * before navigating. Set it back to the router's search params when the latest
  * navigation fails or is cancelled, and on Back or Forward. Ignore the results
  * of superseded navigations.
+ *
+ * `extra` is a value or an accessor. A function that declares parameters goes
+ * to `adapter.parse` as is. Wrap any other function as `extra: () => fn`, or
+ * it is called as an accessor.
  */
 export function createTableBinding<
   TDef extends AnyTableDef,
@@ -101,8 +113,7 @@ export function createTableBinding<
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   const readInput: Accessor<TInput> = typeof options.input === "function" ? (options.input as Accessor<TInput>) : () => options.input as TInput;
   const rawExtra = "extra" in options ? options.extra : undefined;
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  const readExtra: Accessor<unknown> = typeof rawExtra === "function" ? (rawExtra as Accessor<unknown>) : () => rawExtra;
+  const readExtra: Accessor<unknown> = isAccessor(rawExtra) ? rawExtra : () => rawExtra;
 
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   const resolveErased = adapter.resolve as unknown as (d: TDef, i: TInput, e: unknown) => { readonly state: StateOf<TDef> };

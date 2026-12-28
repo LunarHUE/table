@@ -1,0 +1,38 @@
+import { expectTypeOf, it } from "vitest";
+import { createTableBinding, defineStateAdapter, defineTable, sorting, type SolidTableBindingResult } from "./index.js";
+
+const usersTable = defineTable<{ readonly id: string; readonly name: string }>()({
+  getRowId: (u) => u.id,
+  columns: (col) => [col.key("name", { sortable: true })],
+  features: [sorting()],
+});
+
+const isKnown = (id: string): boolean => id === "name";
+const defaultSort = (): string => "name";
+
+const options = { input: "name", onWrite: () => {} };
+
+it("takes a function with parameters as a plain or accessor extra", () => {
+  const adapter = defineStateAdapter({
+    features: ["sorting"] as const,
+    parse: (raw: string, known: (id: string) => boolean) => (known(raw) ? { sorting: [{ id: raw, desc: false }] } : {}),
+    serialize: () => "",
+  });
+
+  expectTypeOf(createTableBinding(usersTable, adapter, { ...options, extra: isKnown })).toEqualTypeOf<SolidTableBindingResult<typeof usersTable>>();
+  expectTypeOf(createTableBinding(usersTable, adapter, { ...options, extra: () => isKnown })).toEqualTypeOf<SolidTableBindingResult<typeof usersTable>>();
+  // @ts-expect-error: `extra` is required by the adapter
+  createTableBinding(usersTable, adapter, options);
+});
+
+it("requires an accessor around a function callable with no arguments", () => {
+  const adapter = defineStateAdapter({
+    features: ["sorting"] as const,
+    parse: (raw: string, fallback: () => string) => ({ sorting: [{ id: raw || fallback(), desc: false }] }),
+    serialize: () => "",
+  });
+
+  expectTypeOf(createTableBinding(usersTable, adapter, { ...options, extra: () => defaultSort })).toEqualTypeOf<SolidTableBindingResult<typeof usersTable>>();
+  // @ts-expect-error: would be called as an accessor at runtime
+  createTableBinding(usersTable, adapter, { ...options, extra: defaultSort });
+});
