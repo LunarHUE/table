@@ -52,8 +52,18 @@ function Users(props: { users: readonly User[] }) {
 Cell components take one prop, `cell`, and read it without destructuring:
 `props.cell.value`. Attach a feature's part with `defineCell` to get its
 members, as `defineCell(SelectCell, selectable())` gives `cell.selected` and
-`cell.toggleSelected`. Every command the primitives hand out takes no
-arguments, so it can go straight into `onClick` or `onChange`.
+`cell.toggleSelected`.
+
+Commands that take no arguments, such as `pager.next`,
+`table.selection.clear` and `props.cell.toggleSelected`, can go straight into
+`onClick` or `onChange`. Wrap the others in a function:
+
+- `createSelectAll` returns an accessor, so call it inside the handler. With
+  `const all = createSelectAll(table, () => view().rows)`, write
+  `onChange={() => all().toggle()}`. Solid warns in development about
+  `onChange={all().toggle}`, which reads the accessor outside the handler.
+- `pager.setPage`, `pager.setPageSize` and `pager.setCursor` take an argument,
+  as in `onClick={() => pager.setPage(0)}`.
 
 `createTable` takes its options, or an accessor of them, and passes changes
 to `omitColumns`, `meta` and controlled feature bindings to the table. On the
