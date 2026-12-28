@@ -49,6 +49,12 @@ export interface TableRowsView<TRow> {
    * out a page. Detail rows don't count.
    */
   readonly matchingCount: number;
+  /**
+   * The ids of the rows `matchingCount` counts. `computeSelectionSummary`
+   * checks exceptions on other pages against them. The pipeline always sets
+   * it; it's optional so that a view built by hand can leave it out.
+   */
+  readonly matchingRowIds?: readonly string[];
   /** `options.totalCount`, or `matchingCount` when the app gave none. */
   readonly totalCount: number;
   /**
@@ -96,12 +102,12 @@ interface Stage {
   memo: { readonly deps: readonly unknown[]; readonly output: readonly RowLike[] } | undefined;
 }
 
-const viewKeys = ["rows", "matchingCount", "totalCount", "isTotalKnown", "pageCount", "isStale", "error", "isPlaceholder"] as const;
+const viewKeys = ["rows", "matchingCount", "matchingRowIds", "totalCount", "isTotalKnown", "pageCount", "isStale", "error", "isPlaceholder"] as const;
 
 const keyOf = (row: RowLike) => `${row.kind}\0${row.id}`;
 
-/** Counts data rows. Detail rows hang off a data row, so they aren't matches of their own. */
-const countData = (rows: readonly RowLike[]): number => rows.reduce((count, row) => (row.kind === "data" ? count + 1 : count), 0);
+/** The ids of the data rows. Detail rows hang off a data row, so they aren't matches of their own. */
+const dataIds = (rows: readonly RowLike[]): readonly string[] => rows.filter((row) => row.kind === "data").map((row) => row.id);
 
 /**
  * Makes the row pipeline for a table. `readSlice` reads a feature's state
@@ -128,6 +134,8 @@ export function createRowPipeline<TRow>(def: RowPipelineDef<TRow>, readSlice: (n
   let lastData: readonly TRow[] | undefined;
   let base: readonly DataRow<TRow>[] = [];
   let baseById = new Map<string, DataRow<TRow>>();
+  let lastMatching: readonly RowLike[] | undefined;
+  let matchingRowIds: readonly string[] = Object.freeze([]);
   let lastOutput: readonly RowLike[] | undefined;
   let rows: readonly Row<TRow>[] = [];
   let rowsByKey = new Map<string, Row<TRow>>();
@@ -203,9 +211,9 @@ export function createRowPipeline<TRow>(def: RowPipelineDef<TRow>, readSlice: (n
       lastData = data;
     }
     let output: readonly RowLike[] = base;
-    let matchingCount: number | undefined;
+    let matching: readonly RowLike[] | undefined;
     for (const entry of stages) {
-      if (matchingCount === undefined && entry.phase >= windowPhase) matchingCount = countData(output);
+      if (entry.phase >= windowPhase) matching ??= output;
       const state = readSlice(entry.name);
       const reads = entry.stage.reads ?? [];
       const deps = [output, columns, state, ...reads.map(readSlice)];
@@ -215,7 +223,15 @@ export function createRowPipeline<TRow>(def: RowPipelineDef<TRow>, readSlice: (n
       }
       output = entry.memo.output;
     }
-    matchingCount ??= countData(output);
+    matching ??= output;
+
+    if (matching !== lastMatching) {
+      lastMatching = matching;
+      const next = dataIds(matching);
+      // Refetched rows with the same ids keep the old list, so the view can stay the same object.
+      if (!sameList(next, matchingRowIds)) matchingRowIds = Object.freeze(next);
+    }
+    const matchingCount = matchingRowIds.length;
 
     if (output !== lastOutput) {
       const byKey = new Map<string, Row<TRow>>();
@@ -230,6 +246,7 @@ export function createRowPipeline<TRow>(def: RowPipelineDef<TRow>, readSlice: (n
     const view: TableRowsView<TRow> = {
       rows,
       matchingCount,
+      matchingRowIds,
       totalCount,
       isTotalKnown: !pagesRemotely || options?.totalCount !== undefined,
       pageCount: pageSize !== undefined && pageSize > 0 ? Math.ceil(totalCount / pageSize) : undefined,
