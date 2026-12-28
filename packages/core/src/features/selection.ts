@@ -212,19 +212,24 @@ export interface SelectAllState {
  * when there are rows in `visibleRowIds` and all are selected, and
  * indeterminate when some are. For `"matching"`, it is checked when every
  * matching row is selected with no exceptions, and indeterminate when any
- * other selection exists, whatever is in `visibleRowIds`.
+ * other selection exists, whatever is in `visibleRowIds`. Pass `totalCount`,
+ * how many rows match in all, so that deselecting every one of them reads as
+ * off. Without it, "all matching" with exceptions is always indeterminate.
  */
 export function computeSelectAllState(
   state: SelectionState,
   visibleRowIds: readonly string[],
   scope: SelectionScope = "page",
+  totalCount?: number,
 ): SelectAllState {
   if (scope === "matching") {
-    // Ignores `visibleRowIds`: it is empty while a page loads, and a checkbox
-    // that then read as unchecked could not clear the selection.
-    const all = state.mode === "all" && state.except.length === 0;
-    const some = state.mode === "all" ? state.except.length > 0 : state.ids.length > 0;
-    return { checked: all, indeterminate: !all && some };
+    if (state.mode === "ids") return { checked: false, indeterminate: state.ids.length > 0 };
+    // Ignores `visibleRowIds` for `checked`: it is empty while a page loads, and a
+    // checkbox that then read as unchecked could not clear the selection.
+    // Exceptions can outlive their rows, so enough of them to cover the total
+    // proves nothing while a shown row is selected.
+    const noneLeft = totalCount !== undefined && state.except.length >= totalCount && countSelected(state, visibleRowIds) === 0;
+    return { checked: state.except.length === 0, indeterminate: state.except.length > 0 && !noneLeft };
   }
   const count = countSelected(state, visibleRowIds);
   const checked = count > 0 && count === visibleRowIds.length;

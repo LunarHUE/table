@@ -506,6 +506,21 @@ describe("computeSelectAllState", () => {
     expect(computeSelectAllState(all(), rows, "matching")).toEqual({ checked: true, indeterminate: false });
     expect(computeSelectAllState(ids("a", "b", "c"), rows, "matching")).toEqual({ checked: false, indeterminate: true });
   });
+
+  it("is off in matching scope when the exceptions cover the known total", () => {
+    const off = { checked: false, indeterminate: false };
+    expect(computeSelectAllState(all("a", "b", "c"), rows, "matching", 3)).toEqual(off);
+    // The last page of a longer list, whose other rows were deselected earlier.
+    expect(computeSelectAllState(all("a", "b", "c"), ["c"], "matching", 3)).toEqual(off);
+  });
+
+  it("stays indeterminate in matching scope while a matching row may be selected", () => {
+    const some = { checked: false, indeterminate: true };
+    expect(computeSelectAllState(all("a", "b", "c"), rows, "matching", 5)).toEqual(some);
+    expect(computeSelectAllState(all("a", "b", "c"), rows, "matching")).toEqual(some);
+    // "y" and "z" no longer match, so the exceptions cover the total while "a" is still selected.
+    expect(computeSelectAllState(all("y", "z"), ["a"], "matching", 1)).toEqual(some);
+  });
 });
 
 describe("computeSelectionSummary", () => {
