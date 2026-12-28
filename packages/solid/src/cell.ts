@@ -23,22 +23,25 @@ import { createRowState, createTableMeta } from "./table.js";
 // Rendering: `<Cell>`, `<Header>` and `<Footer>` render the component a
 // column names for the slot, or its value or label when it names none. The
 // component gets one prop, an object of getters, so `props.cell.value` in its
-// JSX follows the value and nothing else. Parts on the column (`parts: [...]`)
-// or attached with `defineCell` add their getters and commands through the
-// shared helpers in `@lunarhue/table-core`.
+// JSX follows the value and nothing else. A `selectable()` part, on the column
+// (`parts: [...]`) or attached with `defineCell`, adds its getters and commands
+// to cells and headers. No other part adds any.
 
 export type { CellApi, FooterApi, HeaderApi, NoPartApi };
 
 /**
  * Attaches feature parts to a cell, header or footer component, for every
- * column it renders in, and returns the component itself. `<Cell>` and
- * `<Header>` then add what each part gives: `defineCell(SelectCell,
- * selectable())` gives the cell `selected` and `toggleSelected`. The parts
- * are kept beside the component, which is never changed. A second call on the
- * same component replaces its parts everywhere. To give columns different
- * parts, wrap the component in a new function for each `defineCell` call, or
- * set `parts` on the column. A component that only shows its value needs no
- * `defineCell`.
+ * column it renders in, and returns the component itself. Only `selectable()`
+ * adds members: `defineCell(SelectCell, selectable())` gives a cell `selected`
+ * and `toggleSelected`, and a header `checked`, `indeterminate` and `toggle`.
+ * `<Footer>` reads no parts, and a custom feature's part adds nothing. Read a
+ * custom feature's state with `createRowState` or `createCellState` instead.
+ *
+ * The parts are kept beside the component, which is never changed. A second
+ * call on the same component replaces its parts everywhere. To give columns
+ * different parts, wrap the component in a new function for each `defineCell`
+ * call, or set `parts` on the column. A component that only shows its value
+ * needs no `defineCell`.
  *
  * `withProps` returns a new component without the original's attached parts.
  * Call `defineCell` last, or put `parts` on the column.

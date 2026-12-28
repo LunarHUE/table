@@ -305,9 +305,10 @@ export type MissingRequirements<TFeatures extends readonly AnyFeature[]> = Exclu
 /**
  * A feature's part, for a column or cell: `selectable()` on a column puts a
  * checkbox there for the selection feature. It holds the feature's name,
- * which the table checks is installed, and the config the feature reads
- * where the part attaches. `TPartApi` is type information for what the part
- * gives where it attaches.
+ * which the table checks is installed when the part is on a column, and a
+ * config. The adapters read only `selectable()` parts, so a custom feature's
+ * part adds no members to `cell`, `header` or `footer`. `TPartApi` is type
+ * information only, and nothing checks it against the slot component's props.
  */
 export interface FeaturePart<TFeatureName extends string = string, TConfig = unknown, TPartApi = unknown> {
   readonly feature: TFeatureName;
@@ -318,7 +319,13 @@ export interface FeaturePart<TFeatureName extends string = string, TConfig = unk
 /** A part of any feature. */
 export type AnyFeaturePart = FeaturePart;
 
-/** Makes a part of `feature` with `config`. Give `TPartApi` to type what the part gives where it attaches. */
+/**
+ * Makes a part of `feature` with `config`. `TPartApi` only types the part: it
+ * adds no members to `cell`, `header` or `footer`. The adapters do that for
+ * `selectable()` alone. To show a custom feature's state in a cell, read it
+ * with the adapter's row or cell state function: `useRowState` or
+ * `useCellState` in React, `createRowState` or `createCellState` in Solid.
+ */
 export function part<TFeatureName extends string, TConfig, TPartApi = unknown>(
   feature: FeatureFactoryLike<TFeatureName>,
   config: TConfig,
