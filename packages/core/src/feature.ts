@@ -94,10 +94,10 @@ export interface FeatureStateSeam<TState, TOptions> {
   /** Fixes the state after the columns change, such as by dropping ids of columns that are gone. */
   normalize?(this: void, state: TState, columns: readonly ColumnInfo[]): TState;
   /**
-   * Runs in every write whose rows effect isn't `"none"`, with the effect,
-   * and returns this feature's state after it. The new state lands in the
-   * same change as the write. Pagination uses it to go back to the first
-   * page when the matching rows change.
+   * Runs in every write that changes state and whose rows effect isn't
+   * `"none"`, with the effect, and returns this feature's state after it.
+   * The new state lands in the same change as the write. Pagination uses it
+   * to go back to the first page when the matching rows change.
    */
   onRowsEffect?(this: void, effect: RowsEffect, state: TState, ctx: RowsEffectContext<TOptions>): TState;
 }

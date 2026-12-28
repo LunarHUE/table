@@ -273,17 +273,23 @@ function run(def: AnyTableDef, options: Options) {
 
   /**
    * Writes `updates` for `source` in one patch. Unless the write's rows
-   * effect is `"none"`, every other feature with `onRowsEffect` adds its
-   * update to the same patch, so each owner hears once.
+   * effect is `"none"` or no updated state changes, every other feature with
+   * `onRowsEffect` adds its update to the same patch, so each owner hears once.
    */
   const write = (source: AnyFeature, updates: Values, writeOptions: WriteOptions | undefined) => {
     const effect = writeOptions?.rowsEffect ?? source.def.state?.rowsEffect ?? "view";
     const patch: Record<string, unknown> = {};
+    let changed = false;
     for (const name of Object.keys(updates)) {
       const updater = updates[name];
       patch[name] = (prev: unknown) => resolve(updater, normalize(name, prev));
+      if (effect === "none" || changed) continue;
+      const now = read(name);
+      changed = !Object.is(resolve(updater, now), now);
     }
-    if (effect !== "none") answer(effect, source.name, patch);
+    // Only the answer is skipped. A controlled owner may hold queued updates
+    // `read` can't see, so the write itself must still reach it.
+    if (changed) answer(effect, source.name, patch);
     coordinator.applyPatch(patch);
   };
 
