@@ -29,10 +29,10 @@ export function BasicExample() {
       <div class="table-scroll">
         <table class="table">
           <thead>
-            <For each={headerGroups()}>
+            <For each={headerGroups()} keyed={(group) => group.id}>
               {(group) => (
                 <tr>
-                  <For each={group.headers} keyed={(header) => header.id}>
+                  <For each={group().headers} keyed={(header) => header.id}>
                     {(header) => (
                       <th colspan={header().colSpan}>
                         <Header table={table} header={header()} />

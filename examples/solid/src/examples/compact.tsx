@@ -125,10 +125,10 @@ export function CompactExample() {
       <div class="table-scroll">
         <table class="table">
           <thead>
-            <For each={headerGroups()}>
+            <For each={headerGroups()} keyed={(group) => group.id}>
               {(group) => (
                 <tr>
-                  <For each={group.headers} keyed={(header) => header.id}>{(header) => <SortTh table={table} header={header()} />}</For>
+                  <For each={group().headers} keyed={(header) => header.id}>{(header) => <SortTh table={table} header={header()} />}</For>
                 </tr>
               )}
             </For>
