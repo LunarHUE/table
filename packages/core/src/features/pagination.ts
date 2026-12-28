@@ -34,7 +34,11 @@ export interface PaginationApi {
   /** The page sizes to offer, from the options. */
   readonly sizes: readonly number[];
   readonly mode: PaginationMode;
-  /** Goes to a page. A negative or NaN index goes to 0, and a fraction is truncated. */
+  /**
+   * Goes to a page. A negative or NaN index goes to 0, and a fraction is
+   * truncated. In cursor mode, going back to the first page sets the cursor
+   * to null in the same write.
+   */
   setPage(this: void, index: StateUpdater<number>): void;
   /**
    * Sets the page size and goes back to the first page in the same write.
@@ -93,7 +97,12 @@ const api = (ctx: FeatureApiContext<"pagination", PaginationState, Options>): Pa
     setPage: (index) =>
       ctx.setState((prev) => {
         const pageIndex = toIndex(resolveNumber(index, prev.pageIndex));
-        return pageIndex === prev.pageIndex ? prev : { ...prev, pageIndex };
+        if (pageIndex === prev.pageIndex) return prev;
+        // Only the server knows a later page's cursor, but the first page's is
+        // always null. An absent cursor stays absent, so the request key
+        // matches the one the table started with.
+        const resetCursor = mode === "cursor" && pageIndex === 0 && typeof prev.cursor === "string";
+        return resetCursor ? { ...prev, pageIndex, cursor: null } : { ...prev, pageIndex };
       }),
     setPageSize: (size) =>
       ctx.setState((prev) => {

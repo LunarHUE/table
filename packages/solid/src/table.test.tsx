@@ -473,3 +473,31 @@ describe("createPagination when the data shrinks", () => {
     expect(table.getRequest().pagination).toEqual({ pageIndex: 3, pageSize: 10 });
   });
 });
+
+describe("createPagination in cursor mode", () => {
+  it.each(["prev", "setPage"] as const)("drops the cursor from the request when %s goes back to the first page", (command) => {
+    const def = defineTable<User>()({
+      getRowId: (user) => user.id,
+      columns: (col) => [col.key("name")],
+      features: [remotePagination({ mode: "cursor" })],
+      initialState: { pagination: { pageIndex: 1, pageSize: 10, cursor: "c10" } },
+    });
+    const table = createRoot(() => createTable(def));
+    const pager = createRoot(() => {
+      const rows = createTableRows(
+        table,
+        () => people,
+        () => ({ totalCount: 100 }),
+      );
+      return createPagination(table, rows);
+    });
+    // Every request counts: a stale one that a second request corrects still fetches the wrong page.
+    const requests: unknown[] = [];
+    table.subscribeRequest(() => requests.push(table.getRequest().pagination));
+    if (command === "prev") pager.prev();
+    else pager.setPage(0);
+    flush();
+    expect(requests).toEqual([{ pageIndex: 0, pageSize: 10, cursor: null }]);
+    expect(pager).toMatchObject({ pageIndex: 0, cursor: null });
+  });
+});

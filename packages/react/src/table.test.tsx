@@ -615,3 +615,47 @@ describe("usePagination when the data shrinks", () => {
     expect(text("request")).toBe("3");
   });
 });
+
+const cursorItems = defineTable<Item>()({
+  getRowId: (item) => item.id,
+  columns: (col) => [col.key("id")],
+  features: [remotePagination({ sizes: [10], mode: "cursor" })],
+  initialState: { pagination: { pageIndex: 1, pageSize: 10, cursor: "c10" } },
+});
+
+interface CursorPagerProps {
+  readonly items: readonly Item[];
+  readonly onRequest: (request: unknown) => void;
+}
+
+function CursorPager({ items, onRequest }: CursorPagerProps) {
+  const table = useTable(cursorItems);
+  const view = useTableRows(table, items, { totalCount: 100 });
+  const pager = usePagination(table, view);
+  useEffect(() => table.subscribeRequest(() => onRequest(table.getRequest().pagination)), [table, onRequest]);
+  return (
+    <div>
+      <output aria-label="cursor">{String(pager.cursor)}</output>
+      <button type="button" onClick={pager.prev}>
+        prev
+      </button>
+      <button type="button" onClick={() => pager.setPage(0)}>
+        first
+      </button>
+    </div>
+  );
+}
+
+describe("usePagination in cursor mode", () => {
+  it.each(["prev", "first"])("drops the cursor from the request when %s goes back to the first page", async (command) => {
+    const user = userEvent.setup();
+    // Every request counts: a stale one that a second request corrects still fetches the wrong page.
+    const requests: unknown[] = [];
+    const onRequest = (request: unknown) => requests.push(request);
+    render(<CursorPager items={itemsOf(10)} onRequest={onRequest} />);
+    expect(text("cursor")).toBe("c10");
+    await user.click(button(command));
+    expect(requests).toEqual([{ pageIndex: 0, pageSize: 10, cursor: null }]);
+    expect(text("cursor")).toBe("null");
+  });
+});
