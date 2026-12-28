@@ -25,10 +25,10 @@ function Users(props: { users: readonly User[] }) {
     <>
       <table>
         <thead>
-          <For each={headerGroups()}>
+          <For each={headerGroups()} keyed={(group) => group.id}>
             {(group) => (
               <tr>
-                <For each={group.headers} keyed={(header) => header.id}>
+                <For each={group().headers} keyed={(header) => header.id}>
                   {(header) => <th><Header table={table} header={header()} rows={view().rows} /></th>}
                 </For>
               </tr>
@@ -53,9 +53,10 @@ function Users(props: { users: readonly User[] }) {
 }
 ```
 
-Key the column and header loops by `id`. Layout changes such as hiding a
-column produce new column objects, and a plain `<For>` keys by object
-identity, so it would remount every cell and lose its DOM state.
+Key the column and header loops by `id`, as above. Layout changes such as
+hiding or resizing a column produce new column and header objects, and a plain
+`<For>` keys by object identity, so it would remount every cell, drop focus
+from a resize handle, and lose DOM state.
 
 Cell components take one prop, `cell`, and read it without destructuring:
 `props.cell.value`. `defineCell(SelectCell, selectable())` adds `cell.selected`
