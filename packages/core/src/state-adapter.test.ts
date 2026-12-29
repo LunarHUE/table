@@ -307,3 +307,108 @@ describe("defineStateAdapter", () => {
     });
   });
 });
+
+describe("filters a parser returns as undefined", () => {
+  interface Item {
+    readonly id: string;
+    readonly price: number;
+  }
+  interface PriceFilters {
+    readonly minPrice?: number;
+  }
+  const items: readonly Item[] = [
+    { id: "cheap", price: 5 },
+    { id: "dear", price: 50 },
+  ];
+  const base = { getRowId: (item: Item) => item.id, initialState: { filtering: { minPrice: 10 } } };
+  const clientTable = defineTable<Item>()({
+    ...base,
+    columns: (col) => [col.key("id")],
+    features: [filtering<PriceFilters, Item>({ rows: (item, f) => f.minPrice === undefined || item.price >= f.minPrice })],
+  });
+  const remoteTable = defineTable<Item>()({
+    ...base,
+    columns: (col) => [col.key("id")],
+    features: [remoteFiltering<PriceFilters>()],
+  });
+
+  const priceUrl = defineStateAdapter({
+    features: ["filtering"] as const,
+    parse(search: string) {
+      if (search === "") return { filtering: {} };
+      const min = search.replace("minPrice=", "");
+      return { filtering: { minPrice: min === "" ? undefined : Number(min) } };
+    },
+    serialize: (state) => {
+      const min = state.filtering?.["minPrice"];
+      return typeof min === "number" ? `minPrice=${min}` : "minPrice=";
+    },
+  });
+
+  const bindTo = (def: typeof clientTable | typeof remoteTable, start: string) => {
+    let search = start;
+    const listeners = new Set<() => void>();
+    let cached = priceUrl.resolve(def, search).state;
+    const bind = bindGroup(priceUrl.features, {
+      get: () => cached,
+      set: (next: typeof cached) => {
+        search = priceUrl.serialize(next, resolveTableState(def).state);
+        cached = priceUrl.resolve(def, search).state;
+        for (const listener of listeners) listener();
+      },
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    });
+    return { bind, search: () => search };
+  };
+
+  it.each([
+    ["filtering", clientTable],
+    ["remoteFiltering", remoteTable],
+  ])("removes the default with %s, and keeps it for an omitted key", (_name, def) => {
+    expect(priceUrl.resolve(def, "minPrice=").state.filtering).toStrictEqual({});
+    expect(priceUrl.resolve(def, "").state.filtering).toStrictEqual({ minPrice: 10 });
+    expect(priceUrl.resolve(def, "minPrice=20").state.filtering).toStrictEqual({ minPrice: 20 });
+  });
+
+  it("removes the default from the request", () => {
+    expect(priceUrl.resolve(remoteTable, "minPrice=").request).toStrictEqual({ filtering: {} });
+  });
+
+  it("shows every row after unset on a bound client table", () => {
+    const owner = bindTo(clientTable, "");
+    const store = createTableStore(clientTable, { bind: owner.bind });
+    expect(store.computeRows(items).rows.map((row) => row.id)).toEqual(["dear"]);
+
+    store.filtering.unset("minPrice");
+
+    expect(owner.search()).toBe("minPrice=");
+    expect(store.filtering.get()).toStrictEqual({});
+    expect(store.computeRows(items).rows.map((row) => row.id)).toEqual(["cheap", "dear"]);
+  });
+
+  it("drops the filter from a bound remote table's request after unset", () => {
+    const owner = bindTo(remoteTable, "");
+    const store = createTableStore(remoteTable, { bind: owner.bind });
+
+    store.filtering.unset("minPrice");
+
+    expect(owner.search()).toBe("minPrice=");
+    expect(store.getRequest()).toStrictEqual({ filtering: {} });
+  });
+
+  it("still gives an undefined pageSize the table's default", () => {
+    const pageUrl = defineStateAdapter({
+      features: ["pagination"] as const,
+      // The return type hides `pageSize`, as a loosely typed parser would.
+      parse: (): { pagination: { pageIndex: number } } => {
+        const page = { pageIndex: 1, pageSize: undefined };
+        return { pagination: page };
+      },
+      serialize: () => "",
+    });
+    expect(pageUrl.resolve(ordersTable, "").state.pagination).toStrictEqual({ pageIndex: 1, pageSize: 10 });
+  });
+});

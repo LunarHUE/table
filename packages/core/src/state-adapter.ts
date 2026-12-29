@@ -110,7 +110,10 @@ export interface StateAdapterConfig<
 > {
   /** The feature names this adapter reads and writes, such as `["sorting", "pagination", "filtering"] as const`. */
   readonly features: TFeatures;
-  /** Reads external input (such as raw `searchParams`) into partial feature state. */
+  /**
+   * Reads external input (such as raw `searchParams`) into partial feature state. Leave a filter out to keep the
+   * table's default, or return it as `undefined` to remove it.
+   */
   parse(this: void, input: TInput, extra: TExtra): AdapterParseResult<TFeatures, TCustom>;
   /** Turns normalized feature state back into the app's target format (such as `URLSearchParams` or a router search object). */
   serialize(
@@ -149,8 +152,11 @@ type Values = Readonly<Record<string, unknown>>;
 const isPlainObject = (value: unknown): value is Values =>
   typeof value === "object" && value !== null && !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype;
 
-/** Merges a partial plain-object override onto its default, leaving arrays and discriminated unions intact. */
-const mergeFeature = (base: unknown, override: unknown): unknown => {
+/**
+ * Merges a partial plain-object override onto its default, leaving arrays and discriminated unions intact.
+ * An `undefined` value keeps the default, or drops the key when `undefinedRemoves` is set.
+ */
+const mergeFeature = (base: unknown, override: unknown, undefinedRemoves: boolean): unknown => {
   if (override === undefined) return base;
   if (!isPlainObject(base) || !isPlainObject(override)) return override;
   if ("mode" in base && "mode" in override && base.mode !== override.mode) return override;
@@ -159,7 +165,8 @@ const mergeFeature = (base: unknown, override: unknown): unknown => {
     // JSON.parse can produce an own "__proto__" key, and assigning it would replace the merged object's prototype.
     if (key === "__proto__") continue;
     const val = override[key];
-    if (val !== undefined || !(key in base)) merged[key] = val;
+    if (val === undefined && undefinedRemoves) Reflect.deleteProperty(merged, key);
+    else if (val !== undefined || !(key in base)) merged[key] = val;
   }
   return merged;
 };
@@ -168,7 +175,8 @@ const mergeFeature = (base: unknown, override: unknown): unknown => {
  * Resolves partial external state against `def`: applies `def.initialState`
  * and feature defaults, merges partial plain-object feature values, runs
  * every feature's `normalize`, and computes the matching `request` and
- * `requestKey`. Pure and RSC-safe — creates no store.
+ * `requestKey`. A filter given as `undefined` is removed, and one left out
+ * keeps its default. Pure and RSC-safe — creates no store.
  */
 export function resolveTableState<TDef extends AnyTableDef>(
   def: TDef,
@@ -197,7 +205,9 @@ export function resolveTableState<TDef extends AnyTableDef>(
     if (override === undefined) {
       state[feature.name] = normalizedBase;
     } else {
-      const merged = mergeFeature(normalizedBase, override);
+      // `filtering.unset` promises to remove a filter, so an owner that reads one back as `undefined` must not get the
+      // default again. Other states, such as pagination, have required fields that need their default.
+      const merged = mergeFeature(normalizedBase, override, feature.name === "filtering");
       state[feature.name] = fix ? fix(merged, def.columns, feature.options) : merged;
     }
   }
