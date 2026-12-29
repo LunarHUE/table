@@ -3,6 +3,7 @@ import {
   Cell,
   createFeatureState,
   createHeaderGroups,
+  createStorageBinding,
   createTable,
   createTableRequest,
   createTableRows,
@@ -16,6 +17,13 @@ type Def = ReturnType<typeof makeDef>;
 export type Sorting = StateOf<Def>["sorting"];
 
 const ascending: Sorting = [{ id: "name", desc: false }];
+
+/** Keeps every row on one page, as `serverMarkup` has them. */
+const onePage = {
+  get: () => ({ pageIndex: 0, pageSize: 5 }),
+  set: () => {},
+  subscribe: () => () => {},
+};
 
 /** A table whose sort lives outside it: ascending on the server, and what `read` returns on the client. */
 export function sortedTable(read: () => Sorting) {
@@ -35,14 +43,21 @@ export function sortedTable(read: () => Sorting) {
           return () => listeners.delete(listener);
         },
       },
-      pagination: {
-        get: () => ({ pageIndex: 0, pageSize: 5 }),
-        set: () => {},
-        subscribe: () => () => {},
-      },
+      pagination: onePage,
     },
   });
   return { table, listeners };
+}
+
+const isSorting = (value: unknown): value is Sorting => Array.isArray(value);
+
+/** A table that keeps its sort in `localStorage` under `key`, ascending on the server. */
+export function storedTable(key: string) {
+  const sorting = createStorageBinding(key, {
+    fallback: ascending,
+    parse: (saved): Sorting => (isSorting(saved) ? saved : []),
+  });
+  return createTable(makeDef(), { bind: { sorting, pagination: onePage } });
 }
 
 const firstThree = people.slice(0, 3);

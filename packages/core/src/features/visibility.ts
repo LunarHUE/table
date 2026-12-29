@@ -1,5 +1,6 @@
 import type { ColumnId, ColumnInfo, ColumnViewInfo, ColumnZone } from "../contract.js";
 import { defineFeature, type FeatureApiContext } from "../feature.js";
+import { warnOnce } from "../problem.js";
 
 // Two client-only column features. `visibility()` hides columns and nothing
 // else. `columnLayout()` hides, orders, pins and sizes them, for a table
@@ -7,7 +8,8 @@ import { defineFeature, type FeatureApiContext } from "../feature.js";
 // server or touches the rows: their writes have rows effect `"none"`, so
 // the row pipeline and features like pagination never hear about them.
 // Both drop ids of columns the table no longer has, so a layout saved in
-// `localStorage` before a column was removed still loads.
+// `localStorage` before a column was removed still loads. A field that is
+// missing or has the wrong type counts as empty, with a development warning.
 
 /** The hidden columns. */
 export interface VisibilityState {
@@ -66,6 +68,12 @@ export interface ColumnLayoutApi {
   pin(this: void, id: ColumnId, zone: ColumnZone): void;
   /** Sets a column's width in pixels. `undefined`, or a width that isn't a positive finite number, removes it. */
   setSize(this: void, id: ColumnId, width: number | undefined): void;
+  /**
+   * Replaces the whole layout in one write, as when loading a saved one.
+   * Drops ids of columns the table doesn't have, and treats a missing or
+   * wrong-typed field as empty.
+   */
+  replace(this: void, layout: ColumnLayoutState): void;
   /** Goes back to the state the table started with. */
   reset(this: void): void;
 }
@@ -102,6 +110,27 @@ const hasOwn = (object: object, key: string): boolean => Object.prototype.hasOwn
 const validSize = (width: unknown): width is number => typeof width === "number" && Number.isFinite(width) && width > 0;
 
 const columnIds = (columns: readonly ColumnInfo[]): ReadonlySet<string> => new Set(columns.map((column) => column.id));
+
+type Fields = Readonly<Record<string, unknown>>;
+
+const isFields = (value: unknown): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value);
+
+// Saved state may be any JSON, whatever its type says, so `normalize` reads it as unknown fields.
+const fieldsOf = (value: unknown): Fields => (isFields(value) ? value : {});
+
+// The items stay unchecked, since `keepKnown` keeps only ids of real columns.
+const isIdList = (value: unknown): value is readonly ColumnId[] => Array.isArray(value);
+
+/** `value` when it is a list. Otherwise an empty one, with `field` noted in `malformed`. */
+const listOr = (value: unknown, field: string, malformed: string[]): readonly ColumnId[] => {
+  if (isIdList(value)) return value;
+  malformed.push(field);
+  return none;
+};
+
+const warnMalformed = (feature: string, malformed: readonly string[]): void => {
+  if (malformed.length > 0) warnOnce("state:malformed", [feature, ...malformed].join(" "));
+};
 
 /** `ids` without unknown, duplicate or `skip`ped ids. Returns `ids` itself when nothing goes. */
 const keepKnown = (ids: readonly ColumnId[], known: ReadonlySet<string>, skip?: ReadonlySet<string>): readonly ColumnId[] => {
@@ -162,8 +191,11 @@ export const visibility = /* @__PURE__ */ defineFeature<"visibility", void, Visi
     keyedRead: isColumnVisible,
     rowsEffect: "none",
     normalize: (state, columns) => {
-      const hidden = keepKnown(state.hidden, columnIds(columns));
-      return hidden === state.hidden ? state : { hidden };
+      const saved = fieldsOf(state);
+      const malformed: string[] = [];
+      const hidden = keepKnown(listOr(saved["hidden"], "hidden", malformed), columnIds(columns));
+      warnMalformed("visibility", malformed);
+      return hidden === saved["hidden"] ? state : { hidden };
     },
   },
   api: visibilityApi,
@@ -196,21 +228,26 @@ const layoutKey = (state: ColumnLayoutState, columnId: string): string => {
 
 const normalizeLayout = (state: ColumnLayoutState, columns: readonly ColumnInfo[]): ColumnLayoutState => {
   const known = columnIds(columns);
-  const hidden = keepKnown(state.hidden, known);
-  const order = keepKnown(state.order, known);
-  const start = keepKnown(state.pinned.start, known);
-  const end = keepKnown(state.pinned.end, known, new Set(start));
-  const keys = Object.keys(state.sizes);
-  const goodKeys = keys.filter((id) => known.has(id) && validSize(state.sizes[id]));
-  let sizes = state.sizes;
-  if (goodKeys.length !== keys.length) {
-    const kept: Record<string, number> = {};
-    for (const id of goodKeys) kept[id] = state.sizes[id] ?? 0;
-    sizes = kept;
+  const saved = fieldsOf(state);
+  const savedPins = fieldsOf(saved["pinned"]);
+  const savedSizes = saved["sizes"];
+  const malformed: string[] = [];
+  const hidden = keepKnown(listOr(saved["hidden"], "hidden", malformed), known);
+  const order = keepKnown(listOr(saved["order"], "order", malformed), known);
+  const start = keepKnown(listOr(savedPins["start"], "pinned.start", malformed), known);
+  const end = keepKnown(listOr(savedPins["end"], "pinned.end", malformed), known, new Set(start));
+  if (!isFields(savedSizes)) malformed.push("sizes");
+  warnMalformed("columnLayout", malformed);
+
+  const kept: Record<string, number> = {};
+  let sameSizes = isFields(savedSizes);
+  for (const [id, size] of Object.entries(fieldsOf(savedSizes))) {
+    if (known.has(id) && validSize(size)) kept[id] = size;
+    else sameSizes = false;
   }
-  const pinned = start === state.pinned.start && end === state.pinned.end ? state.pinned : { start, end };
-  const same = hidden === state.hidden && order === state.order && pinned === state.pinned && sizes === state.sizes;
-  return same ? state : { hidden, order, pinned, sizes };
+  const samePins = start === savedPins["start"] && end === savedPins["end"];
+  if (hidden === saved["hidden"] && order === saved["order"] && samePins && sameSizes) return state;
+  return { hidden, order, pinned: samePins ? state.pinned : { start, end }, sizes: sameSizes ? state.sizes : kept };
 };
 
 /** `columns` in layout order: those in `order` first, then the rest in the order they came. */
@@ -326,6 +363,7 @@ const layoutApi = (ctx: FeatureApiContext<"columnLayout", ColumnLayoutState, voi
         }
         return had && prev.sizes[id] === width ? prev : { ...prev, sizes: { ...prev.sizes, [id]: width } };
       }),
+    replace: (layout) => ctx.setState(layout),
     reset: () => ctx.setState(ctx.initial),
   };
 };

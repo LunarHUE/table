@@ -16,6 +16,7 @@ const codes: readonly Code[] = [
   "row:duplicate-id",
   "store:copies",
   "bind:owner",
+  "state:malformed",
 ];
 
 it("says what went wrong in development and links to the code's entry", () => {

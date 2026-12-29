@@ -8,6 +8,7 @@ import {
   Cell,
   Footer,
   Header,
+  createStorageBinding,
   createTableStore,
   defineCell,
   defineTable,
@@ -603,6 +604,8 @@ const saved = <T,>(value: T | undefined): T => {
   return value;
 };
 
+const isSorting = (value: unknown): value is Sorting => Array.isArray(value);
+
 describe("server rendering", () => {
   it("renders from the server snapshots", () => {
     const html = renderToString(<Page />);
@@ -636,6 +639,35 @@ describe("server rendering", () => {
     expect(host.textContent).toBe("Cy,Bob,Ada of 1");
     act(() => root.unmount());
     host.remove();
+  });
+
+  it("renders a storage binding's fallback, then the saved state once hydrated", async () => {
+    localStorage.setItem("test:sorting", '[{"id":"name","desc":true}]');
+    const sorting = createStorageBinding("test:sorting", {
+      fallback: [{ id: "name", desc: false }],
+      parse: (value): Sorting => (isSorting(value) ? value : []),
+    });
+    const bind = { sorting };
+    function Names() {
+      const table = useTable(userTable, { bind });
+      const view = useTableRows(table, users);
+      return <button onClick={() => table.sorting.set("name", "asc")}>{view.rows.map((row) => row.original.name).join()}</button>;
+    }
+    const host = document.createElement("div");
+    document.body.append(host);
+    host.innerHTML = renderToString(<Names />);
+    expect(host.textContent).toBe("Ada,Bob");
+
+    const mismatches: unknown[] = [];
+    const root = await act(async () => hydrateRoot(host, <Names />, { onRecoverableError: (error) => mismatches.push(error) }));
+    expect(mismatches).toEqual([]);
+    expect(host.textContent).toBe("Cy,Bob");
+    act(() => host.querySelector("button")?.click());
+    expect(host.textContent).toBe("Ada,Bob");
+    expect(localStorage.getItem("test:sorting")).toBe('[{"id":"name","desc":false}]');
+    act(() => root.unmount());
+    host.remove();
+    localStorage.removeItem("test:sorting");
   });
 
   it("keeps hooks out of the react-server entry", () => {

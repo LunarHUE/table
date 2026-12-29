@@ -9,6 +9,7 @@ import {
   visibility,
   type ColumnLayoutApi,
   type ColumnLayoutFeature,
+  type ColumnLayoutState,
   type VisibilityApi,
   type VisibilityFeature,
 } from "./visibility.js";
@@ -100,4 +101,12 @@ it("fits a generic table of the feature", () => {
 it("types the helpers", () => {
   expectTypeOf(columnVisible("name")).returns.toEqualTypeOf<boolean>();
   expectTypeOf(columnSizeVars).returns.toEqualTypeOf<Readonly<Record<string, string>>>();
+});
+
+it("replaces a layout with the table's own state type", () => {
+  const { columnLayout: api } = createTableStore(layoutTable);
+  expectTypeOf(api.replace).parameters.toEqualTypeOf<[layout: ColumnLayoutState]>();
+  expectTypeOf<StateOf<typeof layoutTable>["columnLayout"]>().toExtend<ColumnLayoutState>();
+  // @ts-expect-error: a layout has every field
+  api.replace({ order: ["age"] });
 });

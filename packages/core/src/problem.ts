@@ -1,5 +1,6 @@
-// Core has no node types, so this declares the global the development check reads.
+// Core has no node or DOM types, so these declare the globals the development checks use.
 declare const process: { readonly env: { readonly NODE_ENV?: string } };
+declare const console: { warn(message: string): void };
 
 /**
  * The errors page, up to the anchor. Each code's entry has the anchor
@@ -19,7 +20,8 @@ export type Code =
   | "column:unknown"
   | "row:duplicate-id"
   | "store:copies"
-  | "bind:owner";
+  | "bind:owner"
+  | "state:malformed";
 
 /**
  * The message for `code`: the package, then what went wrong. Development
@@ -46,8 +48,23 @@ export function problem(code: Code, value = ""): string {
       "store:copies": () => "This table's features come from two copies of @lunarhue/table-core. Install one copy.",
       "bind:owner": (name) =>
         `Slice "${name}" changed owner after the table was made. Keep each slice bound to one owner for the table's life.`,
+      "state:malformed": (names) => {
+        const [name, ...fields] = names.split(" ");
+        return `The "${name}" state has missing or wrong-typed fields, which count as empty: ${fields.join(", ")}.`;
+      },
     };
     text = `${sentences[code](value)} ${docs}${code}`;
   }
   return `@lunarhue/table-core: ${text}`;
+}
+
+const warned = new Set<string>();
+
+/** Logs the message for `code` and `value` the first time they come up. Production logs nothing. */
+export function warnOnce(code: Code, value: string): void {
+  if (typeof process === "undefined" || process.env.NODE_ENV === "production") return;
+  const message = problem(code, value);
+  if (warned.has(message)) return;
+  warned.add(message);
+  console.warn(message);
 }

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createFeatureState, createRowState, createTable, type StateOf } from "./index.js";
 import { counted } from "./test/counted.js";
 import { DataTable, makeDef, people } from "./test/fixture.js";
-import { HydratedTable, serverMarkup, SortedNames, sortedTable } from "./test/hydration.js";
+import { HydratedTable, serverMarkup, SortedNames, sortedTable, storedTable } from "./test/hydration.js";
 import { serverHtml } from "./test/server-html.js";
 
 describe("server rendering", () => {
@@ -34,6 +34,10 @@ describe("server rendering", () => {
       throw new ReferenceError("localStorage is not defined");
     });
     expect(renderToString(() => <SortedNames table={table} />)).toBe(serverMarkup);
+  });
+
+  it("renders a storage binding's fallback", () => {
+    expect(renderToString(() => <SortedNames table={storedTable("test:sorting")} />)).toBe(serverMarkup);
   });
 
   it("renders the markup the hydration tests start from", () => {

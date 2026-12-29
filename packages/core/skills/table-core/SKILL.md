@@ -18,7 +18,7 @@ Do not guess option names or signatures — every export has JSDoc in the shippe
 | Full export list | `index.d.ts` |
 | `defineTable`, `TableStore`, columns | `define-table.d.ts`, `column.d.ts`, `store.d.ts` |
 | Built-in features | `features/sorting.d.ts`, `features/filtering.d.ts`, `features/pagination.d.ts`, `features/selection.d.ts`, `features/visibility.d.ts` |
-| URL / external state adapters & bindings | `state-adapter.d.ts`, `bindings.d.ts` |
+| URL / external state adapters & bindings | `state-adapter.d.ts`, `bindings.d.ts`, `storage-binding.d.ts` |
 | Custom features (`defineFeature`) & pipelines | `feature.d.ts`, `row-pipeline.d.ts`, `column-pipeline.d.ts`, `slots.d.ts` |
 
 ## Invariants & best practices
@@ -68,6 +68,8 @@ Every stateful feature slice is either **table-owned** (default) or **externally
 - Use `visibility()` if you only need show/hide. Use `columnLayout()` for show/hide + reorder + pin (`"start" | "center" | "end"`) + resize. Don't install both unless intentional.
 - For column resizing, put `style={columnSizeVars(visibleColumns)}` on the table container and size cells with `var(--col-<id>-size)` in CSS. Resizing then updates one DOM style attribute without re-rendering cells.
 - `columnLayout.moveColumn(id, toIndex)` moves within the column's current pin zone (`toIndex` is the visible index); call `pin(id, zone)` first to move across zones.
+- Load a saved layout with `columnLayout.replace(layout)`, one write for every field. Missing or wrong-typed fields count as empty and warn once in development, so don't validate each field first.
+- To keep a slice in `localStorage`, pass `bind: { columnLayout: createStorageBinding("users:layout", { fallback, parse }) }`. Make the binding once at module scope. `parse` gets the value after `JSON.parse`; throw from it to use `fallback`. Server renders and hydration use `fallback`.
 
 ### 6. Custom features (`defineFeature`)
 - Declare `rowsEffect` accurately (`"matching"` when the set of matching rows changes, `"order"` when the same rows change order, `"view"` for slicing only, `"none"` for UI-only state). `pagination()` goes back to page 0 on `"matching"` and `"order"`. `selection()` applies `resetOnRowsChange` on `"matching"` only, so sorting keeps an all-matching selection.
@@ -85,4 +87,5 @@ Every stateful feature slice is either **table-owned** (default) or **externally
 - `column:duplicate`: Two columns share an `id`.
 - `row:duplicate-id`: `getRowId` returned a duplicate id.
 - `bind:owner`: A slice changed between table-owned and bound after store creation.
+- `state:malformed` (warning): A `visibility` or `columnLayout` state, usually a saved one, lacks a field or has one of the wrong type. That field counts as empty.
 - `store:copies`: Duplicate `@lunarhue/table-core` installations in the dependency graph.

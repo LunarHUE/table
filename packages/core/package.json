@@ -81,6 +81,12 @@
       "limit": "1 kB"
     },
     {
+      "name": "{ createStorageBinding }",
+      "path": "dist/esm/index.js",
+      "import": "{ createStorageBinding }",
+      "limit": "1.5 kB"
+    },
+    {
       "name": "visibility",
       "path": "dist/esm/index.js",
       "import": "{ visibility }",

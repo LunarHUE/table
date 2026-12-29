@@ -6,7 +6,7 @@ Headless tables for React and Solid, built on one framework-free core.
 
 | Package | Entries | What it is for |
 | --- | --- | --- |
-| `@lunarhue/table-core` | `.` | Framework-free table definitions, features (`sorting`, `filtering`, `pagination`, `selection`, `visibility`, `columnLayout`), and state-adapter primitives (`defineStateAdapter`, `resolveTableState`, `bindGroup`) |
+| `@lunarhue/table-core` | `.` | Framework-free table definitions, features (`sorting`, `filtering`, `pagination`, `selection`, `visibility`, `columnLayout`), and state-adapter primitives (`defineStateAdapter`, `resolveTableState`, `bindGroup`, `createStorageBinding`) |
 | `@lunarhue/table-react` | `.`, `./a11y`, `./mini`, `./legacy` | React adapter (React Compiler native, RSC-safe `react-server` entry, `./a11y` helpers, `./mini` `useSimpleTable`, and React 16.8/17 support via `@lunarhue/react-legacy`) |
 | `@lunarhue/table-solid` | `.` | Solid 2 adapter |
 
