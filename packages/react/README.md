@@ -268,6 +268,27 @@ the original. Call `defineCell` last, as in
 `defineCell(withProps(SelectCell, { label: "Pick" }), selectable())`, or put
 `parts` on the column.
 
+## Starting state
+
+Pass `initialState` to start one table from saved state, without a new
+definition. Give each slice whole.
+
+```tsx
+const table = useTable(usersTable, { initialState: { columnLayout: saved } })
+```
+
+For each slice the table uses the first of these it has:
+
+1. `bind`
+2. `initialState` from `useTable`
+3. `initialState` from `defineTable`
+4. the feature's own default
+
+The table reads the option once, when it is made, and ignores later changes.
+`reset()` goes back to the definition's `initialState` or the feature's
+default, not to the state you passed here. Server renders use the state too, so
+pass the same value on the server and in the browser.
+
 ## Omitted columns
 
 With `remoteSorting()`, `useTableRequest` leaves out sorts by columns in

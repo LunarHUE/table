@@ -126,6 +126,27 @@ argument changes the 120. The offsets are for left-to-right tables.
 A split group shows its label once per zone, and a screen reader reads it each
 time. Leave `splitZones` out if your pinned columns aren't in groups.
 
+## Starting state
+
+Pass `initialState` to start one table from saved state, without a new
+definition. Give each slice whole.
+
+```tsx
+const table = createTable(usersTable, { initialState: { columnLayout: saved } });
+```
+
+For each slice the table uses the first of these it has:
+
+1. `bind`
+2. `initialState` from `createTable`
+3. `initialState` from `defineTable`
+4. the feature's own default
+
+The table reads the option once, when it is made, and ignores later changes.
+`reset()` goes back to the definition's `initialState` or the feature's
+default, not to the state you passed here. Server renders use the state too, so
+pass the same value on the server and in the browser.
+
 ## Pass new references when data changes
 
 `createTableRows` caches rows by reference. When data changes, give it a new

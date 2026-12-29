@@ -106,6 +106,27 @@ function setField<K extends keyof Filters>(key: K, value: Filters[K]) {
 A draft from `createFilterDraft(table)` has the same methods, and changes the
 table only on `commit()`.
 
+## Starting state
+
+Pass `initialState` to start one table from saved state, without a new
+definition. Give each slice whole.
+
+```ts
+const table = createTableStore(usersTable, { initialState: { columnLayout: saved } });
+```
+
+For each slice the table uses the first of these it has:
+
+1. `bind`
+2. `initialState` from `createTableStore`
+3. `initialState` from `defineTable`
+4. the feature's own default
+
+The table reads the option once, when it is made, and ignores later changes.
+`reset()` goes back to the definition's `initialState` or the feature's
+default, not to the state you passed here. To start from partial
+state, pass the `state` that `resolveTableState(def, partial)` returns.
+
 ## Omitted columns
 
 `omitColumns` takes columns off the table, as for a user's role. `sorting()`
