@@ -1,4 +1,4 @@
-import { createRenderEffect, createRoot, createSignal, Errored, flush, For, merge, type Accessor, type Element as SolidElement } from "solid-js";
+import { createRenderEffect, createRoot, createSignal, createStore, Errored, flush, For, merge, type Accessor, type Element as SolidElement } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import {
   Cell,
@@ -359,6 +359,63 @@ describe("primitives", () => {
 });
 
 describe("reactive options", () => {
+  describe("when a Solid store changes in place", () => {
+    const def = defineTable<{ readonly name: string; readonly iban: string }>()({
+      getRowId: (row) => row.name,
+      columns: (col) => [col.key("name"), col.key("iban")],
+    });
+
+    it.each([
+      ["an accessor", false],
+      ["an object with getters", true],
+    ])("follows omitColumns and meta from %s", (_name, getters) => {
+      const [state, setState] = createStore<{ omit: string[]; meta: Record<string, string> }>({
+        omit: [],
+        meta: { currency: "USD" },
+      });
+      const options = {
+        get omitColumns() {
+          return state.omit;
+        },
+        get meta() {
+          return state.meta;
+        },
+      };
+      const { columns, meta } = createRoot(() => {
+        const table = createTable(def, getters ? options : () => ({ omitColumns: state.omit, meta: state.meta }));
+        return { columns: createVisibleColumns(table), meta: createTableMeta(table) };
+      });
+      const ids = () => columns().map((column) => column.id);
+      flush();
+      expect(ids()).toEqual(["name", "iban"]);
+      expect(meta()).toEqual({ currency: "USD" });
+
+      setState((draft) => void draft.omit.push("iban"));
+      flush();
+      expect(ids()).toEqual(["name"]);
+
+      setState((draft) => void (draft.omit[0] = "name"));
+      flush();
+      expect(ids()).toEqual(["iban"]);
+
+      setState((draft) => void draft.omit.pop());
+      flush();
+      expect(ids()).toEqual(["name", "iban"]);
+
+      setState((draft) => void (draft.meta["currency"] = "EUR"));
+      flush();
+      expect(meta()).toEqual({ currency: "EUR" });
+
+      setState((draft) => void (draft.meta["locale"] = "de"));
+      flush();
+      expect(meta()).toEqual({ currency: "EUR", locale: "de" });
+
+      setState((draft) => void delete draft.meta["locale"]);
+      flush();
+      expect(meta()).toEqual({ currency: "EUR" });
+    });
+  });
+
   it("takes new omitColumns and meta from an accessor", async () => {
     const [omit, setOmit] = createSignal<readonly string[]>(["joined"]);
     const [suffix, setSuffix] = createSignal("y");
