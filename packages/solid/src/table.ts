@@ -68,7 +68,8 @@ export type CreateTableOptions<TDef extends AnyTableDef> =
  * `omitColumns` (leaving it out shows every column again) and `meta`. A Solid
  * store given as `omitColumns` or `meta` may also change in place. When
  * one write changes both the options and the data, readers see both changes
- * at once. On the server, and with no owner, the table takes the first
+ * at once. `initialState` is read when the table is made and never again.
+ * On the server, and with no owner, the table takes the first
  * options only.
  */
 export function createTable<TDef extends AnyTableDef>(

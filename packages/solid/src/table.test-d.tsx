@@ -57,6 +57,7 @@ import {
   type StateOf,
   type Table,
   type TableOptionsArgs,
+  type TableStore,
   type TableRowsView,
 } from "./index.js";
 
@@ -70,6 +71,13 @@ const def = defineTable<User>()({
   getRowId: (user) => user.id,
   columns: (col) => [col.key("name", { sortable: true }), col.key("joined")],
   features: [remoteSorting(), remotePagination(), selection()],
+});
+
+it("types initialState by slice, as options or an accessor of them", () => {
+  expectTypeOf(createTable(def, { initialState: { sorting: [{ id: "name", desc: true }] } })).toEqualTypeOf<TableStore<typeof def>>();
+  expectTypeOf(createTable(def, () => ({ initialState: { sorting: [{ id: "name", desc: true }] } }))).toEqualTypeOf<TableStore<typeof def>>();
+  // @ts-expect-error: the table has no such column
+  createTable(def, { initialState: { sorting: [{ id: "nope", desc: true }] } });
 });
 
 describe("table primitives", () => {

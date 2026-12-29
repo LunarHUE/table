@@ -445,6 +445,54 @@ describe("primitives", () => {
   });
 });
 
+describe("initialState", () => {
+  it("starts the table, and reset() goes back to the definition's defaults", async () => {
+    const table = createRoot(() => createTable(makeDef(), { initialState: { sorting: [{ id: "age", desc: true }], filtering: { q: "a" } } }));
+    const { host } = mount(() => <DataTable table={table} data={people} />);
+    expect(names(host)).toEqual(["Cal", "Ada"]);
+    expect(createRoot(() => createIsFiltered(table)())).toBe(true);
+    table.sorting.clear();
+    table.filtering.reset();
+    await settle();
+    expect(names(host)).toEqual(["Ada", "Bea"]);
+    expect(createRoot(() => createIsFiltered(table)())).toBe(false);
+  });
+
+  it("loses to bind", () => {
+    const table = createRoot(() =>
+      createTable(makeDef(), {
+        bind: { sorting: { kind: "controlled", state: [{ id: "name", desc: true }], onStateChange: () => {} } },
+        initialState: { sorting: [{ id: "age", desc: true }], pagination: { pageIndex: 1, pageSize: 2 } },
+      }),
+    );
+    expect(table.getState()).toMatchObject({ sorting: [{ id: "name", desc: true }], pagination: { pageIndex: 1, pageSize: 2 } });
+  });
+
+  it("is read once, so later option changes leave the state alone", async () => {
+    const [desc, setDesc] = createSignal(true);
+    const [omitColumns, setOmit] = createSignal<readonly string[]>([]);
+    const reads = vi.fn<() => void>();
+    const table = createRoot(() =>
+      createTable(makeDef(), () => ({
+        omitColumns: omitColumns(),
+        get initialState() {
+          reads();
+          return { sorting: [{ id: "age" as const, desc: desc() }] };
+        },
+      })),
+    );
+    await settle();
+    const made = reads.mock.calls.length;
+    table.sorting.set("name", "asc");
+    setDesc(false);
+    setOmit(["joined"]);
+    await settle();
+    expect(table.getColumns().visibleColumns.map((column) => column.id)).not.toContain("joined");
+    expect(table.getFeatureState("sorting")).toEqual([{ id: "name", desc: false }]);
+    expect(reads).toHaveBeenCalledTimes(made);
+  });
+});
+
 describe("reactive options", () => {
   describe("when a Solid store changes in place", () => {
     const def = defineTable<{ readonly name: string; readonly iban: string }>()({
@@ -528,7 +576,7 @@ describe("reactive options", () => {
 
   describe("read through getters in a component", () => {
     type Def = ReturnType<typeof makeDef>;
-    type Options = Required<Exclude<CreateTableOptions<Def>, Accessor<unknown>>>;
+    type Options = Required<Omit<Exclude<CreateTableOptions<Def>, Accessor<unknown>>, "initialState">>;
 
     // `mount` fails the test on any console report, such as Solid's STRICT_READ_UNTRACKED warning.
     it.each<[string, (props: Options) => CreateTableOptions<Def>]>([
