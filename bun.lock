@@ -164,11 +164,11 @@
     },
     "packages/core": {
       "name": "@lunarhue/table-core",
-      "version": "0.1.2",
+      "version": "0.1.3",
     },
     "packages/react": {
       "name": "@lunarhue/table-react",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "dependencies": {
         "@lunarhue/table-core": "workspace:^",
       },
@@ -190,7 +190,7 @@
     },
     "packages/solid": {
       "name": "@lunarhue/table-solid",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "dependencies": {
         "@lunarhue/table-core": "workspace:^",
       },
