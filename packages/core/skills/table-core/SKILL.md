@@ -97,5 +97,5 @@ Every stateful feature slice is either **table-owned** (default) or **externally
 - `column:duplicate`: Two columns share an `id`.
 - `row:duplicate-id`: `getRowId` returned a duplicate id.
 - `bind:owner`: A slice changed between table-owned and bound after store creation.
-- `state:malformed` (warning): A `visibility` or `columnLayout` state, usually a saved one, lacks a field or has one of the wrong type. That field counts as empty.
+- `state:malformed` (warning): A built-in feature's state, usually from a URL or storage, is `null`, lacks a field or has one of the wrong type. The message names the feature and the fields, such as `pinned.start` or `0.desc`. A malformed field counts as empty: page 0, the starting page size, an ascending sort. A malformed `selection` selects nothing, and `filtering` that isn't an object goes back to the starting filters. The values inside `filtering` aren't checked, so validate those in `parse`.
 - `store:copies`: Duplicate `@lunarhue/table-core` installations in the dependency graph.
