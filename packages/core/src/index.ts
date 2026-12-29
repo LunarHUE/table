@@ -69,6 +69,7 @@ export {
 } from "./contract.js";
 export {
   defineFeature,
+  featureOf,
   hasFeature,
   part,
   resolveFeatures,
