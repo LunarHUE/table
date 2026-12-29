@@ -9,6 +9,7 @@ import {
   createSelection,
   createTable,
   createTableRequest,
+  createTableRequestKey,
   createTableRows,
   createVisibleColumns,
   defineCell,
@@ -64,6 +65,9 @@ describe("table primitives", () => {
     expectTypeOf(createTableRows(table, () => [] as User[])).toEqualTypeOf<Accessor<TableRowsView<User>>>();
     expectTypeOf(createTableRequest(table)).toEqualTypeOf<Accessor<RequestOf<typeof def>>>();
     expectTypeOf(createTableRequest(table)().pagination.pageSize).toEqualTypeOf<number>();
+    expectTypeOf(createTableRequestKey(table)).toEqualTypeOf<Accessor<string>>();
+    // @ts-expect-error The key needs the table, not its definition.
+    createTableRequestKey(def);
     expectTypeOf(createFeatureState(table, "sorting")).toEqualTypeOf<Accessor<StateOf<typeof def>["sorting"]>>();
     expectTypeOf(createFeatureState(table, "sorting")()[0]?.id).toEqualTypeOf<"name" | undefined>();
     // @ts-expect-error The data must be the table's rows.

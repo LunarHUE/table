@@ -21,6 +21,7 @@ export {
   createTable,
   createTableMeta,
   createTableRequest,
+  createTableRequestKey,
   createTableRows,
   createVisibleColumns,
   type CreateTableOptions,

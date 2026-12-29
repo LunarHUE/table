@@ -171,6 +171,123 @@ feature is optional, check for it with `hasFeature(table, sorting)`, which
 narrows `table` to have `table.sorting`, and leave the control out when it
 returns false.
 
+## Fetch remote rows in an async memo
+
+`createTableRequest(table)` gives what to send the server.
+`createTableRequestKey(table)` gives the same request as a string, equal to
+`table.getRequestKey()`, and changes only when a value in the request does.
+Read the key in an async `createMemo` and Solid fetches once per change and
+drops answers that arrive late.
+
+```tsx
+import { createEffect, createMemo, Errored, For, isPending, Loading, onCleanup, untrack, type Accessor } from "solid-js";
+import {
+  createPagination,
+  createTable,
+  createTableRequest,
+  createTableRequestKey,
+  createTableRows,
+  defineTable,
+  remotePagination,
+  remoteSorting,
+  type RequestOf,
+  type TableRowsView,
+  type TableStore,
+} from "@lunarhue/table-solid";
+
+const runsTable = defineTable<Run>()({
+  getRowId: (run) => run.id,
+  columns: (col) => [col.key("id", { sortable: true })],
+  features: [remoteSorting(), remotePagination()],
+});
+
+async function fetchRuns(request: RequestOf<typeof runsTable>, signal: AbortSignal): Promise<{ rows: Run[]; total: number }> {
+  const response = await fetch("/api/runs", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(request),
+    signal,
+  });
+  if (!response.ok) throw new Error(`The server answered ${response.status}.`);
+  return response.json();
+}
+
+function Runs() {
+  const table = createTable(runsTable);
+  const request = createTableRequest(table);
+  const requestKey = createTableRequestKey(table);
+  const remote = createMemo(async () => {
+    const key = requestKey();
+    const controller = new AbortController();
+    onCleanup(() => controller.abort());
+    const page = await fetchRuns(untrack(request), controller.signal);
+    return { ...page, key };
+  });
+  const view = createTableRows(
+    table,
+    () => remote().rows,
+    () => ({ totalCount: remote().total, requestKey: remote().key }),
+  );
+  return (
+    <Errored
+      fallback={(error, reset) => (
+        <p role="alert">
+          {String(error())} <button onClick={reset}>Retry</button>
+        </p>
+      )}
+    >
+      <Loading fallback={<p>Loading</p>}>
+        <RunsPage table={table} view={view} />
+      </Loading>
+    </Errored>
+  );
+}
+
+function RunsPage(props: { table: TableStore<typeof runsTable>; view: Accessor<TableRowsView<Run>> }) {
+  // The table and the accessor never change, so one untracked read is enough.
+  const view = untrack(() => props.view);
+  const pager = createPagination(untrack(() => props.table), view);
+  createEffect(
+    () => ({ page: pager.pageIndex, last: Math.max(0, pager.pageCount - 1) }),
+    ({ page, last }) => {
+      if (page > last) pager.setPage(last);
+    },
+  );
+  return (
+    <section aria-busy={isPending(view) ? "true" : "false"}>
+      <ul>
+        <For each={view().rows}>{(row) => <li>{row.id}</li>}</For>
+      </ul>
+      <button disabled={!pager.canNext} onClick={pager.next}>Next</button>
+    </section>
+  );
+}
+```
+
+- **Loading.** `<Loading>` shows its fallback until the first page lands. After
+  that the old rows stay up while the next page loads, and `isPending(view)` is
+  true. Read `view` and `pager` only below `<Loading>`, which is why
+  `RunsPage` is its own component.
+- **Aborting.** Create the `AbortController` and call `onCleanup` before the
+  first `await`. Solid runs the cleanup when a newer request replaces an
+  unfinished one.
+- **Errors and retry.** A rejected fetch reaches `<Errored>`. Its `reset` runs
+  the fetch again.
+- **Emptied last page.** Deleting the last page's rows leaves the table on a
+  page that no longer exists. After a delete, call `refresh(remote)`, with
+  `refresh` from `solid-js`. The effect in `RunsPage` then moves to the new last
+  page, and the changed key fetches it.
+- **Server rendering.** With `renderToStream` the server fetches the page and
+  sends it along with the markup. The client hydrates from it without a second
+  request. Solid still runs the memo once while hydrating, to track what it
+  reads, with the global `fetch` replaced by one that sends nothing. So call
+  `fetch` in `fetchRuns` before its first `await`. An XHR client, or a `fetch`
+  after an `await`, does send a second request. Give `fetchRuns` an absolute URL
+  on the server.
+
+Read `request` with `untrack`, as above. The key already tracks every change to
+it.
+
 ## Share columns across views
 
 Keep accessors and sorting in a plain TypeScript module with `defineColumns`.

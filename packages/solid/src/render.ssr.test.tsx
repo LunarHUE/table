@@ -1,9 +1,11 @@
-import { renderToString } from "@solidjs/web";
-import { describe, expect, it } from "vitest";
-import { createFeatureState, createRowState, createTable, type StateOf } from "./index.js";
+import { renderToStream, renderToString } from "@solidjs/web";
+import { describe, expect, it, vi } from "vitest";
+import { createFeatureState, createRowState, createTable, createTableRequestKey, type StateOf } from "./index.js";
 import { counted } from "./test/counted.js";
 import { DataTable, makeDef, people } from "./test/fixture.js";
 import { HydratedTable, serverMarkup, SortedNames, sortedTable, storedTable } from "./test/hydration.js";
+import { runsMarkup, runsScript } from "./test/remote-html.js";
+import { Runs, runsTable, type FetchRuns } from "./test/remote.js";
 import { serverHtml } from "./test/server-html.js";
 
 describe("server rendering", () => {
@@ -42,5 +44,32 @@ describe("server rendering", () => {
 
   it("renders the markup the hydration tests start from", () => {
     expect(renderToString(() => <HydratedTable />)).toBe(serverHtml);
+  });
+
+  it("reads the request key from the server snapshot", () => {
+    const { table, live } = counted(
+      createTable(runsTable, {
+        bind: {
+          pagination: {
+            get: () => ({ pageIndex: 4, pageSize: 2 }),
+            getServerSnapshot: () => ({ pageIndex: 1, pageSize: 2 }),
+            set: () => {},
+            subscribe: () => () => {},
+          },
+        },
+      }),
+    );
+    let key = "";
+    renderToString(() => <p>{(key = createTableRequestKey(table)())}</p>);
+    expect(key).toBe(table.getServerRequestKey());
+    expect(key).toContain('"pageIndex":1');
+    expect(live()).toBe(0);
+  });
+
+  it("fetches the async memo recipe once and sends its page to the client", async () => {
+    const fetchRuns = vi.fn<FetchRuns>(async () => ({ rows: [{ id: "a" }, { id: "b" }], total: 5 }));
+    const html = await renderToStream(() => <Runs fetchRuns={fetchRuns} />);
+    expect(html).toBe(`${runsMarkup}<script>${runsScript}</script>`);
+    expect(fetchRuns).toHaveBeenCalledTimes(1);
   });
 });

@@ -152,3 +152,34 @@ createTableBinding(def, adapter, {
 `router` stands for your router's API. The local signal also has to follow the router:
 - Set it back to the router's search params when the latest navigation fails or is cancelled, and on Back, Forward or a link.
 - Ignore the results of superseded navigations, so an older one can't overwrite a newer write.
+
+### 8. Fetch remote rows in an async memo, not an effect
+Key the fetch on `createTableRequestKey(table)`, which changes only when a value in the request does. Solid drops superseded answers, so don't add stale guards, revision counters or loading flags.
+
+```tsx
+const request = createTableRequest(table);
+const requestKey = createTableRequestKey(table);
+const remote = createMemo(async () => {
+  const key = requestKey();
+  const controller = new AbortController();
+  onCleanup(() => controller.abort()); // before the first await
+  const page = await fetchRuns(untrack(request), controller.signal);
+  return { ...page, key };
+});
+const view = createTableRows(table, () => remote().rows, () => ({ totalCount: remote().total, requestKey: remote().key }));
+```
+
+- Read `view()` and the pager in a component below `<Loading>`, with `<Errored>` around it. The old rows stay up during a refetch, and `isPending(view)` is true.
+- Retry with the `reset` that `<Errored>` passes its fallback. After a mutation, call `refresh(remote)`.
+- Deletions can empty the last page, and remote pagination doesn't clamp. Step back with an effect below `<Loading>`:
+
+```tsx
+createEffect(
+  () => ({ page: pager.pageIndex, last: Math.max(0, pager.pageCount - 1) }),
+  ({ page, last }) => {
+    if (page > last) pager.setPage(last);
+  },
+);
+```
+
+- On the server, `renderToStream` sends the fetched page with the markup, and hydration sends no second request as long as `fetchRuns` calls the global `fetch` before its first `await`. Solid runs the memo once while hydrating with `fetch` replaced, so XHR clients, and a `fetch` after an `await`, do send one.
