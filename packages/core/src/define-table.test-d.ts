@@ -1,11 +1,13 @@
-import { expectTypeOf, it } from "vitest";
-import { defineColumn, defineColumns, type AnyColumn } from "./column.js";
+import { describe, expectTypeOf, it } from "vitest";
+import { defineColumn, defineColumns, type AnyColumn, type Column, type TableMeta } from "./column.js";
 import type { JsonObject, SortableColumnId } from "./contract.js";
 import {
   defineTable,
+  type AnyTableDef,
   type ColumnIdOf,
   type ColumnsOf,
   type FeaturesOf,
+  type MetaOf,
   type NeedsInitialState,
   type RequestOf,
   type RowOf,
@@ -15,6 +17,7 @@ import {
   type TableOf,
 } from "./define-table.js";
 import { defineFeature, part, type Feature, type HasRequest } from "./feature.js";
+import type { CellApi, ColumnSlotProps, FooterApi, HeaderApi, NoPartApi } from "./slots.js";
 
 interface User {
   readonly id: string;
@@ -326,4 +329,69 @@ it("stays within the type budget for a 25-column table with 5 features", () => {
   expectTypeOf<ColumnIdOf<WideDef>>().toExtend<string>();
   expectTypeOf<RequestOf<WideDef>["filtering"]>().toEqualTypeOf<UserFilters>();
   expectTypeOf<TableOf<WideDef>>().toExtend<Table<Wide, readonly [ReturnType<typeof pagination>]>>();
+});
+
+describe("typed meta", () => {
+  // An interface, which has no index signature, so it checks that a typed table still fits `Table<User>`.
+  interface UserActions {
+    readonly onEdit: (id: string) => void;
+    readonly locale?: string;
+  }
+  const typed = defineTable<User, UserActions>()({ getRowId: (row) => row.id, columns: (col) => [col.key("name")], features: [sorting()] });
+  type Typed = typeof typed;
+
+  it("carries the meta type on the definition and the table", () => {
+    expectTypeOf<MetaOf<Typed>>().toEqualTypeOf<UserActions>();
+    expectTypeOf<TableOf<Typed>["meta"]>().toEqualTypeOf<UserActions>();
+    expectTypeOf<RowOf<Typed>>().toEqualTypeOf<User>();
+    expectTypeOf<ColumnIdOf<Typed>>().toEqualTypeOf<"name">();
+  });
+
+  it("keeps the untyped meta when none is named", () => {
+    expectTypeOf<MetaOf<UsersDef>>().toEqualTypeOf<Readonly<Record<string, unknown>>>();
+    expectTypeOf<Table<User>["meta"]>().toEqualTypeOf<Readonly<Record<string, unknown>>>();
+  });
+
+  it("fits code that takes any table or definition", () => {
+    expectTypeOf<Typed>().toExtend<AnyTableDef>();
+    expectTypeOf<Typed>().toExtend<AnyTableDef<User>>();
+    expectTypeOf<TableOf<Typed>>().toExtend<Table<User, readonly [ReturnType<typeof sorting>]>>();
+    expectTypeOf<TableOf<Typed>>().toExtend<Table<never>>();
+  });
+
+  it("types the slot APIs", () => {
+    expectTypeOf<CellApi<string, User, NoPartApi, UserActions>["meta"]>().toEqualTypeOf<UserActions>();
+    expectTypeOf<CellApi<string, User, NoPartApi, UserActions>["table"]["meta"]>().toEqualTypeOf<UserActions>();
+    expectTypeOf<HeaderApi<User, NoPartApi, UserActions>["meta"]>().toEqualTypeOf<UserActions>();
+    expectTypeOf<FooterApi<string, User, NoPartApi, UserActions>["meta"]>().toEqualTypeOf<UserActions>();
+    expectTypeOf<CellApi<string, User>["meta"]>().toEqualTypeOf<Readonly<Record<string, unknown>>>();
+    // A component that reads untyped meta works in a typed table, but not the other way around.
+    expectTypeOf<CellApi<string, User, NoPartApi, UserActions>>().toExtend<CellApi<string, User>>();
+    expectTypeOf<CellApi<string, User>>().not.toExtend<CellApi<string, User, NoPartApi, UserActions>>();
+  });
+
+  it("types each column's slots from defineColumns, and leaves untyped columns alone", () => {
+    const columns = defineColumns<User, UserActions>()((col) => [col.key("name", { sortable: true }), defineColumn("actions")]);
+    type Props = ColumnSlotProps<(typeof columns)[number]>;
+    expectTypeOf<Props["name"]["cell"]["cell"]["meta"]>().toEqualTypeOf<UserActions>();
+    expectTypeOf<Props["name"]["cell"]["cell"]["value"]>().toEqualTypeOf<string>();
+    expectTypeOf<Props["name"]["cell"]["cell"]["row"]["original"]>().toEqualTypeOf<User>();
+    expectTypeOf<Props["actions"]["header"]["header"]["meta"]>().toEqualTypeOf<UserActions>();
+    expectTypeOf<Props["actions"]["footer"]["footer"]["meta"]>().toEqualTypeOf<UserActions>();
+    const plain = defineColumns<User>()((col) => [col.key("name")]);
+    expectTypeOf(plain).toEqualTypeOf<readonly [Column<User, "name", string, false, readonly []>]>();
+    expectTypeOf<ColumnSlotProps<(typeof plain)[number]>["name"]["cell"]["cell"]["meta"]>().toEqualTypeOf<TableMeta>();
+  });
+
+  it("takes marked columns only for a table whose meta fits", () => {
+    const columns = defineColumns<User, UserActions>()((col) => [col.key("name", { sortable: true })]);
+    const getRowId = (row: User) => row.id;
+    const def = defineTable<User, UserActions>()({ getRowId, columns, features: [sorting()], initialState: { sorting: [{ id: "name", desc: true }] } });
+    expectTypeOf<SortableColumnIdOf<typeof def>>().toEqualTypeOf<"name">();
+    defineTable<User, UserActions & { readonly more: number }>()({ getRowId, columns });
+    // @ts-expect-error: the columns' components read meta this table doesn't promise
+    defineTable<User>()({ getRowId, columns });
+    // @ts-expect-error: the table's meta has no `onEdit`
+    defineTable<User, { readonly locale: string }>()({ getRowId, columns });
+  });
 });

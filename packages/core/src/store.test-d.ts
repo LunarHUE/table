@@ -1,9 +1,9 @@
-import { expectTypeOf, it } from "vitest";
+import { describe, expectTypeOf, it } from "vitest";
 import type { AnyColumnView, ColumnPipelineResult, ColumnView } from "./column-pipeline.js";
-import type { Table, TableOf } from "./define-table.js";
+import { defineTable, type Table, type TableOf } from "./define-table.js";
 import { filtering, makeDef, pagination, selection, sorting, type PageState, type User } from "./fixtures/table.js";
 import type { DataRow, DetailRow, Row, TableRowsView } from "./row-pipeline.js";
-import { createTableStore, type TableStore } from "./store.js";
+import { createTableStore, type TableStore, type TableStoreOptions } from "./store.js";
 
 const def = makeDef();
 const store = createTableStore(def);
@@ -77,4 +77,48 @@ it("fits a column view of any rows into AnyColumnView", () => {
   expectTypeOf(columns[0]?.label).toEqualTypeOf<string | undefined>();
   // @ts-expect-error: the row type isn't known
   columns[0]?.column.getValue?.({ id: "a" });
+});
+
+const onEdit = (_id: string) => {};
+
+describe("typed meta", () => {
+  interface Actions {
+    readonly onEdit: (id: string) => void;
+  }
+  const config = { getRowId: (user: User) => user.id, columns: [] } as const;
+  const typed = defineTable<User, Actions>()(config);
+
+  it("requires meta of the type", () => {
+    const made = createTableStore(typed, { meta: { onEdit } });
+    expectTypeOf(made.meta).toEqualTypeOf<Actions>();
+    expectTypeOf(made).toExtend<Table<User>>();
+    expectTypeOf<TableStoreOptions<typeof typed>["meta"]>().toEqualTypeOf<Actions>();
+    // @ts-expect-error: the options must give meta
+    createTableStore(typed);
+    // @ts-expect-error: the options must give meta
+    createTableStore(typed, { omitColumns: [] });
+    // @ts-expect-error: `onEdit` is missing
+    createTableStore(typed, { meta: {} });
+    // @ts-expect-error: `onEdit` takes a string
+    createTableStore(typed, { meta: { onEdit: (id: number) => id } });
+    // @ts-expect-error: `other` is no member of the meta
+    createTableStore(typed, { meta: { onEdit, other: 1 } });
+  });
+
+  it("lets an update leave meta out, but checks one it gives", () => {
+    const made = createTableStore(typed, { meta: { onEdit } });
+    expectTypeOf(made.updateOptions).toBeCallableWith({ omitColumns: [] });
+    made.updateOptions({ meta: { onEdit } });
+    // @ts-expect-error: `onEdit` is missing
+    made.updateOptions({ meta: {} });
+  });
+
+  it("keeps meta optional when it is untyped or every member is optional", () => {
+    createTableStore(def, undefined);
+    createTableStore(def, { meta: { anything: 1 } });
+    const loose = defineTable<User, { readonly locale?: string }>()(config);
+    expectTypeOf(createTableStore(loose).meta.locale).toEqualTypeOf<string | undefined>();
+    // @ts-expect-error: the locale is a string
+    createTableStore(loose, { meta: { locale: 1 } });
+  });
 });

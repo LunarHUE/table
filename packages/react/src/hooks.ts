@@ -9,6 +9,7 @@ import {
   type RowOf,
   type StateOf,
   type Table,
+  type TableOptionsArgs,
   type TableRowsOptions,
   type TableRowsView,
   type TableStore,
@@ -68,9 +69,10 @@ function sync(store: Store, options: TableStoreOptions<AnyTableDef>, meta: Reado
  * same commit, before the browser paints. A later render with a different
  * definition, as a hot reload passes, makes a new table from it.
  */
-export function useTable<TDef extends AnyTableDef>(def: TDef, options?: TableStoreOptions<TDef>): TableStore<TDef> {
-  const [table, setTable] = useState(() => createTableStore(def, options));
-  if (table.def !== def) setTable(createTableStore(def, options));
+export function useTable<TDef extends AnyTableDef>(def: TDef, ...args: TableOptionsArgs<TDef>): TableStore<TDef> {
+  const options = args[0];
+  const [table, setTable] = useState(() => createTableStore(def, ...args));
+  if (table.def !== def) setTable(createTableStore(def, ...args));
   const store = storeOf(table);
   // `updateOptions` skips a missing `bind`, which would leave a controlled
   // slice frozen on its last state. Empty bindings make it throw instead.
@@ -220,6 +222,7 @@ export function useCellState(
 }
 
 /** The table's `meta`, re-rendering when `useTable` gets meta with a different value. */
+export function useTableMeta<TTable extends AnyTable>(table: TTable): TTable["meta"];
 export function useTableMeta(table: AnyTable): Readonly<Record<string, unknown>> {
   return useSource(metaSource(storeOf(table)));
 }

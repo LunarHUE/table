@@ -119,7 +119,10 @@ export {
   type ColumnBuilder,
   type ColumnMeta,
   type ColumnOptions,
+  type NeedsTableMeta,
   type RowIdContext,
+  type TableMeta,
+  type WithTableMeta,
 } from "./column.js";
 export {
   defineTable,
@@ -129,6 +132,7 @@ export {
   type ColumnsOf,
   type FeaturesOf,
   type InitialStateFor,
+  type MetaOf,
   type NeedsInitialState,
   type RequestOf,
   type RowOf,
@@ -179,9 +183,11 @@ export {
 export {
   createTableStore,
   stableStringify,
+  type TableOptionsArgs,
   type TableStore,
   type TableStoreMethods,
   type TableStoreOptions,
+  type TableStoreUpdate,
 } from "./store.js";
 export {
   clampPageIndex,

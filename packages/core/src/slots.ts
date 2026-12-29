@@ -1,7 +1,7 @@
-import type { AnyColumn, Column } from "./column.js";
+import type { AnyColumn, Column, TableMeta } from "./column.js";
 import type { ColumnView, HeaderCell } from "./column-pipeline.js";
-import type { Table } from "./define-table.js";
-import type { AnyFeaturePart } from "./feature.js";
+import type { Table, TableDef } from "./define-table.js";
+import type { AnyFeature, AnyFeaturePart } from "./feature.js";
 import type { SelectionCellApi, SelectionHeaderApi, SelectionScope } from "./features/selection.js";
 import type { Row } from "./row-pipeline.js";
 
@@ -15,35 +15,43 @@ import type { Row } from "./row-pipeline.js";
 // oxlint-disable-next-line typescript/no-generated-empty-object-type
 export type NoPartApi = Record<never, never>;
 
+/** The table a slot component gets: of any columns and features, with rows `TRow` and meta `TMeta`. */
+type SlotTable<TRow, TMeta extends object> = Table<
+  TRow,
+  readonly [],
+  TableDef<TRow, readonly AnyColumn<TRow>[], readonly AnyFeature[], TMeta>
+>;
+
 /**
  * What a cell component receives as `cell`. `TValue` is the column's value,
  * `TRow` the table's row type, and `TPartApi` what an attached part adds:
  * `SelectionCellApi` for `selectable()`, the only part that adds members.
+ * `TMeta` is the type of the table's `meta`, as `defineTable` names it.
  */
-export type CellApi<TValue, TRow = unknown, TPartApi = NoPartApi> = {
+export type CellApi<TValue, TRow = unknown, TPartApi = NoPartApi, TMeta extends object = TableMeta> = {
   readonly value: TValue;
   readonly row: Row<TRow>;
   readonly column: ColumnView<TRow>;
-  readonly table: Table<TRow>;
-  readonly meta: Readonly<Record<string, unknown>>;
+  readonly table: SlotTable<TRow, TMeta>;
+  readonly meta: Readonly<TMeta>;
 } & TPartApi;
 
 /** What a header component receives as `header`. `column` is undefined over a group. */
-export type HeaderApi<TRow = unknown, TPartApi = NoPartApi> = {
+export type HeaderApi<TRow = unknown, TPartApi = NoPartApi, TMeta extends object = TableMeta> = {
   readonly header: HeaderCell<TRow>;
   readonly column: ColumnView<TRow> | undefined;
-  readonly table: Table<TRow>;
-  readonly meta: Readonly<Record<string, unknown>>;
+  readonly table: SlotTable<TRow, TMeta>;
+  readonly meta: Readonly<TMeta>;
 } & TPartApi;
 
 /** What a footer component receives as `footer`: the column, shown rows, and their data values. */
-export type FooterApi<TValue, TRow = unknown, TPartApi = NoPartApi> = {
+export type FooterApi<TValue, TRow = unknown, TPartApi = NoPartApi, TMeta extends object = TableMeta> = {
   readonly column: ColumnView<TRow>;
   readonly rows: readonly Row<TRow>[];
   /** The column's value for each data row in `rows`. */
   readonly values: readonly TValue[];
-  readonly table: Table<TRow>;
-  readonly meta: Readonly<Record<string, unknown>>;
+  readonly table: SlotTable<TRow, TMeta>;
+  readonly meta: Readonly<TMeta>;
 } & TPartApi;
 
 /** Parts attached to slot components via `defineCell`. Kept out-of-band so components and RSC client references are never mutated or probed. */
@@ -110,12 +118,21 @@ type Rows<C extends AnyColumn> = [C] extends [Column<infer R>] ? R : never;
 type SelectionPart<C extends AnyColumn, Api> =
   Extract<NonNullable<C["parts"]>[number], { readonly feature: "selection" }> extends never ? NoPartApi : Api;
 
+type MetaMark<C> = C extends { readonly id: string } ? ("~tableMeta" extends keyof C ? NonNullable<C["~tableMeta"]> : never) : never;
+
+/** The table meta the columns' components read, as `defineColumns` names it. */
+type SlotMeta<C extends AnyColumn> = [MetaMark<C>] extends [never]
+  ? TableMeta
+  : [MetaMark<C>] extends [(meta: infer M extends object) => void]
+    ? M
+    : TableMeta;
+
 /** Props the adapters supply to each slot, keyed by column id. */
 export type ColumnSlotProps<C extends AnyColumn> = {
   readonly [K in C as K["id"]]: {
-    readonly cell: { readonly cell: CellApi<Required<K>["~value"], Rows<C>, SelectionPart<K, SelectionCellApi>> };
-    readonly header: { readonly header: HeaderApi<Rows<C>, SelectionPart<K, SelectionHeaderApi>> };
-    readonly footer: { readonly footer: FooterApi<Required<K>["~value"], Rows<C>> };
+    readonly cell: { readonly cell: CellApi<Required<K>["~value"], Rows<C>, SelectionPart<K, SelectionCellApi>, SlotMeta<C>> };
+    readonly header: { readonly header: HeaderApi<Rows<C>, SelectionPart<K, SelectionHeaderApi>, SlotMeta<C>> };
+    readonly footer: { readonly footer: FooterApi<Required<K>["~value"], Rows<C>, NoPartApi, SlotMeta<C>> };
   };
 };
 

@@ -320,6 +320,29 @@ The map checks column IDs and the props for `cell`, `header` and `footer`.
 Put `parts: [selectable()]` on a column to infer its selection controls.
 Direct slot assignments in core column options remain unchecked.
 
+To type the table's `meta`, name its type in both `defineColumns` and
+`defineTable`.
+
+```tsx
+interface ServerActions {
+  readonly onEdit: (id: string) => void
+}
+
+const columns = defineColumns<Server, ServerActions>()((col) => [col.custom("edit")])
+const servers = defineTable<Server, ServerActions>()({
+  getRowId: (server) => server.id,
+  columns: defineRenderers(columns)({
+    edit: { cell: (props) => <button onClick={() => props.cell.meta.onEdit(props.cell.row.id)}>Edit</button> },
+  }),
+})
+
+const table = createTable(servers, { meta: { onEdit } }) // `meta` is required
+```
+
+`defineTable` rejects the columns when the table's `meta` type lacks something
+their components read. For a component written on its own, the last type
+parameter of `CellApi`, `HeaderApi` and `FooterApi` is the `meta` type.
+
 `withProps` returns a new component without the parts `defineCell` attached to
 the original. Call `defineCell` last, as in
 `defineCell(withProps(SelectCell, { label: "Pick" }), selectable())`, or put

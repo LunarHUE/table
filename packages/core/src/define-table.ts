@@ -1,4 +1,4 @@
-import { columnBuilder, type AnyColumn, type ColumnBuilder, type RowIdContext } from "./column.js";
+import { columnBuilder, type AnyColumn, type ColumnBuilder, type NeedsTableMeta, type RowIdContext, type TableMeta } from "./column.js";
 import type { SortableColumnId } from "./contract.js";
 import {
   resolveFeatures,
@@ -83,6 +83,7 @@ export interface TableDef<
   TRow,
   TColumns extends readonly AnyColumn<TRow>[] = readonly AnyColumn<TRow>[],
   TFeatures extends readonly AnyFeature[] = readonly AnyFeature[],
+  TMeta extends object = TableMeta,
 > {
   readonly getRowId: (row: TRow, ctx: RowIdContext) => string;
   readonly columns: TColumns;
@@ -93,6 +94,8 @@ export interface TableDef<
   readonly resolvedFeatures: ResolvedFeatures;
   /** The starting state of the slices the table sets, by feature name. Features start the rest from their own `initial`. */
   readonly initialState: InitialStateFor<TFeatures, TColumns>;
+  /** The type of the table's `meta`. Never set. `Readonly` lets a meta typed by an interface fit `TableMeta`. */
+  readonly "~meta"?: Readonly<TMeta>;
 }
 
 /** A table definition of any columns and features for rows `TRow`. The default, `never`, takes definitions of any rows. */
@@ -135,18 +138,25 @@ type InitialStateField<TState> = {} extends TState ? { readonly initialState?: T
  * Defines a table of rows `TRow`. Call it twice, the first time with the
  * row type: `defineTable<User>()({ getRowId, columns, features })`.
  *
+ * Name the type of the table's `meta` as well to have it checked:
+ * `defineTable<User, UserMeta>()`. Making the table then requires `meta`,
+ * unless every member of `UserMeta` is optional.
+ *
  * Throws `column:duplicate` for two columns with an id, `feature:missing`
  * for a feature a column part, a part `defineCell` put on one of the
  * column's components, or another feature needs and the table lacks,
  * `feature:unknown` for an `initialState` key that names no feature,
  * and what `resolveFeatures` throws.
  */
-export function defineTable<TRow>() {
-  return <const TColumns extends readonly AnyColumn<TRow>[], const TFeatures extends readonly AnyFeature[] = readonly []>(
+export function defineTable<TRow, TMeta extends object = TableMeta>() {
+  return <
+    const TColumns extends readonly (AnyColumn<TRow> & NeedsTableMeta<TMeta>)[],
+    const TFeatures extends readonly AnyFeature[] = readonly [],
+  >(
     config: TableConfig<TRow, TColumns, TFeatures> &
       InitialStateField<NoInfer<InitialStateFor<TFeatures, TColumns>>> &
       NoInfer<Check<MissingRequirements<TFeatures>, "features"> & Check<MissingPartFeatures<TColumns, TFeatures>, "columns">>,
-  ): TableDef<TRow, TColumns, TFeatures> => {
+  ): TableDef<TRow, TColumns, TFeatures, TMeta> => {
     const given = config.columns;
     const columns = Object.freeze(typeof given === "function" ? given(columnBuilder<TRow>()) : [...given]);
     // An empty list is a list of any features, and `features` holds the list given otherwise.
@@ -191,6 +201,8 @@ export type RowOf<TDef extends DefLike> = TDef extends { readonly getRowId: (row
 export type ColumnsOf<TDef extends DefLike> = TDef["columns"];
 /** The features of a table definition. */
 export type FeaturesOf<TDef extends DefLike> = TDef["features"];
+/** The type of a table definition's `meta`, or `TableMeta` when the definition gives it none. */
+export type MetaOf<TDef extends DefLike> = NonNullable<TDef["~meta"]>;
 /** The column ids of a table definition. */
 export type ColumnIdOf<TDef extends DefLike> = ColumnIds<TDef["columns"]>;
 /** The ids of a table definition's columns that have `sortable: true`. */
@@ -223,7 +235,7 @@ export type Table<
 > = {
   readonly def: TDef;
   readonly featureNames: ReadonlySet<string>;
-  readonly meta: Readonly<Record<string, unknown>>;
+  readonly meta: MetaOf<TDef>;
 } & FeatureApiMap<TFeatures>;
 
 /** The table a definition makes. */

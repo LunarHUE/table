@@ -12,6 +12,7 @@ import {
   type RequestOf,
   type StateOf,
   type Table,
+  type TableOptionsArgs,
   type TableRowsOptions,
   type TableRowsView,
   type TableStore,
@@ -49,7 +50,10 @@ const sameMeta = (a: Meta, b: Meta): boolean => {
 
 const noBindings = Object.freeze({});
 /** What `createTable` takes: options, or an accessor of them, which the table follows. */
-export type CreateTableOptions<TDef extends AnyTableDef> = TableStoreOptions<TDef> | Accessor<TableStoreOptions<TDef> | undefined>;
+export type CreateTableOptions<TDef extends AnyTableDef> =
+  | TableStoreOptions<TDef>
+  // An accessor may give nothing only where the options themselves may be left out.
+  | Accessor<TableStoreOptions<TDef> | TableOptionsArgs<TDef, never>[0]>;
 
 /**
  * Makes the table for a definition, once. It holds no Solid state: read
@@ -65,12 +69,20 @@ export type CreateTableOptions<TDef extends AnyTableDef> = TableStoreOptions<TDe
  * at once. On the server, and with no owner, the table takes the first
  * options only.
  */
-export function createTable<TDef extends AnyTableDef>(def: TDef, options?: CreateTableOptions<TDef>): TableStore<TDef> {
+export function createTable<TDef extends AnyTableDef>(
+  def: TDef,
+  ...args: TableOptionsArgs<TDef, CreateTableOptions<TDef>>
+): TableStore<TDef> {
+  const options = args[0];
   const resolve = typeof options === "function" ? options : () => options;
   // The store reads the options' getters as it's made, so making it is
   // untracked too: the memo below follows them, and Solid's dev build would
   // warn that they never update.
-  const table = untrack(() => createTableStore(def, resolve()));
+  const table = untrack(() =>
+    // `args` was checked against `def`, and resolving an accessor keeps that, which TypeScript can't follow through the conditional type.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    createTableStore(def, ...([resolve()] as unknown as TableOptionsArgs<TDef>)),
+  );
   if (isServer || getOwner() === null || options === undefined) return table;
   const store = storeOf(table);
   let first = true;
@@ -112,6 +124,7 @@ export function createTable<TDef extends AnyTableDef>(def: TDef, options?: Creat
 }
 
 /** The table's `meta`, following the options `createTable` reads. */
+export function createTableMeta<TTable extends AnyTable>(table: TTable): Accessor<TTable["meta"]>;
 export function createTableMeta(table: AnyTable): Accessor<Meta> {
   const store = storeOf(table);
   return metas.get(store) ?? (() => store.meta);

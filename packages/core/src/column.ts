@@ -17,6 +17,23 @@ export interface RowIdContext {
 /** A column's free-form metadata. */
 export type ColumnMeta = Readonly<Record<string, unknown>>;
 
+/** A table's `meta` when its definition gives it no type. */
+export type TableMeta = Readonly<Record<string, unknown>>;
+
+/**
+ * Marks a column whose components read a table `meta` of type `TMeta`. The
+ * mark takes the meta as a parameter, so a table fits when its meta has at
+ * least what the components read. It holds a type only and is never set.
+ */
+export interface NeedsTableMeta<TMeta extends object> {
+  readonly "~tableMeta"?: (meta: Readonly<TMeta>) => void;
+}
+
+/** `TColumns` with each column marked `NeedsTableMeta`, or as they are when `TMeta` asks nothing of the meta. */
+export type WithTableMeta<TColumns extends readonly AnyColumn[], TMeta extends object> = TableMeta extends TMeta
+  ? TColumns
+  : { readonly [I in keyof TColumns]: TColumns[I] & NeedsTableMeta<TMeta> };
+
 /**
  * A column of rows `TRow`. `TRow` only appears where the column takes a row,
  * so a column of `unknown` rows, such as one from `defineColumn`, fits a
@@ -145,10 +162,18 @@ export function defineColumn<
  * Defines columns for rows `TRow` outside a table, to share them between
  * tables or build them in another file:
  * `const userColumns = defineColumns<User>()((col) => [col.key("name")])`.
+ *
+ * Name the table's meta too, as in `defineColumns<User, UserMeta>()`, and
+ * `defineRenderers` types `meta` in the columns' components. `defineTable`
+ * then takes the columns only for a table whose meta fits.
  */
-export function defineColumns<TRow>() {
-  return <const TColumns extends readonly AnyColumn<TRow>[]>(build: (col: ColumnBuilder<TRow>) => TColumns): TColumns =>
-    Object.freeze(build(columnBuilder<TRow>()));
+export function defineColumns<TRow, TMeta extends object = TableMeta>() {
+  return <const TColumns extends readonly AnyColumn<TRow>[]>(
+    build: (col: ColumnBuilder<TRow>) => TColumns,
+  ): WithTableMeta<TColumns, TMeta> =>
+    // `NeedsTableMeta` holds a type only, so the columns built already fit it.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    Object.freeze(build(columnBuilder<TRow>())) as unknown as WithTableMeta<TColumns, TMeta>;
 }
 
 /**

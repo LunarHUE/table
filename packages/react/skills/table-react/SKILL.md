@@ -78,6 +78,7 @@ The package is compiled and tested with React Compiler (`zero "use no memo"`). D
 
 ### 5. Slot components (`<Cell>`, `<Header>`, `<Footer>`)
 - Use `defineRenderers(columns)({ name: { cell: NameCell } })` for checked slot props. Pass the returned columns to `defineTable`. Direct column options leave slots unchecked.
+- Type `meta` with `defineColumns<Row, Meta>()` and `defineTable<Row, Meta>()`, not a cast in each cell. `meta` is then required when the table is made, unless every member of `Meta` is optional.
 - Column slot components receive a single prop: `{ cell }`, `{ header }`, or `{ footer }`.
 - Pass `rows={view.rows}` to `<Header>` when using a header select-all checkbox (`selectable()`), and to `<Footer>` when summarizing visible rows. With `selectable({ scope: "matching" })`, also pass `totalCount={view.totalCount}` to `<Header>`, or `{ scope: "matching", totalCount: view.totalCount }` to `useSelectAll`, so the checkbox turns off when every matching row is deselected.
 - `withProps` returns a new component without the original's attached parts. Call `defineCell` last, as in `defineCell(withProps(SelectCell, { label: "Pick" }), selectable())`, or put `parts: [selectable()]` on the column.

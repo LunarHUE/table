@@ -8,6 +8,7 @@ import {
   createSelectAll,
   createSelection,
   createTable,
+  createTableMeta,
   createTableRequest,
   createTableRequestKey,
   createTableRows,
@@ -29,9 +30,12 @@ import {
   type AnyTable,
   type AnyTableDef,
   type CellApi,
+  type CellProps,
+  type CreateTableOptions,
   type FooterApi,
   type HeaderApi,
   type CursorPaginationControls,
+  type NoPartApi,
   type PaginationControls,
   type Row,
   type SelectAllControls,
@@ -43,6 +47,7 @@ import {
   type SortingApi,
   type StateOf,
   type Table,
+  type TableOptionsArgs,
   type TableRowsView,
 } from "./index.js";
 
@@ -134,8 +139,12 @@ function DataTable<TRow>(props: { readonly table: Table<TRow>; readonly data: re
 }
 
 /** One wrapper for any definition, with the row type taken from it. */
-function DefTable<TDef extends AnyTableDef>(props: { readonly def: TDef; readonly data: readonly RowOf<TDef>[] }) {
-  const table = createTable(props.def);
+function DefTable<TDef extends AnyTableDef>(props: {
+  readonly def: TDef;
+  readonly data: readonly RowOf<TDef>[];
+  readonly options: TableOptionsArgs<TDef, CreateTableOptions<TDef>>;
+}) {
+  const table = createTable(props.def, ...props.options);
   const view = createTableRows(table, () => props.data, () => ({ totalCount: props.data.length }));
   expectTypeOf(view).toEqualTypeOf<Accessor<TableRowsView<RowOf<TDef>>>>();
   // @ts-expect-error The data must be the definition's rows.
@@ -173,9 +182,9 @@ describe("slot components", () => {
   });
 
   it("compiles a wrapper generic over the definition", () => {
-    expectTypeOf(<DefTable def={def} data={[] as User[]} />).not.toBeAny();
+    expectTypeOf(<DefTable def={def} data={[] as User[]} options={[]} />).not.toBeAny();
     // @ts-expect-error The data must be the definition's rows.
-    void (<DefTable def={def} data={[{ id: "x" }]} />);
+    void (<DefTable def={def} data={[{ id: "x" }]} options={[]} />);
   });
 
   it("shares a helper across tables of different rows", () => {
@@ -232,5 +241,76 @@ describe("defineRenderers", () => {
     render({ year: { footer: (props: { footer: FooterApi<string, User> }) => props.footer.values.join() } });
     // @ts-expect-error A component is required.
     render({ name: { cell: 42 } });
+  });
+});
+
+// An interface, which has no index signature, so it checks that a typed table still goes everywhere an untyped one does.
+interface Actions {
+  readonly onEdit: (id: string) => void;
+}
+const onEdit = (_id: string) => {};
+const ActionCell = (props: { readonly cell: CellApi<string, User, NoPartApi, Actions> }) => props.cell.value;
+
+describe("typed meta", () => {
+  const columns = defineColumns<User, Actions>()((col) => [
+    defineColumn("select", { parts: [selectable()] }),
+    col.key("name", { sortable: true }),
+  ]);
+  const presented = defineRenderers(columns)({
+    select: {
+      cell: (props) => {
+        expectTypeOf(props.cell.meta).toEqualTypeOf<Actions>();
+        expectTypeOf(props.cell.selected).toEqualTypeOf<boolean>();
+        return null;
+      },
+    },
+    name: {
+      cell: (props) => <button onClick={() => props.cell.meta.onEdit(props.cell.row.id)}>{props.cell.value}</button>,
+      header: (props) => {
+        expectTypeOf(props.header.meta).toEqualTypeOf<Actions>();
+        return null;
+      },
+      footer: (props) => {
+        expectTypeOf(props.footer.meta).toEqualTypeOf<Actions>();
+        return null;
+      },
+    },
+  });
+  const typed = defineTable<User, Actions>()({ getRowId: (user) => user.id, columns: presented, features: [selection()] });
+
+  it("requires meta when the table is made", () => {
+    expectTypeOf(createTable(typed, { meta: { onEdit } }).meta).toEqualTypeOf<Actions>();
+    // @ts-expect-error The options must give meta.
+    createTable(typed);
+    // @ts-expect-error The options must give meta.
+    createTable(typed, { omitColumns: ["name"] });
+    // @ts-expect-error `onEdit` takes a string.
+    createTable(typed, { meta: { onEdit: (id: number) => id } });
+    createTable(typed, () => ({ meta: { onEdit } }));
+    // @ts-expect-error An accessor must give meta too.
+    createTable(typed, () => ({ omitColumns: [] }));
+    // @ts-expect-error An accessor must give options.
+    createTable(typed, () => undefined);
+    createTable(def, () => undefined);
+    createTable(def, undefined);
+  });
+
+  it("types what reads the meta, and keeps the table fit for the rest", () => {
+    const table = createTable(typed, { meta: { onEdit } });
+    expectTypeOf(createTableMeta(table)).toEqualTypeOf<Accessor<Actions>>();
+    expectTypeOf(createTableRows(table, () => [])).toEqualTypeOf<Accessor<TableRowsView<User>>>();
+    expectTypeOf(table).toExtend<CellProps<User>["table"]>();
+  });
+
+  it("checks slot components against the meta", () => {
+    const render = defineRenderers(columns);
+    expectTypeOf(render({ name: { cell: ActionCell } })).toEqualTypeOf<typeof columns>();
+    // A component that reads untyped meta fits a typed table.
+    render({ name: { cell: (props: { readonly cell: CellApi<string, User> }) => String(props.cell.meta["onEdit"]) } });
+    const untyped = defineColumns<User>()((col) => [col.key("name")]);
+    // @ts-expect-error The columns name no meta, so nothing promises `onEdit`.
+    defineRenderers(untyped)({ name: { cell: ActionCell } });
+    // @ts-expect-error The components read meta this table doesn't promise.
+    defineTable<User>()({ getRowId: (user) => user.id, columns: presented, features: [selection()] });
   });
 });
