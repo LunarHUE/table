@@ -30,7 +30,7 @@ export const usersTable = defineTable<User>()({
   ],
   features: [
     sorting(),
-    filtering({ initial: { q: "" }, rows: (u, f) => !f.q || u.name.toLowerCase().includes(f.q.toLowerCase()) }),
+    filtering({ initial: { q: "" }, rows: (u: User, f) => !f.q || u.name.toLowerCase().includes(f.q.toLowerCase()) }),
     pagination({ sizes: [10, 25, 50] }),
     selection(),
     visibility(),
