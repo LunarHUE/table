@@ -4,6 +4,7 @@ import {
   Cell,
   createColumnSort,
   createFeatureState,
+  createHeaderGroups,
   createCursorPagination,
   createPagination,
   createSelectAll,
@@ -22,6 +23,7 @@ import {
   featureOf,
   hasFeature,
   pagination,
+  pinStyle,
   remotePagination,
   remoteSorting,
   selectable,
@@ -36,6 +38,7 @@ import {
   type CreateTableOptions,
   type FooterApi,
   type HeaderApi,
+  type HeaderGroup,
   type CursorPaginationControls,
   type NoPartApi,
   type PaginationControls,
@@ -82,6 +85,16 @@ describe("table primitives", () => {
     createTableRows(table, () => [{ id: "x" }]);
     // Options may be an accessor.
     createTable(def, () => ({ omitColumns: ["joined"], meta: { locale: "en" } }));
+  });
+
+  it("types header groups, and pinStyle as a style", () => {
+    const groups = createHeaderGroups(table, { splitZones: true });
+    expectTypeOf(groups).toEqualTypeOf<Accessor<readonly HeaderGroup<User>[]>>();
+    // @ts-expect-error splitZones is a boolean.
+    createHeaderGroups(table, { splitZones: "yes" });
+    const columns = createVisibleColumns(table);
+    <For each={groups()[0]?.headers}>{(header) => <th style={{ width: "1px", ...pinStyle(columns(), header) }} />}</For>;
+    <For each={columns()}>{(column) => <td style={pinStyle(columns(), column)} />}</For>;
   });
 
   it("types the relative primitives with 0-arg commands", () => {
