@@ -1,5 +1,6 @@
 import {
   cellKey,
+  rowStagesOf,
   type AnyTableDef,
   type ColumnPipelineResult,
   type KeyedScope,
@@ -151,10 +152,10 @@ export function rowsSubscribe(store: Store, withRequest: boolean): (listener: ()
   return cached(byFlag, withRequest, () => {
     const names = new Set<string>();
     for (const feature of store.def.resolvedFeatures.ordered) {
-      const stage = feature.def.rowStage;
-      if (!stage) continue;
-      names.add(feature.name);
-      for (const name of stage.reads ?? []) names.add(name);
+      for (const stage of rowStagesOf(feature)) {
+        names.add(feature.name);
+        for (const name of stage.reads ?? []) names.add(name);
+      }
     }
     names.add("pagination");
     const slices = [...names].filter((name) => isStateful(store, name));

@@ -1,5 +1,5 @@
 import { expectTypeOf, it } from "vitest";
-import { defineFeature, type DataRow, type DetailRow, type RowLike, type RowsEffect } from "./index.js";
+import { createRow, defineFeature, type DataRow, type DetailRow, type RowLike, type RowsEffect } from "./index.js";
 
 it("lists every rows effect", () => {
   expectTypeOf<RowsEffect>().toEqualTypeOf<"matching" | "order" | "view" | "none">();
@@ -47,4 +47,10 @@ it("keeps the flags optional on stage rows and required on finished rows", () =>
   expectTypeOf<Omit<RowLike, "canExpand" | "isExpanded">>().toExtend<RowLike>();
   expectTypeOf<DataRow<string>["canExpand"]>().toEqualTypeOf<boolean>();
   expectTypeOf<DetailRow<string>["isExpanded"]>().toEqualTypeOf<false>();
+});
+
+it("makes data rows of the original's type", () => {
+  expectTypeOf(createRow({ id: "total", original: "sum" })).toEqualTypeOf<DataRow<string>>();
+  // @ts-expect-error: a row needs an id
+  createRow({ original: "sum" });
 });

@@ -76,6 +76,10 @@ Every stateful feature slice is either **table-owned** (default) or **externally
 - In `onRowsEffect`, check for both `"matching"` and `"order"` if the state holds a place in the rows, such as a page or scroll index. Check for `"matching"` alone if only the set of rows matters. `sorting()` and `remoteSorting()` declare `"order"`.
 - Don't name a feature with an `api` after a `TableStore` member such as `batch`, `flush` or `meta`; `createTableStore` throws `feature:reserved`.
 - Declare dependencies with `requires` so missing features fail fast with `feature:missing`.
+- `rowStage` takes one stage or a list. Stages run by phase (`filter`, `sort`, `flatten`, `window`, `decorate`), so keep coupled steps such as grouping and subtotals in one feature.
+- Use `defineFeature.forRow<User>()({ ... })` to type `row.original` in row stages instead of casting it.
+- Wrap a generic factory in `defineGenericFeature("name", <T>(options: Options<T>) => defineFeature.forRow<T>()({ name: "name", ... })(options))` so `requires`, `part` and `hasFeature` accept it.
+- To render data outside the table's rows with `<Cell>`, such as a pinned total, make a row with `createRow({ id, original })`. Its `id` must differ from the table's row ids.
 
 ### 7. Call feature commands from a slot component
 `props.header.table`, `props.cell.table` and `props.footer.table` don't know the table's features. Never cast them.

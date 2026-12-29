@@ -6,6 +6,7 @@ import {
   cursorHistoryKey,
   isFiltered,
   matchingFeatures,
+  rowStagesOf,
   stepCursor,
   stepPage,
   type CursorPaginationMeta,
@@ -63,7 +64,7 @@ export function createPagination(table: PaginationTable, view: Accessor<TableRow
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   const state = createFeatureState(table, "pagination") as Accessor<PaginationState>;
   // Client `pagination()` cuts the page out of the rows itself, clamped to the last page.
-  const clamp = storeOf(table).def.resolvedFeatures.byName.get("pagination")?.def.rowStage !== undefined;
+  const clamp = rowStagesOf(storeOf(table).def.resolvedFeatures.byName.get("pagination")).length > 0;
   const meta = derived(() => computePaginationMeta(state(), view().totalCount, api.sizes, clamp));
   const step = (by: 1 | -1) => {
     const { pageCount } = untrack(meta);

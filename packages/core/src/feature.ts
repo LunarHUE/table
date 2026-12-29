@@ -131,12 +131,20 @@ export interface RowStageContext<TState, TOptions, TRequires extends Requirement
   readonly columns: readonly ColumnInfo[];
 }
 
-/** The row stage seam: a step in the row pipeline. */
-export interface RowStage<TState, TOptions, TRequires extends Requirements = readonly []> {
+/**
+ * The row stage seam: a step in the row pipeline. `TRow` is what the rows'
+ * `original` holds, `unknown` unless the feature is made with
+ * `defineFeature.forRow`.
+ */
+export interface RowStage<TState, TOptions, TRequires extends Requirements = readonly [], TRow = unknown> {
   readonly phase: RowStagePhase;
   /** The names of other features whose state the stage reads. The stage runs again when any of them changes. */
   readonly reads?: readonly string[];
-  run(this: void, rows: readonly RowLike[], ctx: RowStageContext<TState, TOptions, TRequires>): readonly RowLike[];
+  run(
+    this: void,
+    rows: readonly RowLike<TRow>[],
+    ctx: RowStageContext<TState, TOptions, TRequires>,
+  ): readonly RowLike<TRow>[];
 }
 
 /**
@@ -151,6 +159,7 @@ export interface FeatureDef<
   TApi,
   TRequest,
   TRequires extends Requirements = readonly [],
+  TRow = unknown,
 > {
   /**
    * Unique among a table's features. It keys the feature's state, API and
@@ -168,7 +177,13 @@ export interface FeatureDef<
   readonly state?: FeatureStateSeam<TState, TOptions>;
   /** Makes the feature's commands, once per table. */
   api?(this: void, ctx: FeatureApiContext<TName, TState, TOptions, TRequires>): TApi;
-  readonly rowStage?: RowStage<TState, TOptions, TRequires>;
+  /**
+   * The feature's step in the row pipeline, or a list of them, such as a
+   * `"sort"` stage that groups rows and a `"flatten"` stage that adds
+   * subtotals. Stages run by phase, whatever their order in the list. Two in
+   * the same phase run in list order.
+   */
+  readonly rowStage?: RowStage<TState, TOptions, TRequires, TRow> | readonly RowStage<TState, TOptions, TRequires, TRow>[];
   /** Changes how the columns show: hides, orders, pins or sizes them. */
   columnStage?(this: void, columns: readonly ColumnViewInfo[], state: TState, options: TOptions): readonly ColumnViewInfo[];
   /**
@@ -234,16 +249,9 @@ export type FeatureFactory<
  * type of the options parameter in any seam, and is `void`, for a factory
  * that takes none, when no seam names it.
  *
- * A feature with a generic state, such as filters typed by the app, is a
- * generic function that calls `defineFeature` and its factory, with
- * `featureName` set so `requires` and `part` can name it:
- *
- * ```ts
- * export function filtering<TFilters extends JsonObject>(options: { initial: TFilters }) {
- *   return defineFeature({ name: "filtering", state: { initial: options.initial } })();
- * }
- * filtering.featureName = "filtering" as const;
- * ```
+ * Row stages see `row.original` as `unknown`. Use `defineFeature.forRow` to
+ * type it. For a feature with a type parameter of its own, such as filters
+ * typed by the app, use `defineGenericFeature`.
  */
 export function defineFeature<
   TName extends string,
@@ -269,6 +277,59 @@ export function defineFeature<
     HasRequest<TRequest>,
     TRequires
   >;
+}
+
+/** `defineFeature` for rows `TRow`, as `defineFeature.forRow` returns it. */
+export type DefineFeatureForRow<TRow> = <
+  TName extends string,
+  TOptions = void,
+  TState = never,
+  TApi = never,
+  TRequest = never,
+  const TRequires extends Requirements = readonly [],
+>(
+  def: FeatureDef<TName, TOptions, TState, TApi, TRequest, TRequires, TRow>,
+) => FeatureFactory<TName, TOptions, TState, TApi, TRequest, HasRequest<TRequest>, TRequires>;
+
+/**
+ * `defineFeature` with the row type fixed, so row stages see `row.original`
+ * as `TRow`. Call it twice, like `defineTable`, so the rest is still
+ * inferred: `defineFeature.forRow<User>()({ name, rowStage })`.
+ *
+ * Nothing checks that the table installing the feature has rows `TRow`.
+ */
+defineFeature.forRow = <TRow>(): DefineFeatureForRow<TRow> => defineFeature;
+
+/**
+ * Names a generic feature factory, so `requires`, `part` and `hasFeature`
+ * take it like one from `defineFeature`. The factory keeps its type
+ * parameters, and must make a feature called `name`:
+ *
+ * ```ts
+ * export const threshold = defineGenericFeature("threshold", <T>(options: { value: (row: T) => number }) =>
+ *   defineFeature.forRow<T>()({
+ *     name: "threshold",
+ *     state: { initial: 0 },
+ *     rowStage: { phase: "filter", run: (rows, { state }) => rows.filter((row) => options.value(row.original) > state) },
+ *   })(),
+ * );
+ * ```
+ *
+ * It sets `featureName` on `create` itself and returns it. The name is given
+ * here too because it's needed before the factory has options to run with.
+ */
+export function defineGenericFeature<
+  TName extends string,
+  TFactory extends (...options: never) => AnyFeature & { readonly name: TName },
+>(name: TName, create: TFactory): TFactory & FeatureFactoryLike<TName> {
+  return Object.assign(create, { featureName: name });
+}
+
+/** A feature's row stages as a list, in the order given. Empty when it has none. */
+export function rowStagesOf(feature: AnyFeature | undefined): readonly RowStage<unknown, unknown, Requirements>[] {
+  const stage = feature?.def.rowStage;
+  if (!stage) return [];
+  return "phase" in stage ? [stage] : stage;
 }
 
 /** The name of a feature or feature factory. */

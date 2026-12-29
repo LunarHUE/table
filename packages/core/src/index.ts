@@ -69,13 +69,16 @@ export {
 } from "./contract.js";
 export {
   defineFeature,
+  defineGenericFeature,
   featureOf,
   hasFeature,
   part,
   resolveFeatures,
+  rowStagesOf,
   type AnyFeature,
   type AnyFeatureFactory,
   type AnyFeaturePart,
+  type DefineFeatureForRow,
   type Feature,
   type FeatureApiContext,
   type FeatureApiMap,
@@ -139,7 +142,9 @@ export {
   type WithColumnIds,
 } from "./define-table.js";
 export {
+  createRow,
   createRowPipeline,
+  type CreateRowOptions,
   type DataRow,
   type DetailRow,
   type Row,

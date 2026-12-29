@@ -5,6 +5,7 @@ import {
   computeSelectionSummary,
   cursorHistoryKey,
   isFiltered,
+  rowStagesOf,
   stepCursor,
   stepPage,
   type CursorPaginationMeta,
@@ -59,7 +60,7 @@ const paginationOf = (state: unknown): PaginationState =>
   state === undefined ? firstPage : (state as PaginationState);
 
 /** Whether the table pages its rows itself, as client `pagination()` does, so the page shown is clamped to the rows. */
-const pagesLocally = (store: Store): boolean => store.def.resolvedFeatures.byName.get("pagination")?.def.rowStage !== undefined;
+const pagesLocally = (store: Store): boolean => rowStagesOf(store.def.resolvedFeatures.byName.get("pagination")).length > 0;
 
 /**
  * The pager for a paginated table: page, size, page count and whether there

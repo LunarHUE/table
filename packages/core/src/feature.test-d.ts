@@ -1,7 +1,8 @@
 import { expectTypeOf, it } from "vitest";
-import type { ColumnInfo, JsonObject } from "./contract.js";
+import type { ColumnInfo, JsonObject, RowLike } from "./contract.js";
 import {
   defineFeature,
+  defineGenericFeature,
   featureOf,
   hasFeature,
   part,
@@ -208,4 +209,119 @@ it("types a feature's API from its factory", () => {
   featureOf(table, "sorting");
   // @ts-expect-error a table knows its features
   featureOf({}, sorting);
+});
+
+interface User {
+  readonly id: string;
+  readonly age: number;
+}
+
+it("takes one row stage or a list, typed alike", () => {
+  const grouped = defineFeature({
+    name: "grouped",
+    requires: () => [sorting],
+    state: { initial: (options: { readonly by: string }) => options.by },
+    rowStage: [
+      {
+        phase: "sort",
+        run: (rows, ctx) => {
+          expectTypeOf(rows).toEqualTypeOf<readonly RowLike[]>();
+          expectTypeOf(ctx.state).toEqualTypeOf<string>();
+          expectTypeOf(ctx.options).toEqualTypeOf<{ readonly by: string }>();
+          expectTypeOf(ctx.getFeatureState("sorting")).toEqualTypeOf<readonly Sort[]>();
+          return rows;
+        },
+      },
+      { phase: "flatten", reads: ["sorting"], run: (rows) => rows },
+    ],
+  });
+  expectTypeOf(grouped({ by: "age" })).toExtend<AnyFeature>();
+  // @ts-expect-error a list's stages need a known phase
+  defineFeature({ name: "bad", rowStage: [{ phase: "group", run: (rows: readonly RowLike[]) => rows }] });
+});
+
+it("types row.original with forRow, and still infers the rest", () => {
+  const adults = defineFeature.forRow<User>()({
+    name: "adults",
+    requires: () => [sorting, pagination],
+    state: {
+      initial: (options: { readonly from: number }) => options.from,
+      normalize: (state, _columns, options) => {
+        expectTypeOf(options).toEqualTypeOf<{ readonly from: number }>();
+        return Math.max(state, options.from);
+      },
+    },
+    api: (ctx) => ({ setAge: (age: number) => ctx.setState(age) }),
+    rowStage: [
+      { phase: "filter", run: (rows, { state }) => rows.filter((row) => row.original.age >= state) },
+      {
+        phase: "sort",
+        run: (rows, ctx) => {
+          expectTypeOf(rows).toEqualTypeOf<readonly RowLike<User>[]>();
+          expectTypeOf(ctx.getFeatureState("pagination")).toEqualTypeOf<{ pageIndex: number; pageSize: number }>();
+          return rows;
+        },
+      },
+    ],
+    request: (state) => ({ from: state }),
+  });
+  type Adults = ReturnType<typeof adults>;
+  expectTypeOf(adults.featureName).toEqualTypeOf<"adults">();
+  expectTypeOf(adults).parameters.toEqualTypeOf<[options: { readonly from: number }]>();
+  expectTypeOf<FeatureStateMap<[Adults]>>().toEqualTypeOf<{ readonly adults: number }>();
+  expectTypeOf<FeatureApiMap<[Adults]>["adults"]>().toEqualTypeOf<{ setAge: (age: number) => void }>();
+  expectTypeOf<ServerRequestMap<[Adults]>>().toEqualTypeOf<{ readonly adults: { from: number } }>();
+  expectTypeOf<MissingRequirements<[Adults]>>().toEqualTypeOf<"sorting" | "pagination">();
+  expectTypeOf<Adults>().toExtend<AnyFeature>();
+
+  // @ts-expect-error a stage keeps the row type
+  defineFeature.forRow<User>()({ name: "bad", rowStage: { phase: "sort", run: (rows) => rows.map((row) => ({ ...row, original: 1 })) } });
+  // @ts-expect-error without forRow, original is unknown
+  defineFeature({ name: "bad", rowStage: { phase: "sort", run: (rows) => rows.filter((row) => row.original.age > 1) } });
+});
+
+it("keeps a generic factory's type parameters, name and requirements", () => {
+  interface Threshold<T> {
+    readonly value: (row: T) => number;
+    readonly max: number;
+  }
+  const threshold = defineGenericFeature("threshold", <T>(options: Threshold<T>) =>
+    defineFeature.forRow<T>()({
+      name: "threshold",
+      requires: () => [sorting, pagination],
+      state: {
+        initial: (given: Threshold<T>) => given.max,
+        normalize: (state, _columns, given) => {
+          expectTypeOf(given).toEqualTypeOf<Threshold<T>>();
+          return Math.min(state, given.max);
+        },
+      },
+      rowStage: {
+        phase: "filter",
+        run: (rows, ctx) => {
+          expectTypeOf(ctx.getFeatureState("sorting")).toEqualTypeOf<readonly Sort[]>();
+          return rows.filter((row) => ctx.options.value(row.original) < ctx.state);
+        },
+      },
+    })(options),
+  );
+  const feature = threshold<User>({ value: (user) => user.age, max: 65 });
+  expectTypeOf(threshold.featureName).toEqualTypeOf<"threshold">();
+  expectTypeOf(threshold).toExtend<AnyFeatureFactory>();
+  expectTypeOf(feature.options).toEqualTypeOf<Threshold<User>>();
+  expectTypeOf<FeatureStateMap<[typeof feature]>>().toEqualTypeOf<{ readonly threshold: number }>();
+  expectTypeOf<MissingRequirements<[typeof feature]>>().toEqualTypeOf<"sorting" | "pagination">();
+  expectTypeOf(part(threshold, 1).feature).toEqualTypeOf<"threshold">();
+  // @ts-expect-error a user has no weight
+  threshold<User>({ value: (user) => user.weight, max: 65 });
+
+  const chart = defineFeature({
+    name: "chart",
+    requires: () => [threshold],
+    api: (ctx) => ({ limit: () => ctx.getFeatureState("threshold") }),
+  });
+  expectTypeOf<FeatureApiMap<[ReturnType<typeof chart>]>["chart"]>().toEqualTypeOf<{ limit: () => number }>();
+
+  // @ts-expect-error the factory must make the feature it's named for
+  defineGenericFeature("limit", () => defineFeature({ name: "threshold" })());
 });

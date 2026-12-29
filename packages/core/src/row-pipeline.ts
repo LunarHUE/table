@@ -1,6 +1,6 @@
 import type { RowIdContext } from "./column.js";
 import { ROW_STAGE_PHASES, type ColumnInfo, type RowLike } from "./contract.js";
-import type { AnyFeature, ResolvedFeatures } from "./feature.js";
+import { rowStagesOf, type AnyFeature, type ResolvedFeatures } from "./feature.js";
 import { problem } from "./problem.js";
 
 // The row pipeline turns the app's data into the rows a table shows. Data
@@ -27,6 +27,37 @@ export interface DetailRow<TRow> extends RowLike<TRow> {
 
 /** A row as the table shows it. Check `kind` to tell the two apart. */
 export type Row<TRow> = DataRow<TRow> | DetailRow<TRow>;
+
+/** What `createRow` takes: the row's id and data, and any field that differs from a plain top-level row. */
+export interface CreateRowOptions<TRow> {
+  /** Must differ from the ids of the table's own rows, since row state such as selection is kept by id. */
+  readonly id: string;
+  readonly original: TRow;
+  /** Defaults to 0. */
+  readonly index?: number;
+  /** Defaults to 0. */
+  readonly depth?: number;
+  /** Defaults to null. */
+  readonly parentId?: string | null;
+  /** Defaults to false. */
+  readonly canExpand?: boolean;
+  /** Defaults to false. */
+  readonly isExpanded?: boolean;
+}
+
+/**
+ * Makes a row for data outside the table's rows, such as a pinned summary or
+ * a record on another page, to render with `<Cell>`:
+ * `createRow({ id: "total", original: totals })`.
+ *
+ * The table doesn't know the row: it isn't counted, sorted or paged. Each
+ * call makes a new object, so keep the result while its data is the same if
+ * a memoized component takes it.
+ */
+export function createRow<TRow>(options: CreateRowOptions<TRow>): DataRow<TRow> {
+  const { id, original, index = 0, depth = 0, parentId = null, canExpand = false, isExpanded = false } = options;
+  return Object.freeze({ kind: "data", id, index, depth, parentId, canExpand, isExpanded, original });
+}
 
 /** What the app knows about its data besides the rows, as when a server pages them. */
 export interface TableRowsOptions {
@@ -98,7 +129,7 @@ export const sameList = (a: readonly unknown[], b: readonly unknown[] | undefine
 interface Stage {
   readonly name: string;
   readonly phase: number;
-  readonly stage: NonNullable<AnyFeature["def"]["rowStage"]>;
+  readonly stage: ReturnType<typeof rowStagesOf>[number];
   readonly feature: AnyFeature;
   /** The stage's last inputs and output. */
   memo: { readonly deps: readonly unknown[]; readonly output: readonly RowLike[] } | undefined;
@@ -121,13 +152,14 @@ export function createRowPipeline<TRow>(def: RowPipelineDef<TRow>, defaultRead: 
   const windowPhase = ROW_STAGE_PHASES.indexOf("window");
   const pager = def.resolvedFeatures.byName.get("pagination");
   // A pager that cuts no page leaves that to the server, so the rows here may be only some of the matches.
-  const pagesRemotely = pager !== undefined && pager.def.rowStage === undefined;
-  // Phase by phase, and in resolved feature order within a phase.
+  const pagesRemotely = pager !== undefined && rowStagesOf(pager).length === 0;
+  // Phase by phase, in resolved feature order within a phase, then in the order a feature lists its stages.
   const stages: Stage[] = [];
   ROW_STAGE_PHASES.forEach((phase, index) => {
     for (const feature of def.resolvedFeatures.ordered) {
-      const stage = feature.def.rowStage;
-      if (stage?.phase === phase) stages.push({ name: feature.name, phase: index, stage, feature, memo: undefined });
+      for (const stage of rowStagesOf(feature)) {
+        if (stage.phase === phase) stages.push({ name: feature.name, phase: index, stage, feature, memo: undefined });
+      }
     }
   });
 
