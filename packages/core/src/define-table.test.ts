@@ -4,6 +4,7 @@ import { defineTable } from "./define-table.js";
 import { defineFeature, part, type AnyFeature, type AnyFeatureFactory } from "./feature.js";
 import { clientReference } from "./fixtures/client-reference.js";
 import { problem } from "./problem.js";
+import { attachParts } from "./slots.js";
 
 interface User {
   readonly id: string;
@@ -65,6 +66,13 @@ describe("defineTable", () => {
   it("rejects a column part whose feature the table lacks", () => {
     const columns: readonly AnyColumn<User>[] = [selectColumn];
     expect(() => defineTable<User>()({ getRowId, columns })).toThrow(problem("feature:missing", "selection"));
+  });
+
+  it.each(["cell", "header", "footer"])("rejects a part attached to a %s component whose feature the table lacks", (slot) => {
+    const component = attachParts(clientReference().reference, [part(selection, {})]);
+    const columns: readonly AnyColumn<User>[] = [defineColumn("select", { [slot]: component })];
+    expect(() => defineTable<User>()({ getRowId, columns })).toThrow(problem("feature:missing", "selection"));
+    expect(defineTable<User>()({ getRowId, columns, features: [selection()] }).columns).toEqual(columns);
   });
 
   it("rejects a feature whose requirement the table lacks, and a cycle", () => {

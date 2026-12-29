@@ -10,6 +10,7 @@ import {
   type ServerRequestMap,
 } from "./feature.js";
 import { problem } from "./problem.js";
+import { partsOf } from "./slots.js";
 
 // A table definition: rows, columns, features and starting state. It runs
 // no React and reads no component, so a server component can import the
@@ -135,8 +136,9 @@ type InitialStateField<TState> = {} extends TState ? { readonly initialState?: T
  * row type: `defineTable<User>()({ getRowId, columns, features })`.
  *
  * Throws `column:duplicate` for two columns with an id, `feature:missing`
- * for a feature a column part or another feature needs and the table
- * lacks, `feature:unknown` for an `initialState` key that names no feature,
+ * for a feature a column part, a part `defineCell` put on one of the
+ * column's components, or another feature needs and the table lacks,
+ * `feature:unknown` for an `initialState` key that names no feature,
  * and what `resolveFeatures` throws.
  */
 export function defineTable<TRow>() {
@@ -155,7 +157,9 @@ export function defineTable<TRow>() {
     for (const column of columns) {
       if (columnsById.has(column.id)) throw new Error(problem("column:duplicate", column.id));
       columnsById.set(column.id, column);
-      for (const { feature } of column.parts ?? []) {
+      // `defineCell` returns the component's own type, so only this check can catch the parts it attached.
+      const parts = [column.parts ?? [], partsOf(column.cell), partsOf(column.header), partsOf(column.footer)].flat();
+      for (const { feature } of parts) {
         if (!resolvedFeatures.featureNames.has(feature)) throw new Error(problem("feature:missing", feature));
       }
     }
