@@ -81,6 +81,12 @@ export interface TableStoreMethods<TDef extends AnyTableDef> {
   /** The rows to show for `data`. Memoized: the same data and state give the same view. */
   computeRows(this: void, data: readonly RowOf<TDef>[], options?: TableRowsOptions): TableRowsView<RowOf<TDef>>;
   /**
+   * The rows a server render shows for `data`. It reads each owner's server
+   * snapshot, and calls `get` only on an owner that has none. Rows that match
+   * those from `computeRows` are the same objects.
+   */
+  computeServerRows(this: void, data: readonly RowOf<TDef>[], options?: TableRowsOptions): TableRowsView<RowOf<TDef>>;
+  /**
    * Takes new options from a render. It wakes no listeners, so it is safe to
    * call during render; call `flush` once the render commits. `bind` only
    * updates controlled slices, but must list every bound slice: each keeps its
@@ -409,6 +415,7 @@ function run(def: AnyTableDef, options: Options) {
     read,
   );
   const requestKey = () => client.request().key;
+  const serverRequestKey = () => server.request().key;
 
   const members = {
     def,
@@ -441,7 +448,7 @@ function run(def: AnyTableDef, options: Options) {
     getRequest: () => client.request().value,
     getServerRequest: () => server.request().value,
     getRequestKey: requestKey,
-    getServerRequestKey: () => server.request().key,
+    getServerRequestKey: serverRequestKey,
     subscribeRequest: (listener: () => void) =>
       watch(
         requestFeatures.map((feature) => feature.name),
@@ -449,6 +456,10 @@ function run(def: AnyTableDef, options: Options) {
         listener,
       ),
     computeRows: (data: readonly unknown[], rowsOptions?: TableRowsOptions) => rows(data, baseColumns(), rowsOptions, requestKey),
+    // One pipeline serves both, so rows keep their identity when a page moves
+    // from the server's state to the client's after hydration.
+    computeServerRows: (data: readonly unknown[], rowsOptions?: TableRowsOptions) =>
+      rows(data, baseColumns(), rowsOptions, serverRequestKey, readServer),
     updateOptions: (next: Options) => {
       if (next.bind) coordinator.updateControlled(next.bind);
       if (next.meta) meta = Object.freeze({ ...next.meta });

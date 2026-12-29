@@ -31,6 +31,16 @@ function external<T>(value: T, server?: T) {
   return { binding, listeners, push };
 }
 
+/** An owner whose value only a browser can read, as with `localStorage`. */
+const clientOnly = <T>(server: T): ExternalBinding<T> => ({
+  get: () => {
+    throw new ReferenceError("localStorage is not defined");
+  },
+  getServerSnapshot: () => server,
+  set: () => {},
+  subscribe: () => () => {},
+});
+
 const def = makeDef();
 type SortEntry = StateOf<typeof def>["sorting"][number];
 
@@ -510,6 +520,37 @@ describe("createTableStore", () => {
       expect(store.computeRows(users, { requestKey: key }).isStale).toBe(false);
       store.filtering.setQuery("z");
       expect(store.computeRows(users, { requestKey: key }).isStale).toBe(true);
+    });
+  });
+
+  describe("computeServerRows", () => {
+    it("reads every slice's server snapshot and never the client's value", () => {
+      const store = createTableStore(def, {
+        bind: {
+          sorting: clientOnly<readonly SortEntry[]>([{ id: "name", desc: true }]),
+          filtering: clientOnly({ query: "a" }),
+          pagination: clientOnly<PageState>({ pageIndex: 1, pageSize: 2 }),
+        },
+      });
+      const view = store.computeServerRows(users, { requestKey: store.getServerRequestKey() });
+      expect(view.rows.map((row) => row.id)).toEqual(["a"]);
+      expect(view.matchingCount).toBe(3);
+      expect(view.isStale).toBe(false);
+      expect(() => store.computeRows(users)).toThrow(ReferenceError);
+    });
+
+    it("keeps the server's order apart from the client's", () => {
+      const sort = external<readonly SortEntry[]>([{ id: "name", desc: true }], [{ id: "name", desc: false }]);
+      const store = createTableStore(def, { bind: { sorting: sort.binding } });
+      expect(store.computeServerRows(users).rows.map((row) => row.id)).toEqual(["a", "b"]);
+      expect(store.computeRows(users).rows.map((row) => row.id)).toEqual(["d", "c"]);
+      expect(store.computeServerRows(users).rows.map((row) => row.id)).toEqual(["a", "b"]);
+    });
+
+    it("gives the same view as computeRows when the states match", () => {
+      const sort = external<readonly SortEntry[]>([{ id: "name", desc: true }], [{ id: "name", desc: true }]);
+      const store = createTableStore(def, { bind: { sorting: sort.binding } });
+      expect(store.computeRows(users)).toBe(store.computeServerRows(users));
     });
   });
 });

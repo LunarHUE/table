@@ -80,13 +80,15 @@ export interface RowPipelineDef<TRow> {
 /**
  * Computes the rows for `data`. `columns` is what stages see as the
  * table's columns, and `requestKey` returns the table's current request
- * key, read only when `options.requestKey` is set.
+ * key, read only when `options.requestKey` is set. `readSlice` reads this
+ * call's feature state in place of the pipeline's own reader.
  */
 export type RowPipeline<TRow> = (
   data: readonly TRow[],
   columns: readonly ColumnInfo[],
   options?: TableRowsOptions,
   requestKey?: () => string,
+  readSlice?: (name: string) => unknown,
 ) => TableRowsView<TRow>;
 
 /** Whether two lists hold the same values, by `Object.is`. */
@@ -110,12 +112,12 @@ const keyOf = (row: RowLike) => `${row.kind}\0${row.id}`;
 const dataIds = (rows: readonly RowLike[]): readonly string[] => rows.filter((row) => row.kind === "data").map((row) => row.id);
 
 /**
- * Makes the row pipeline for a table. `readSlice` reads a feature's state
+ * Makes the row pipeline for a table. `defaultRead` reads a feature's state
  * by name. The pipeline keeps rows from one call to the next: a row whose
  * fields didn't change is the same object, so a memoized row component
  * skips it.
  */
-export function createRowPipeline<TRow>(def: RowPipelineDef<TRow>, readSlice: (name: string) => unknown): RowPipeline<TRow> {
+export function createRowPipeline<TRow>(def: RowPipelineDef<TRow>, defaultRead: (name: string) => unknown): RowPipeline<TRow> {
   const windowPhase = ROW_STAGE_PHASES.indexOf("window");
   const pager = def.resolvedFeatures.byName.get("pagination");
   // A pager that cuts no page leaves that to the server, so the rows here may be only some of the matches.
@@ -205,7 +207,7 @@ export function createRowPipeline<TRow>(def: RowPipelineDef<TRow>, readSlice: (n
     return result;
   };
 
-  return (data, columns, options, requestKey) => {
+  return (data, columns, options, requestKey, readSlice = defaultRead) => {
     if (data !== lastData) {
       build(data);
       lastData = data;
