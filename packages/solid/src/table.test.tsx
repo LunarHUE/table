@@ -18,6 +18,7 @@ import {
   Cell,
   createAllColumns,
   createCellState,
+  createColumnSort,
   createColumnState,
   createFeatureState,
   createHeaderGroups,
@@ -1291,6 +1292,10 @@ describe("an external binding that reads a signal", () => {
     createPagination: (table) => {
       const pager = createPagination(table, () => table.computeRows([]));
       return () => pager.pageIndex;
+    },
+    createColumnSort: (table) => {
+      const sort = createColumnSort(table, "name");
+      return () => sort.dir;
     },
   };
 

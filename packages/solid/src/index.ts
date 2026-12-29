@@ -28,17 +28,20 @@ export {
   type RowsOptions,
 } from "./table.js";
 export {
+  createColumnSort,
   createCursorPagination,
   createIsFiltered,
   createPagination,
   createSelectAll,
   createSelection,
+  type ColumnSortControls,
   type CursorPaginationControls,
   type PaginationControls,
   type PaginationTable,
   type SelectAllControls,
   type SelectAllOptions,
   type SelectionTable,
+  type SortingTable,
 } from "./controls.js";
 export {
   Cell,
