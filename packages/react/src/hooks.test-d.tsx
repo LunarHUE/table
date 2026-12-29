@@ -6,6 +6,7 @@ import {
   defineColumns,
   defineRenderers,
   defineTable,
+  featureOf,
   hasFeature,
   pagination,
   selectable,
@@ -207,5 +208,17 @@ describe("defineRenderers", () => {
     render({ year: { footer: (props: { footer: FooterApi<string, User> }) => props.footer.values.join() } });
     // @ts-expect-error A component is required.
     render({ name: { cell: 42 } });
+  });
+});
+
+declare const cellTable: CellApi<Date, User>["table"];
+declare const headerTable: HeaderApi["table"];
+declare const footerTable: FooterApi<number, User>["table"];
+
+describe("featureOf", () => {
+  it("types feature APIs read from a slot's table", () => {
+    expectTypeOf(featureOf(cellTable, sorting)).toEqualTypeOf<SortingApi>();
+    expectTypeOf(featureOf(headerTable, sorting)).toEqualTypeOf<SortingApi>();
+    expectTypeOf(featureOf(footerTable, sorting)).toEqualTypeOf<SortingApi>();
   });
 });

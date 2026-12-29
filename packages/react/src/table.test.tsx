@@ -11,12 +11,16 @@ import {
   createStorageBinding,
   createTableStore,
   defineCell,
+  defineColumns,
+  defineFeature,
   defineTable,
+  featureOf,
   pagination,
   remotePagination,
   remoteSorting,
   selectable,
   sortDir,
+  sorting,
   useColumnState,
   useFeatureState,
   useHeaderGroups,
@@ -35,6 +39,7 @@ import {
   type SelectionCellApi,
   type SelectionHeaderApi,
   type StateOf,
+  type Table,
   type TableStore,
 } from "./index.js";
 import * as server from "./server.js";
@@ -799,6 +804,66 @@ describe("defineCell parts without their feature", () => {
   ])("defineTable rejects a selectable() %s when the table lacks selection()", (_slot, slots) => {
     const define = () => defineTable<Item>()({ getRowId: (item) => item.id, columns: (col) => [col.custom("select", slots)], features: [] });
     expect(define).toThrow("feature:missing");
+  });
+});
+
+const density = defineFeature({
+  name: "density",
+  state: { initial: "cozy", rowsEffect: "none" },
+  api: (ctx) => ({ set: (next: string) => ctx.setState(next) }),
+});
+
+interface SortHeaderProps {
+  readonly header: HeaderApi;
+}
+
+function SortHeader({ header }: SortHeaderProps) {
+  const sorter = featureOf(header.table, sorting);
+  return <button onClick={() => sorter.toggle(header.header.id)}>sort</button>;
+}
+
+interface DensityCellProps {
+  readonly cell: CellApi<string>;
+}
+
+function DensityCell({ cell }: DensityCellProps) {
+  const api = featureOf(cell.table, density);
+  return <button onClick={() => api.set("compact")}>density</button>;
+}
+
+interface FeatureSlotsProps {
+  readonly table: Table<User>;
+}
+
+function FeatureSlots({ table }: FeatureSlotsProps) {
+  const row = useTableRows(table, users).rows[0];
+  const column = useVisibleColumns(table)[0];
+  const header = useHeaderGroups(table)[0]?.headers[0];
+  if (!row || !column || !header) return null;
+  return (
+    <>
+      <Header table={table} header={header} />
+      <Cell table={table} row={row} column={column} />
+    </>
+  );
+}
+
+const slotColumns = defineColumns<User>()((col) => [col.key("name", { sortable: true, header: SortHeader, cell: DensityCell })]);
+const userId = (user: User) => user.id;
+
+describe("featureOf in a slot component", () => {
+  it("calls the commands of built-in and custom features", async () => {
+    const table = createTableStore(defineTable<User>()({ getRowId: userId, columns: slotColumns, features: [sorting(), density()] }));
+    render(<FeatureSlots table={table} />);
+    await userEvent.click(screen.getByRole("button", { name: "sort" }));
+    await userEvent.click(screen.getByRole("button", { name: "density" }));
+    expect(table.getFeatureState("sorting")).toEqual([{ id: "name", desc: false }]);
+    expect(table.getFeatureState("density")).toBe("compact");
+  });
+
+  it("throws feature:missing while rendering when the table lacks the feature", () => {
+    const table = createTableStore(defineTable<User>()({ getRowId: userId, columns: slotColumns, features: [sorting()] }));
+    expect(() => renderToString(<FeatureSlots table={table} />)).toThrow("Add density() to this table's features");
   });
 });
 
