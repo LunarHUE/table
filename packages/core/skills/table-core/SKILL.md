@@ -53,7 +53,8 @@ Never pass a `TableDef` where a `TableStore` handle is expected (`useTable` / `c
 - `omitColumns` is not authorization. The server must still reject columns the user may not read, sort by or filter by.
 - For remote pagination, always pass `{ totalCount }` from the server response into `useTableRows` / `createTableRows` so pagination metadata (`pageCount`, `pageNumber`, `canNext`) is accurate.
 - Display `pageNumber` from `computePaginationMeta`: it counts from 1 and is 0 when nothing matches. `setPage` takes the 0-based `pageIndex`.
-
+- For totals, exports or bulk actions over every page of a client table, read `view.orderedRows`: the filtered and sorted rows before the page is cut. Don't filter and sort the data again, or raise `pageSize` to the row count. It includes detail rows (check `row.kind === "data"`) and leaves out rows a `decorate` stage adds.
+- `view.orderedRows` is `undefined` with `remoteFiltering()` or `remotePagination()`. Don't fall back to `view.rows` for a bulk action or export, since that is one page. Ask the server.
 - To sort a column your own way, put `compare` on `col.key` or `col.accessor`: `col.key("title", { sortable: true, compare: (a, b) => a.localeCompare(b) })`. `a` and `b` have the column's value type without null and undefined, so don't cast them or check for missing values. `sorting({ nulls })` places those rows.
 - A column's `compare` wins over its entry in `sorting({ comparators })`, whose values are `unknown` and whose misspelled ids go unnoticed. `remoteSorting()` ignores `compare`.
 

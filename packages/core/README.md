@@ -68,6 +68,24 @@ const ordersTable = defineTable<Order>()({
 There is no tree data or lazy loading here. To fetch details when a row opens,
 fetch in the component that draws the detail row.
 
+## Read every matching row
+
+`view.rows` is the current page. `view.orderedRows` has every filtered and
+sorted row before `pagination()` cuts the page, for footer totals, exports or
+bulk actions:
+
+```ts
+const view = store.computeRows(users);
+const emails = view.orderedRows?.filter((row) => row.kind === "data").map((row) => row.original.email);
+```
+
+It includes detail rows, so check `kind` when you count or export. Rows added
+in the `decorate` phase, such as page subtotals, are left out.
+
+With `remoteFiltering()` or `remotePagination()` it is `undefined`, because the
+browser may have only some of the matching rows. Ask the server for the full
+set instead. Falling back to `view.rows` there would act on one page only.
+
 ## Omitted columns
 
 `omitColumns` takes columns off the table, as for a user's role. `sorting()`
