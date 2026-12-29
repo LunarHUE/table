@@ -461,6 +461,26 @@ describe("cursor mode", () => {
     expect(store.getFeatureState("pagination")).toEqual({ pageIndex: 1, pageSize: 10, cursor: "c20" });
   });
 
+  it("sets the page and cursor in one write", () => {
+    const store = createTableStore(serverTable({ mode: "cursor" }));
+    const listener = vi.fn<() => void>();
+    store.subscribeRequest(listener);
+    store.pagination.setPosition({ pageIndex: 2, cursor: "c20" });
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(store.getFeatureState("pagination")).toEqual({ pageIndex: 2, pageSize: 10, cursor: "c20" });
+    store.pagination.setPosition(({ pageIndex, cursor }) => ({ pageIndex: pageIndex + 1, cursor: `${cursor}+` }));
+    expect(store.getFeatureState("pagination")).toEqual({ pageIndex: 3, pageSize: 10, cursor: "c20+" });
+    store.pagination.setPosition({ pageIndex: -1, cursor: null });
+    expect(store.getFeatureState("pagination")).toEqual({ pageIndex: 0, pageSize: 10, cursor: null });
+  });
+
+  it("keeps the state object when setPosition changes nothing", () => {
+    const store = createTableStore(serverTable({ mode: "cursor" }));
+    const before = store.getFeatureState("pagination");
+    store.pagination.setPosition({ pageIndex: 0, cursor: null });
+    expect(store.getFeatureState("pagination")).toBe(before);
+  });
+
   it("gets the starting request key back when no cursor was set", () => {
     const store = createTableStore(serverTable({ mode: "cursor" }));
     const requestKey = store.getRequestKey();

@@ -21,6 +21,12 @@ export interface PaginationState {
   readonly cursor?: string | null;
 }
 
+/** A page and the cursor that loads it, null for the first page. */
+export interface PagePosition {
+  readonly pageIndex: number;
+  readonly cursor: string | null;
+}
+
 /** What `pagination` and `remotePagination` take. */
 export interface PaginationOptions {
   /**
@@ -51,6 +57,11 @@ export interface PaginationApi {
    */
   setPageSize(this: void, size: StateUpdater<number>): void;
   setCursor(this: void, cursor: string | null): void;
+  /**
+   * Goes to a page and sets its cursor in the same write, so the table makes
+   * one request and an owner such as the URL hears once.
+   */
+  setPosition(this: void, position: StateUpdater<PagePosition>): void;
   /** Goes back to the state the table started with. */
   reset(this: void): void;
 }
@@ -124,6 +135,13 @@ const api = (ctx: FeatureApiContext<"pagination", PaginationState, Options>): Pa
         return resetCursor ? { ...prev, pageIndex: 0, pageSize, cursor: null } : { ...prev, pageIndex: 0, pageSize };
       }),
     setCursor: (cursor) => ctx.setState((prev) => ((prev.cursor ?? null) === cursor ? prev : { ...prev, cursor })),
+    setPosition: (position) =>
+      ctx.setState((prev) => {
+        const from = { pageIndex: prev.pageIndex, cursor: prev.cursor ?? null };
+        const to = typeof position === "function" ? position(from) : position;
+        const pageIndex = toIndex(to.pageIndex);
+        return pageIndex === from.pageIndex && to.cursor === from.cursor ? prev : { ...prev, pageIndex, cursor: to.cursor };
+      }),
     // An owner such as the URL can hold an equal object of its own. Returning
     // it keeps the reset from reaching the owner as a write.
     reset: () => ctx.setState((prev) => (samePage(prev, ctx.initial) ? prev : ctx.initial)),
