@@ -17,6 +17,7 @@ import {
   defineRenderers,
   defineTable,
   featureOf,
+  getSubscriptionCounts,
   pagination,
   pinStyle,
   remotePagination,
@@ -734,6 +735,17 @@ describe("stores made outside React", () => {
     }
     render(<Probe />);
     expect(screen.getByText("true")).toBeTruthy();
+  });
+
+  it("have no subscriptions left once a full table unmounts", () => {
+    const store = createTableStore(userTable);
+    const view = render(<DataTable table={store} data={users} />);
+    const live = getSubscriptionCounts(store);
+    expect(live.feature).toBeGreaterThan(0);
+    expect(live.keyed).toBeGreaterThan(0);
+    expect(live.column).toBeGreaterThan(0);
+    view.unmount();
+    expect(getSubscriptionCounts(store)).toEqual({ feature: 0, keyed: 0, column: 0, total: 0 });
   });
 });
 
