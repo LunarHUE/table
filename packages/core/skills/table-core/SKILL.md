@@ -51,7 +51,8 @@ Never pass a `TableDef` where a `TableStore` handle is expected (`useTable` / `c
 - `omitColumns` drops a sorted column from `remoteSorting()` requests and from client `sorting()`, and changes `getRequestKey()`. The sort state keeps the entry, so the sort returns with the column. Don't strip it from the state yourself. A column hidden with `visibility()` or `columnLayout()` still sorts.
 - Changing `omitColumns` keeps the current page and cursor. With `remotePagination({ mode: "cursor" })`, call `table.pagination.reset()` when a sorted column is omitted or restored.
 - `omitColumns` is not authorization. The server must still reject columns the user may not read, sort by or filter by.
-- For remote pagination, always pass `{ totalCount }` from the server response into `useTableRows` / `createTableRows` so pagination metadata (`pageCount`, `canNext`) is accurate.
+- For remote pagination, always pass `{ totalCount }` from the server response into `useTableRows` / `createTableRows` so pagination metadata (`pageCount`, `pageNumber`, `canNext`) is accurate.
+- Display `pageNumber` from `computePaginationMeta`: it counts from 1 and is 0 when nothing matches. `setPage` takes the 0-based `pageIndex`.
 
 - To sort a column your own way, put `compare` on `col.key` or `col.accessor`: `col.key("title", { sortable: true, compare: (a, b) => a.localeCompare(b) })`. `a` and `b` have the column's value type without null and undefined, so don't cast them or check for missing values. `sorting({ nulls })` places those rows.
 - A column's `compare` wins over its entry in `sorting({ comparators })`, whose values are `unknown` and whose misspelled ids go unnoticed. `remoteSorting()` ignores `compare`.

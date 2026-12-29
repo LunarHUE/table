@@ -63,6 +63,8 @@ const SelectCell = defineCell(function SelectCell({ cell }) {
 }, selectable());
 ```
 
+Show the page as `Page {pager.pageNumber} of {pager.pageCount}`. `pageNumber` counts from 1 and is 0 when nothing matches, so don't write `pager.pageIndex + 1`. `pager.setPage` still takes the 0-based `pageIndex`.
+
 For cursor APIs, use `useCursorPagination(table, { prev, next, requestKey })` with `remotePagination({ mode: "cursor" })`, not `usePagination`, whose `canNext` follows the total count. Don't keep your own cursor stack: without `prev`, the pager remembers visited pages and drops them on a filter, sort or page size change. Keep both `pageIndex` and `cursor` in the URL, or neither.
 
 Use `useRowState`, `useColumnState`, and `useCellState` for per-item subscriptions; reserve `useFeatureState` for toolbars/controls outside the row loop.
