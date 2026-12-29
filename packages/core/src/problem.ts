@@ -50,6 +50,8 @@ export function problem(code: Code, value = ""): string {
         `Slice "${name}" changed owner after the table was made. Keep each slice bound to one owner for the table's life.`,
       "state:malformed": (names) => {
         const [name, ...fields] = names.split(" ");
+        // A list or an app's own filters have no field to name when the whole state is wrong.
+        if (fields.length === 0) return `The "${name}" state has the wrong type, so the table ignores it.`;
         return `The "${name}" state has missing or wrong-typed fields, which count as empty: ${fields.join(", ")}.`;
       },
     };

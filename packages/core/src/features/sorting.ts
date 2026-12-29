@@ -1,5 +1,7 @@
 import type { ColumnInfo, RowLike, SortableColumnId } from "../contract.js";
 import { defineFeature, type FeatureApiContext, type FeatureStateSeam, type RowStageContext } from "../feature.js";
+import { isFields, warnMalformed } from "../malformed.js";
+import { warnOnce } from "../problem.js";
 
 // Sorting comes in two features with the same name, so `table.sorting`,
 // `initialState.sorting` and column subscriptions read the same either way.
@@ -105,6 +107,39 @@ const api = (ctx: FeatureApiContext<"sorting", SortingState, RemoteSortingOption
   };
 };
 
+// The id may still name no column. `normalize` keeps only ids of sortable ones.
+const hasId = (entry: unknown): entry is { readonly id: SortableColumnId } => isFields(entry) && typeof entry["id"] === "string";
+
+const isEntry = (entry: unknown): entry is SortEntry => hasId(entry) && "desc" in entry && typeof entry.desc === "boolean";
+
+const isList = (value: unknown): value is readonly unknown[] => Array.isArray(value);
+
+const isSorting = (value: unknown): value is SortingState => isList(value) && value.every(isEntry);
+
+/**
+ * `state` itself when it is a well-formed sort list. Otherwise the entries
+ * that name a column, ascending when `desc` isn't a boolean, with a warning.
+ */
+const entriesOf = (state: unknown): SortingState => {
+  if (isSorting(state)) return state;
+  if (!isList(state)) {
+    warnOnce("state:malformed", "sorting");
+    return none;
+  }
+  const malformed: string[] = [];
+  const entries = state.flatMap((entry, i): SortingState => {
+    if (isEntry(entry)) return [entry];
+    if (hasId(entry)) {
+      malformed.push(`${i}.desc`);
+      return [{ id: entry.id, desc: false }];
+    }
+    malformed.push(isFields(entry) ? `${i}.id` : `${i}`);
+    return [];
+  });
+  warnMalformed("sorting", malformed);
+  return entries;
+};
+
 /** The state seam both features share. */
 const state = (): FeatureStateSeam<SortingState, RemoteSortingOptions | undefined> => ({
   initial: none,
@@ -113,7 +148,8 @@ const state = (): FeatureStateSeam<SortingState, RemoteSortingOptions | undefine
   // A new sort reorders every row, so features that hold a place in the rows, such as a page index, start over.
   // The same rows still match, so an "all matching" selection stays.
   rowsEffect: "order",
-  normalize: (sort, columns, options) => {
+  normalize: (raw, columns, options) => {
+    const sort = entriesOf(raw);
     const sortable = new Set(columns.filter((column) => column.sortable === true).map((column) => column.id));
     const seen = new Set<string>();
     const kept = sort.filter((entry) => {
