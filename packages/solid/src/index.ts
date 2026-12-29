@@ -27,10 +27,12 @@ export {
   type RowsOptions,
 } from "./table.js";
 export {
+  createCursorPagination,
   createIsFiltered,
   createPagination,
   createSelectAll,
   createSelection,
+  type CursorPaginationControls,
   type PaginationControls,
   type PaginationTable,
   type SelectAllControls,

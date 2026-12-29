@@ -3,6 +3,7 @@ import { describe, expectTypeOf, it } from "vitest";
 import {
   Cell,
   createFeatureState,
+  createCursorPagination,
   createPagination,
   createSelectAll,
   createSelection,
@@ -24,6 +25,7 @@ import {
   type CellApi,
   type FooterApi,
   type HeaderApi,
+  type CursorPaginationControls,
   type PaginationControls,
   type Row,
   type SelectAllControls,
@@ -76,6 +78,15 @@ describe("table primitives", () => {
     const plain = createTable(defineTable<User>()({ getRowId: (user) => user.id, columns: (col) => [col.key("name")] }));
     // @ts-expect-error A pager needs pagination.
     createPagination(plain, view);
+    const cursorPager = createCursorPagination(table, () => ({ prev: undefined, next: null }));
+    expectTypeOf(cursorPager).toEqualTypeOf<CursorPaginationControls>();
+    expectTypeOf(cursorPager.next).toEqualTypeOf<() => void>();
+    expectTypeOf(cursorPager.cursor).toEqualTypeOf<string | null>();
+    createCursorPagination(table, () => undefined);
+    // @ts-expect-error The cursors change with each page, so they come from an accessor.
+    createCursorPagination(table, { next: "c1" });
+    // @ts-expect-error A cursor pager needs pagination.
+    createCursorPagination(plain, () => undefined);
   });
 });
 
