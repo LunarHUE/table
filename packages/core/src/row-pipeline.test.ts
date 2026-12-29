@@ -2,8 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 import type { ColumnInfo, RowLike, RowStagePhase } from "./contract.js";
 import { defineTable } from "./define-table.js";
 import { defineFeature, type AnyFeature, type RowStage } from "./feature.js";
+import { filtering, remoteFiltering } from "./features/filtering.js";
+import { pagination, remotePagination } from "./features/pagination.js";
+import { remoteSorting, sorting } from "./features/sorting.js";
 import { problem } from "./problem.js";
 import { createRow, createRowPipeline, type Row } from "./row-pipeline.js";
+import { createTableStore } from "./store.js";
 
 interface User {
   readonly id: string;
@@ -328,6 +332,126 @@ describe("createRowPipeline", () => {
     state.set("expand", ["b"]);
     const again = compute(users, columns).rows;
     expect(again).toBe(rows);
+  });
+});
+
+/** A stage that copies every row and puts a detail row under the ones in its state. */
+const expand = (log: string[] = []) =>
+  defineFeature({
+    name: "expand",
+    state: { initial: empty },
+    rowStage: {
+      phase: "flatten",
+      run: (rows, ctx) => {
+        log.push("expand");
+        return rows.flatMap((row): RowLike[] => {
+          if (!ctx.state.includes(row.id)) return [{ ...row }];
+          return [{ ...row, canExpand: true, isExpanded: true }, { ...row, kind: "detail", id: `${row.id}:detail`, parentId: row.id }];
+        });
+      },
+    },
+  })();
+
+describe("orderedRows", () => {
+  it("has the filtered, sorted and detail rows of every page", () => {
+    const def = defineTable<User>()({
+      getRowId: (row) => row.id,
+      columns: (col) => [col.key("name", { sortable: true })],
+      features: [
+        filtering<{ hide: string }, User>({ initial: { hide: "b" }, rows: (user, filters) => user.id !== filters.hide }),
+        sorting(),
+        expand(),
+        pagination({ sizes: [2] }),
+      ],
+      initialState: { sorting: [{ id: "name", desc: true }], expand: ["c"] },
+    });
+    const store = createTableStore(def);
+    const first = store.computeRows(users);
+    expect(ids(first.rows)).toEqual(["d", "c", "c:detail"]);
+    expect(ids(first.orderedRows ?? [])).toEqual(["d", "c", "c:detail", "a"]);
+
+    // A new page keeps the array, and both lists hold the same row objects.
+    store.pagination.setPage(1);
+    const second = store.computeRows(users);
+    expect(ids(second.rows)).toEqual(["a"]);
+    expect(second.orderedRows).toBe(first.orderedRows);
+    expect(second.rows[0]).toBe(second.orderedRows?.[3]);
+    expect(first.rows[2]).toBe(first.orderedRows?.[2]);
+  });
+
+  it("is the array the last stage before the window made, with no stage run again", () => {
+    const log: string[] = [];
+    const outputs: (readonly RowLike[])[] = [];
+    const sorter = defineFeature({
+      name: "sorter",
+      rowStage: {
+        phase: "sort",
+        run: (rows) => {
+          log.push("sorter");
+          const output = rows.flatMap((_, index) => rows[rows.length - 1 - index] ?? []);
+          outputs.push(output);
+          return output;
+        },
+      },
+    })();
+    const { state, compute } = setup([stage("filt", "filter", log), sorter, stage("win", "window", log)]);
+    const first = compute(users, columns);
+    expect(first.orderedRows).toBe(outputs[0]);
+    expect(log).toEqual(["filt", "sorter", "win"]);
+    state.set("win", ["a"]);
+    const second = compute(users, columns);
+    expect(second.orderedRows).toBe(outputs[0]);
+    expect(log).toEqual(["filt", "sorter", "win", "win"]);
+  });
+
+  it("makes a new view when only rows on another page change", () => {
+    const { compute } = setup([defineFeature({ name: "page", rowStage: { phase: "window", run: (rows) => rows.slice(0, 1) } })()]);
+    const first = compute(users, columns);
+    const next = compute(users.map((user) => (user.id === "d" ? { id: "d", name: "Dot" } : user)), columns);
+    expect(next.rows).toBe(first.rows);
+    expect(next).not.toBe(first);
+    expect(next.orderedRows?.[3]?.original.name).toBe("Dot");
+  });
+
+  it("keeps the array and its rows when a stage makes equal rows again", () => {
+    const log: string[] = [];
+    const { state, compute } = setup([expand(log), stage("win", "window", log)]);
+    state.set("expand", ["b"]);
+    const first = compute(users, columns);
+    state.set("expand", ["b"]);
+    expect(compute(users, columns)).toBe(first);
+    expect(log).toEqual(["expand", "win", "expand", "win"]);
+    state.set("expand", ["b", "c"]);
+    const next = compute(users, columns);
+    expect(next.orderedRows?.[2]).toBe(first.orderedRows?.[2]);
+    expect(next.orderedRows?.[3]).not.toBe(first.orderedRows?.[3]);
+  });
+
+  it("leaves out rows a decorate stage adds, with or without pagination", () => {
+    const total = defineFeature({
+      name: "total",
+      rowStage: { phase: "decorate", run: (rows) => rows.flatMap((row) => (row.id === "a" ? [row, { ...row, id: "total" }] : [row])) },
+    })();
+    const view = setup([total]).compute(users, columns);
+    expect(ids(view.rows)).toEqual(["a", "total", "b", "c", "d"]);
+    expect(ids(view.orderedRows ?? [])).toEqual(["a", "b", "c", "d"]);
+    const { state, compute } = setup([pagination(), total]);
+    state.set("pagination", { pageIndex: 0, pageSize: 1 });
+    const paged = compute(users, columns);
+    expect(ids(paged.rows)).toEqual(["a", "total"]);
+    expect(ids(paged.orderedRows ?? [])).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("is undefined when the server filters or pages, even with a total", () => {
+    for (const feature of [remoteFiltering({ initial: { q: "" } }), remotePagination()]) {
+      const view = setup([feature]).compute(users, columns, { totalCount: 4 });
+      expect(view.rows).toHaveLength(4);
+      expect(view.orderedRows).toBeUndefined();
+    }
+  });
+
+  it("is set when the server only sorts, since every row is here", () => {
+    expect(ids(setup([remoteSorting()]).compute(users, columns).orderedRows ?? [])).toEqual(["a", "b", "c", "d"]);
   });
 });
 
