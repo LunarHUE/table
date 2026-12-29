@@ -61,7 +61,8 @@ function sync(store: Store, options: TableStoreOptions<AnyTableDef>, meta: Reado
  *
  * `options` is read every render. After each commit the table takes the
  * render's `bind` (controlled slices only: each slice keeps its owner for
- * the table's life), `omitColumns` (leaving it out shows every column
+ * the table's life, and binding or unbinding one later throws
+ * `bind:owner`), `omitColumns` (leaving it out shows every column
  * again) and `meta`. Components below that read the table re-render in the
  * same commit, before the browser paints. A later render with a different
  * definition, as a hot reload passes, makes a new table from it.

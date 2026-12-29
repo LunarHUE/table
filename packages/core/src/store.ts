@@ -83,7 +83,9 @@ export interface TableStoreMethods<TDef extends AnyTableDef> {
   /**
    * Takes new options from a render. It wakes no listeners, so it is safe to
    * call during render; call `flush` once the render commits. `bind` only
-   * updates controlled slices: each slice keeps its owner for the table's life.
+   * updates controlled slices, but must list every bound slice: each keeps its
+   * owner for the table's life, and one that gains, loses or changes the kind
+   * of its owner throws `bind:owner`. Leaving `bind` out changes no binding.
    */
   updateOptions(this: void, next: TableStoreOptions<TDef>): void;
   /** Runs the listeners that changes queued. */

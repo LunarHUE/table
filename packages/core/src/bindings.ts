@@ -159,7 +159,9 @@ export interface StateCoordinator<TState extends object> {
    */
   readonly applyPatch: (patch: StatePatch<TState>) => void;
   /**
-   * Takes the bindings from a new render, for the controlled features. It
+   * Takes the bindings from a new render, for the controlled features.
+   * `bindings` lists every bound feature: it throws `bind:owner` when one
+   * moves between the table, an external owner and a controlled one. It
    * wakes no listeners and calls no owner, so it is safe to call during
    * render. Call `flush` once the render commits: that applies the patch
    * `onOwnerChange` gave for the new values, then wakes the listeners.
@@ -200,6 +202,8 @@ interface Owner {
 }
 
 const controlled = (binding: Binding) => binding.kind === "controlled" || binding.kind === "controlled-group";
+/** Who holds a slice's state. Updates compare this and not the bindings, since an app may make a new binding object each render. */
+const ownership = (binding: Binding | undefined) => (binding ? (controlled(binding) ? "controlled" : "external") : "table");
 const grouped = (binding: Binding) => binding.kind === "group" || binding.kind === "controlled-group";
 
 const resolve = (updater: unknown, prev: unknown): unknown =>
@@ -408,12 +412,9 @@ function coordinate(initial: Values, bindings: Bindings, shared: Cells | undefin
     },
     applyPatch,
     updateControlled: (next) => {
-      for (const key of Object.keys(next)) {
-        const binding = next[key];
-        const owner = owners.get(key);
-        if (binding && controlled(binding) && !(owner && controlled(owner.binding))) {
-          throw new Error(problem("bind:owner", key));
-        }
+      // This runs before any slice changes, so refusing one leaves the others' state as it was.
+      for (const key of new Set([...owners.keys(), ...Object.keys(next)])) {
+        if (ownership(next[key]) !== ownership(owners.get(key)?.binding)) throw new Error(problem("bind:owner", key));
       }
       for (const owner of all) {
         const { binding, keys } = owner;
