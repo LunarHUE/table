@@ -9,6 +9,7 @@ import {
   For,
   Loading,
   merge,
+  Show,
   type Accessor,
   type Element as SolidElement,
 } from "solid-js";
@@ -32,7 +33,10 @@ import {
   createVisibleColumns,
   defineCell,
   defineColumn,
+  defineColumns,
+  defineFeature,
   defineTable,
+  featureOf,
   Footer,
   getSortDir,
   Header,
@@ -814,6 +818,63 @@ describe("defineCell parts without their feature", () => {
     const define = () =>
       defineTable<User>()({ getRowId: (user) => user.id, columns: (col) => [col.custom("select", slots)], features: [] });
     expect(define).toThrow("feature:missing");
+  });
+});
+
+const density = defineFeature({
+  name: "density",
+  state: { initial: "cozy", rowsEffect: "none" },
+  api: (ctx) => ({ set: (next: string) => ctx.setState(next) }),
+});
+const SortButton = (props: { readonly header: HeaderApi }) => {
+  return (
+    <Show when={featureOf(props.header.table, sorting)}>
+      {(sorter) => <button class="sort" onClick={() => sorter().toggle(props.header.header.id)} />}
+    </Show>
+  );
+};
+const DensityButton = (props: { readonly cell: CellApi<string> }) => {
+  return (
+    <Show when={featureOf(props.cell.table, density)}>
+      {(api) => <button class="density" onClick={() => api().set("compact")} />}
+    </Show>
+  );
+};
+const slotColumns = defineColumns<User>()((col) => [col.key("name", { sortable: true, header: SortButton, cell: DensityButton })]);
+const userId = (user: User) => user.id;
+const FeatureSlots = (props: { readonly table: Table<User> }) => {
+  const view = createTableRows(props.table, () => people.slice(0, 1));
+  const groups = createHeaderGroups(props.table);
+  const visible = createVisibleColumns(props.table);
+  return (
+    <>
+      <For each={groups()[0]?.headers}>{(header) => <Header table={props.table} header={header} />}</For>
+      <For each={view().rows}>
+        {(row) => <For each={visible()}>{(column) => <Cell table={props.table} row={row} column={column} />}</For>}
+      </For>
+    </>
+  );
+};
+
+describe("featureOf in a slot component", () => {
+  it("calls the commands of built-in and custom features", () => {
+    const table = createRoot(() => createTable(defineTable<User>()({ getRowId: userId, columns: slotColumns, features: [sorting(), density()] })));
+    const { host } = mount(() => <FeatureSlots table={table} />);
+    get(host, "button.sort", HTMLButtonElement).click();
+    get(host, "button.density", HTMLButtonElement).click();
+    flush();
+    expect(table.getFeatureState("sorting")).toEqual([{ id: "name", desc: false }]);
+    expect(table.getFeatureState("density")).toBe("compact");
+  });
+
+  it("throws feature:missing while rendering when the table lacks the feature", () => {
+    const table = createRoot(() => createTable(defineTable<User>()({ getRowId: userId, columns: slotColumns, features: [sorting()] })));
+    const { host } = mount(() => (
+      <Errored fallback={(error) => <p>{String(error())}</p>}>
+        <FeatureSlots table={table} />
+      </Errored>
+    ));
+    expect(texts(host, "p")).toEqual([expect.stringContaining("Add density() to this table's features")]);
   });
 });
 
