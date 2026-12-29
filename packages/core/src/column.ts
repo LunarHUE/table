@@ -155,6 +155,11 @@ export function defineColumns<TRow>() {
  * Binds some of a component's props: `withProps(DateCell, { format: "short" })`
  * is a component that takes the rest, and may still override the bound ones.
  * It never reads a property of `Component`, so a client reference works.
+ *
+ * The new component doesn't have the parts `defineCell` attached to the
+ * original. Call `defineCell` last, as in
+ * `defineCell(withProps(SelectCell, { label: "Pick" }), selectable())`, or put
+ * `parts` on the column.
  */
 export function withProps<TProps extends object, TBound extends Partial<TProps>, TResult>(
   Component: (props: TProps) => TResult,

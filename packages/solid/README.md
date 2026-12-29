@@ -109,3 +109,8 @@ Each call returns frozen columns. Omitted slots keep their original components.
 The map checks column IDs and the props for `cell`, `header` and `footer`.
 Put `parts: [selectable()]` on a column to infer its selection controls.
 Direct slot assignments in core column options remain unchecked.
+
+`withProps` returns a new component without the parts `defineCell` attached to
+the original. Call `defineCell` last, as in
+`defineCell(withProps(SelectCell, { label: "Pick" }), selectable())`, or put
+`parts` on the column.

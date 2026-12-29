@@ -50,7 +50,12 @@ export type FooterApi<TValue, TRow = unknown, TPartApi = NoPartApi> = {
 const componentParts = new WeakMap<object, readonly AnyFeaturePart[]>();
 const noParts: readonly AnyFeaturePart[] = Object.freeze([]);
 
-/** Attaches feature parts to a slot component without reading or mutating any property on it. */
+/**
+ * Attaches feature parts to a slot component without reading or mutating any
+ * property on it. The parts belong to this exact component, so a wrapper such
+ * as the one `withProps` returns doesn't have them. Attach parts to the
+ * wrapper, or put `parts` on the column.
+ */
 export function attachParts<TComponent extends object>(component: TComponent, parts: readonly AnyFeaturePart[]): TComponent {
   componentParts.set(component, Object.freeze([...parts]));
   return component;

@@ -14,6 +14,9 @@ export type { CellApi, FooterApi, HeaderApi, NoPartApi };
  * component's prop. Returns the component itself, untouched; a second call
  * replaces the parts. It reads no property of the component, so a client
  * reference from a server component works.
+ *
+ * `withProps` returns a new component without the original's attached parts.
+ * Call `defineCell` last, or put `parts` on the column.
  */
 export function defineCell<TComponent extends (...args: never) => ReactNode>(
   component: TComponent,
