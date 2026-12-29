@@ -88,6 +88,8 @@ The package is compiled and tested with React Compiler (`zero "use no memo"`). D
 - For a row expander, install `expansion()` and read `cell.row.canExpand` and `cell.row.isExpanded`. Toggle with `featureOf(cell.table, expansion).toggle(cell.row.id)`. Render rows with `row.kind === "detail"` as one `<td colSpan={columns.length}>`.
 - Columns without a `cell` component render primitive values as text automatically.
 
+- For pinned columns, use `useHeaderGroups(table, { splitZones: true })` and `style={pinStyle(columns, header)}`, and `pinStyle(columns, column)` on body cells.
+
 ### 6. Accessibility (`@lunarhue/table-react/a11y`)
 - Put `aria-sort={ariaSort(dir)}` on the `<th>`, **not** on the `<button>` inside it.
 - Use `useRowLink(onNavigate)` for clickable rows — it automatically ignores modifier clicks, text selection drags, interactive descendants, and clicks bubbled through React portals (`isInteractiveEvent`). Still keep a real `<a>` in the row for open-in-new-tab.

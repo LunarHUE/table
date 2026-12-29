@@ -87,6 +87,33 @@ const total = view.orderedRows?.reduce((sum, row) => (row.kind === "data" ? sum 
 It includes detail rows, and is `undefined` with `remoteFiltering()` or
 `remotePagination()`, where the browser may have only some of the matching rows.
 
+## Pin columns
+
+`pinStyle` gives a cell of a column pinned with `columnLayout()` its CSS:
+`position: sticky` and an offset. It takes the shown columns, and a column or a
+header cell. With grouped headers, pass `splitZones: true` so a group's cell
+ends at the edge of a pinned zone.
+
+```tsx
+const headerGroups = useHeaderGroups(table, { splitZones: true });
+const columns = useVisibleColumns(table);
+
+{group.headers.map((header) => (
+  <th key={header.id} colSpan={header.colSpan} style={pinStyle(columns, header)}>
+    <Header table={table} header={header} rows={view.rows} />
+  </th>
+))}
+```
+
+The offsets add up the variables `columnSizeVars` puts on the container, so a
+resize moves pinned cells by changing one variable. Give every cell the same
+width as the offsets count on, `var(--col-<id>-size, 120px)`, and column ids
+that are valid in a CSS variable's name. `{ defaultWidth: 160 }` as the third
+argument changes the 120. The offsets are for left-to-right tables.
+
+A split group shows its label once per zone, and a screen reader reads it each
+time. Leave `splitZones` out if your pinned columns aren't in groups.
+
 ## Page with cursors
 
 For an API that returns cursors, install `remotePagination({ mode: "cursor" })`

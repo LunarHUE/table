@@ -97,6 +97,35 @@ With `remoteSorting()`, `createTableRequest` leaves out sorts by columns in
 them, so the sort comes back with the column. The server must still check which
 columns the user may read and sort by.
 
+## Pin columns
+
+`pinStyle` gives a cell of a column pinned with `columnLayout()` its CSS:
+`position: sticky` and an offset. It takes the shown columns, and a column or a
+header cell. With grouped headers, pass `splitZones: true` so a group's cell
+ends at the edge of a pinned zone.
+
+```tsx
+const headerGroups = createHeaderGroups(table, { splitZones: true });
+const columns = createVisibleColumns(table);
+
+<For each={group().headers} keyed={(header) => header.id}>
+  {(header) => (
+    <th colspan={header().colSpan} style={pinStyle(columns(), header())}>
+      <Header table={table} header={header()} rows={view().rows} />
+    </th>
+  )}
+</For>
+```
+
+The offsets add up the variables `columnSizeVars` puts on the container, so a
+resize moves pinned cells by changing one variable. Give every cell the same
+width as the offsets count on, `var(--col-<id>-size, 120px)`, and column ids
+that are valid in a CSS variable's name. `{ defaultWidth: 160 }` as the third
+argument changes the 120. The offsets are for left-to-right tables.
+
+A split group shows its label once per zone, and a screen reader reads it each
+time. Leave `splitZones` out if your pinned columns aren't in groups.
+
 ## Pass new references when data changes
 
 `createTableRows` caches rows by reference. When data changes, give it a new

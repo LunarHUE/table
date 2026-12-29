@@ -99,3 +99,39 @@ sort by and filter by.
 
 `resolveTableState` doesn't take `omitColumns`, so its request keeps sorts by
 omitted columns. Filter `request.sorting` yourself before you fetch with it.
+
+## Pin columns
+
+`columnLayout()` pins columns to the start or end, and `pinStyle` gives a
+pinned cell its CSS: `position: sticky` and the summed widths of the pinned
+columns between it and the table's edge. The sums read the variables that
+`columnSizeVars` sets, so a resize moves every pinned cell by changing one
+variable on the container.
+
+```ts
+const { visibleColumns } = store.getColumns();
+
+columnSizeVars(visibleColumns); // { "--col-name-size": "200px" }, for the container
+pinStyle(visibleColumns, column);
+// { position: "sticky", left: "calc(var(--col-name-size, 120px))" }
+```
+
+- Give each cell the width the offsets count on,
+  `width: var(--col-<id>-size, 120px)`. Pass `{ defaultWidth: 160 }` to change
+  the 120, and change it in your cells too.
+- Column ids become part of a CSS variable's name, so stick to letters, digits,
+  `-` and `_`.
+- `left` is the start edge, so the offsets are for left-to-right tables.
+- Background and `z-index` are up to your CSS.
+
+Each header cell has the `columnIds` it covers and their `zone`. A header group
+can cover pinned and unpinned columns at once. Its `zone` is then `undefined`
+and it can't stick. To end group cells at the edge of a zone, pass `splitZones`:
+
+```ts
+computeHeaderGroups(visibleColumns, store.def.columns.map((column) => column.id), { splitZones: true });
+```
+
+The adapters take the same option in `createHeaderGroups` and `useHeaderGroups`.
+A split group shows its label once per zone, and a screen reader reads it each
+time, so it's off by default.
