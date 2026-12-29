@@ -168,6 +168,7 @@ export {
   type ColumnView,
   type HeaderCell,
   type HeaderGroup,
+  type HeaderGroupsOptions,
 } from "./column-pipeline.js";
 export {
   attachParts,

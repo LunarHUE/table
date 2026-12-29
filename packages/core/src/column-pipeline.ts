@@ -38,6 +38,13 @@ export interface HeaderCell<TRow = unknown> {
   readonly group: string | undefined;
   /** The column's label or id, or the group's id. */
   readonly label: string;
+  /** The shown columns under the cell, in order. A cell over one column, or its placeholder, has that column's id. */
+  readonly columnIds: readonly string[];
+  /**
+   * The zone of the columns under the cell. Undefined for a group cell whose
+   * columns sit in more than one zone, which `splitZones` prevents.
+   */
+  readonly zone: ColumnZone | undefined;
   readonly colSpan: number;
   readonly rowSpan: number;
   /** The header row the cell sits in, from 0. */
@@ -55,6 +62,16 @@ export interface HeaderGroup<TRow = unknown> {
   readonly id: string;
   readonly depth: number;
   readonly headers: readonly HeaderCell<TRow>[];
+}
+
+/** What `computeHeaderGroups` takes besides the columns. */
+export interface HeaderGroupsOptions {
+  /**
+   * Ends a group cell where the zone changes, so each cell can be pinned with
+   * its columns. A group with columns in two zones then shows its label twice,
+   * and screen readers read both. Off by default.
+   */
+  readonly splitZones?: boolean | undefined;
 }
 
 /** What the column pipeline returns. */
@@ -79,23 +96,41 @@ const ZONES: readonly ColumnZone[] = ["start", "center", "end"];
 const cell = <TRow>(
   id: string,
   depth: number,
-  view: ColumnView<TRow> | undefined,
+  view: ColumnView<TRow>,
   group: string | undefined,
-  colSpan: number,
   rowSpan: number,
   isPlaceholder = false,
 ): HeaderCell<TRow> =>
   Object.freeze({
     id,
-    columnId: view?.id,
+    columnId: view.id,
     group,
-    label: view ? (view.label ?? view.id) : (group ?? ""),
-    colSpan,
+    label: view.label ?? view.id,
+    columnIds: Object.freeze([view.id]),
+    zone: view.zone,
+    colSpan: 1,
     rowSpan,
     depth,
     isPlaceholder,
     column: view,
   });
+
+const groupCell = <TRow>(id: string, group: string, covered: readonly ColumnView<TRow>[]): HeaderCell<TRow> => {
+  const zone = covered[0]?.zone;
+  return Object.freeze({
+    id,
+    columnId: undefined,
+    group,
+    label: group,
+    columnIds: Object.freeze(covered.map((view) => view.id)),
+    zone: covered.every((view) => view.zone === zone) ? zone : undefined,
+    colSpan: covered.length,
+    rowSpan: 1,
+    depth: 0,
+    isPlaceholder: false,
+    column: undefined,
+  });
+};
 
 /**
  * Makes the ids of cells that can't use a column's own id. Column and group
@@ -117,7 +152,8 @@ const cellIdMaker = (columnIds: readonly string[]) => {
  * neighbouring columns in the same group, spanning the run, and the cell of
  * each ungrouped column with `rowSpan: 2`. Row 1 has the cells of the
  * grouped columns, and a placeholder under each ungrouped column, so both
- * rows cover every column.
+ * rows cover every column. A run goes on across a zone's edge, unless
+ * `splitZones` is set.
  *
  * Pass the id of every column the table has as `columnIds`, shown or not.
  * Otherwise a column that appears later could take the id a group cell had,
@@ -126,11 +162,12 @@ const cellIdMaker = (columnIds: readonly string[]) => {
 export function computeHeaderGroups<TRow>(
   columns: readonly ColumnView<TRow>[],
   columnIds: readonly string[] = columns.map((view) => view.id),
+  options?: HeaderGroupsOptions,
 ): readonly HeaderGroup<TRow>[] {
   const row = (depth: number, headers: HeaderCell<TRow>[]): HeaderGroup<TRow> =>
     Object.freeze({ id: `header-${depth}`, depth, headers: Object.freeze(headers) });
   if (!columns.some((view) => view.group !== undefined)) {
-    return Object.freeze([row(0, columns.map((view) => cell(view.id, 0, view, undefined, 1, 1)))]);
+    return Object.freeze([row(0, columns.map((view) => cell(view.id, 0, view, undefined, 1)))]);
   }
   const makeId = cellIdMaker(columnIds);
   const top: HeaderCell<TRow>[] = [];
@@ -140,18 +177,19 @@ export function computeHeaderGroups<TRow>(
     if (!first) break;
     const { group } = first;
     if (group === undefined) {
-      top.push(cell(first.id, 0, first, undefined, 1, 2));
-      leaves.push(cell(makeId(first.id), 1, first, undefined, 1, 1, true));
+      top.push(cell(first.id, 0, first, undefined, 2));
+      leaves.push(cell(makeId(first.id), 1, first, undefined, 1, true));
       i++;
       continue;
     }
-    let span = 0;
+    const start = i;
     for (let view = columns[i]; view?.group === group; view = columns[++i]) {
-      leaves.push(cell(view.id, 1, view, group, 1, 1));
-      span++;
+      if (options?.splitZones && view.zone !== first.zone) break;
+      leaves.push(cell(view.id, 1, view, group, 1));
     }
-    // A group split by a zone or another column shows twice, so the first column names the cell.
-    top.push(cell(makeId(group, first.id), 0, undefined, group, span, 1));
+    // A group has several cells when another column sits between its columns,
+    // or when `splitZones` cuts it at a zone's edge, so the first column names the cell.
+    top.push(groupCell(makeId(group, first.id), group, columns.slice(start, i)));
   }
   return Object.freeze([row(0, top), row(1, leaves)]);
 }
