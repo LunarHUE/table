@@ -1,12 +1,14 @@
-import { createRoot, createSignal, flush, runWithOwner } from "solid-js";
+import { createRoot, createSignal, createStore, flush, runWithOwner } from "solid-js";
 import { describe, expect, it } from "vitest";
 import { createTableBinding } from "./binding.js";
 import {
   columnLayout,
+  createColumnState,
   createFeatureState,
   createFilterDraft,
   createTable,
   createTableRequest,
+  createTableRows,
   defineStateAdapter,
   defineTable,
   filtering,
@@ -384,6 +386,93 @@ describe("createTableBinding", () => {
       expect(filters()).toEqual(both);
       expect(table.filtering.get()).toEqual(both);
       dispose();
+    });
+  });
+
+  describe("when extra comes from a Solid store", () => {
+    interface Item {
+      readonly id: string;
+      readonly n: number;
+    }
+    interface Extra {
+      defaultSort: { id: string; desc: boolean }[];
+      filters: { range: { min: number } };
+    }
+    const items: readonly Item[] = [1, 2, 3].map((n) => ({ id: String(n), n }));
+    const itemsTable = defineTable<Item>()({
+      getRowId: (item) => item.id,
+      columns: (col) => [col.key("n", { sortable: true })],
+      features: [
+        sorting(),
+        filtering({
+          initial: { range: { min: 0 } },
+          rows: (row: Item, filters: Extra["filters"]) => row.n >= filters.range.min,
+        }),
+      ],
+    });
+    const fromExtra = defineStateAdapter({
+      features: ["sorting", "filtering"] as const,
+      parse: (_input: null, extra: Extra) => ({ sorting: extra.defaultSort, filtering: extra.filters }),
+      serialize: (state) => JSON.stringify(state),
+    });
+
+    const forms: readonly (readonly [string, (extra: Extra) => Extra | (() => Extra)])[] = [
+      ["an accessor", (extra) => () => extra],
+      ["an accessor that spreads the store", (extra) => () => ({ ...extra })],
+      ["the store itself", (extra) => extra],
+    ];
+
+    it.each(forms)("follows nested changes made in place through %s", (_name, toExtra) => {
+      createRoot((dispose) => {
+        const writes: string[] = [];
+        const [store, setStore] = createStore<{ extra: Extra }>({
+          extra: { defaultSort: [{ id: "n", desc: false }], filters: { range: { min: 0 } } },
+        });
+        const { bind, state } = createTableBinding(itemsTable, fromExtra, {
+          input: null,
+          extra: toExtra(store.extra),
+          onWrite: (output) => writes.push(output),
+        });
+        const table = createTable(itemsTable, () => ({ bind: bind() }));
+        const view = createTableRows(table, () => items);
+        const shown = () => view().rows.map((row) => row.original.n);
+        const direction = createColumnState(table, "n", sorting);
+        const change = (edit: (extra: Extra) => void) => {
+          runWithOwner(null, () => setStore((draft) => edit(draft.extra)));
+          flush();
+        };
+        flush();
+        expect(shown()).toEqual([1, 2, 3]);
+        expect(direction()).toBe("asc");
+
+        change((extra) => {
+          for (const sort of extra.defaultSort) sort.desc = true;
+        });
+        expect(shown()).toEqual([3, 2, 1]);
+        expect(direction()).toBe("desc");
+
+        change((extra) => {
+          extra.filters.range.min = 2;
+        });
+        expect(shown()).toEqual([3, 2]);
+
+        // A second change to the same object starts from a snapshot, not the store's own value.
+        change((extra) => {
+          extra.filters.range.min = 3;
+        });
+        expect(shown()).toEqual([3]);
+        expect(state().filtering).toEqual({ range: { min: 3 } });
+
+        const before = bind();
+        change((extra) => {
+          extra.filters.range = { min: 3 };
+        });
+        expect(bind().filtering).toBe(before.filtering);
+
+        table.sorting.clear();
+        expect(writes).toEqual([JSON.stringify({ sorting: [], filtering: { range: { min: 3 } } })]);
+        dispose();
+      });
     });
   });
 
