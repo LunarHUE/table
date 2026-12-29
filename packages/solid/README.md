@@ -28,7 +28,9 @@ function Users(props: { users: readonly User[] }) {
           <For each={headerGroups()}>
             {(group) => (
               <tr>
-                <For each={group.headers}>{(header) => <th><Header table={table} header={header} rows={view().rows} /></th>}</For>
+                <For each={group.headers} keyed={(header) => header.id}>
+                  {(header) => <th><Header table={table} header={header()} rows={view().rows} /></th>}
+                </For>
               </tr>
             )}
           </For>
@@ -37,7 +39,9 @@ function Users(props: { users: readonly User[] }) {
           <For each={view().rows}>
             {(row) => (
               <tr>
-                <For each={columns()}>{(column) => <td><Cell table={table} row={row} column={column} /></td>}</For>
+                <For each={columns()} keyed={(column) => column.id}>
+                  {(column) => <td><Cell table={table} row={row} column={column()} /></td>}
+                </For>
               </tr>
             )}
           </For>
@@ -48,6 +52,10 @@ function Users(props: { users: readonly User[] }) {
   );
 }
 ```
+
+Key the column and header loops by `id`. Layout changes such as hiding a
+column produce new column objects, and a plain `<For>` keys by object
+identity, so it would remount every cell and lose its DOM state.
 
 Cell components take one prop, `cell`, and read it without destructuring:
 `props.cell.value`. Attach a feature's part with `defineCell` to get its
