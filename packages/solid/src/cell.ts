@@ -15,7 +15,7 @@ import {
   type Table,
 } from "@lunarhue/table-core";
 import { dynamic } from "@solidjs/web";
-import { createComponent, createMemo, untrack, type Accessor, type Component, type Element as SolidElement } from "solid-js";
+import { createComponent, createMemo, merge, untrack, type Accessor, type Component, type Element as SolidElement } from "solid-js";
 import { createSelectAll, type SelectionTable } from "./controls.js";
 import { derived, type AnyTable } from "./store.js";
 import { createRowState, createTableMeta } from "./table.js";
@@ -41,6 +41,21 @@ export type { CellApi, FooterApi, HeaderApi, NoPartApi };
  */
 export function defineCell<C extends (props: never) => unknown>(Component: C, ...attached: readonly AnyFeaturePart[]): C {
   return attachParts(Component, attached);
+}
+
+/**
+ * Binds some of a component's props: `withProps(DateCell, { format: "short" })`
+ * is a component that takes the rest, and may still override the bound ones.
+ * The props it is given stay reactive.
+ */
+export function withProps<TProps extends object, TBound extends Partial<TProps>, TResult>(
+  Component: (props: TProps) => TResult,
+  bound: TBound,
+): (props: Omit<TProps, keyof TBound> & Partial<TBound>) => TResult {
+  // Core's version spreads the props, which reads each getter once and freezes its value. `merge` keeps the getters.
+  // The bound props fill in what `props` leaves out, which TypeScript can't follow through `Omit`.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  return (props) => Component(merge(bound, props) as unknown as TProps);
 }
 
 /** The slot component a column names, as Solid calls it. Columns type their slots `unknown`, since core knows no framework. */
