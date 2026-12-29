@@ -62,6 +62,22 @@ describe("createCells", () => {
     expect(listener).not.toHaveBeenCalled();
   });
 
+  it("wakes an `always` listener whose cell changed back, but not one whose cell never changed", () => {
+    const [replace, listen, flush, batch] = createCells();
+    const cell = createCell(0);
+    const listener = vi.fn<() => void>();
+    listen(cell, listener, true);
+    replace(cell, 0);
+    flush();
+    expect(listener).not.toHaveBeenCalled();
+    batch(() => {
+      replace(cell, 1);
+      replace(cell, 0);
+    });
+    flush();
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
   it("holds listeners until the outermost batch returns", () => {
     const [replace, listen, , batch] = createCells();
     const a = createCell(0);

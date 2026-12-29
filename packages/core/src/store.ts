@@ -359,7 +359,9 @@ function run(def: AnyTableDef, options: Options) {
   const subscribeKeyed = (name: string, key: string, listener: () => void) => {
     const entry = keyedOf(name);
     // One slice listener per keyed feature re-reads the keys that have listeners.
-    if (entry.count++ === 0) entry.off = coordinator.subscribe(name, entry.store.notifyAll);
+    // It always wakes: a key added mid-batch holds the slice as it was then, so
+    // it needs the re-read even when the batch puts the slice back.
+    if (entry.count++ === 0) entry.off = coordinator.subscribe(name, entry.store.notifyAll, true);
     const unlisten = entry.store.subscribe(key, listener);
     let active = true;
     return () => {

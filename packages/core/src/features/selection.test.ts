@@ -72,6 +72,25 @@ describe("multi mode", () => {
     expect(store.getFeatureState("selection")).toEqual(ids("b"));
   });
 
+  it("wakes a row added mid-batch when the batch puts the empty selection back", () => {
+    const store = make();
+    const rowA = vi.fn<() => void>();
+    const rowB = vi.fn<() => void>();
+    store.subscribeKeyed("selection", "b", rowB);
+    const before = store.getFeatureState("selection");
+    store.batch(() => {
+      store.selection.toggle("a");
+      store.subscribeKeyed("selection", "a", rowA);
+      expect(store.getKeyedState("selection", "a")).toBe(true);
+      store.selection.toggle("a");
+    });
+    // The same object, so nothing that compares slices sees a change.
+    expect(store.getFeatureState("selection")).toBe(before);
+    expect(store.getKeyedState("selection", "a")).toBe(false);
+    expect(rowA).toHaveBeenCalledTimes(1);
+    expect(rowB).not.toHaveBeenCalled();
+  });
+
   it("selects all matching rows and toggles exceptions out and back in", () => {
     const store = make();
     store.selection.toggle("a");
