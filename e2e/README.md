@@ -178,7 +178,7 @@ spec is skipped, and the reason shows in the run's list of skips.
 
 | Capability | Lacked by | Why |
 | --- | --- | --- |
-| `a11yHelpers` | `solid2` | `useRowLink` and `useRovingTabIndex` live in `@lunarhue/table-react/a11y`. The Solid adapter has no a11y entry. |
+| `a11yHelpers` | `solid2` | `useRowLink` and `useRovingTabIndex` live in `@lunarhue/table-react/a11y`. `@lunarhue/table-solid/a11y` has neither. |
 | `generatedIds` | `react16`, `react17` | React before 18 has no `useId`. The adapter's fallback counts ids on each side, so the server's ids and the client's differ, and the roving grid's keys spec skips. |
 
 Use a capability for something the major can't do. A spec that should pass

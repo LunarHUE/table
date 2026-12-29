@@ -49,7 +49,7 @@ export type Browser = "chromium" | "firefox" | "webkit";
 const noUseId =
   "React before 18 has no useId. The adapter's fallback counts ids on each side, so the server's and the client's differ.";
 
-const noA11y = "@lunarhue/table-solid has no a11y entry. useRowLink and useRovingTabIndex are React-only.";
+const noA11y = "@lunarhue/table-solid/a11y has no row links or roving grid. useRowLink and useRovingTabIndex are React-only.";
 
 /** Every framework major with an app. Adding one is a new app in `apps/` and one entry here. */
 export const frameworks: readonly Framework[] = [
