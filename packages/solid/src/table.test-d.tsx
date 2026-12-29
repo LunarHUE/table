@@ -21,6 +21,10 @@ import {
   remoteSorting,
   selectable,
   selection,
+  sorting,
+  type AnyColumnView,
+  type AnyTable,
+  type AnyTableDef,
   type CellApi,
   type FooterApi,
   type HeaderApi,
@@ -31,6 +35,8 @@ import {
   type SelectionHeaderApi,
   type SelectionSummary,
   type RequestOf,
+  type RowOf,
+  type SortingApi,
   type StateOf,
   type Table,
   type TableRowsView,
@@ -111,6 +117,21 @@ function DataTable<TRow>(props: { readonly table: Table<TRow>; readonly data: re
   );
 }
 
+/** One wrapper for any definition, with the row type taken from it. */
+function DefTable<TDef extends AnyTableDef>(props: { readonly def: TDef; readonly data: readonly RowOf<TDef>[] }) {
+  const table = createTable(props.def);
+  const view = createTableRows(table, () => props.data, () => ({ totalCount: props.data.length }));
+  expectTypeOf(view).toEqualTypeOf<Accessor<TableRowsView<RowOf<TDef>>>>();
+  // @ts-expect-error The data must be the definition's rows.
+  createTableRows(table, () => [{ id: "x" }]);
+  return null;
+}
+
+/** A helper two tables of different rows share. */
+function SortButtons(props: { readonly table: AnyTable & { readonly sorting: SortingApi }; readonly columns: readonly AnyColumnView[] }) {
+  return <For each={props.columns}>{(column) => <button onClick={() => props.table.sorting.toggle(column.id)}>{column.label}</button>}</For>;
+}
+
 describe("slot components", () => {
   it("types the cell and header APIs", () => {
     expectTypeOf(SelectCell).toEqualTypeOf<(props: { readonly cell: CellApi<unknown, unknown, SelectionCellApi> }) => SolidElement>();
@@ -123,6 +144,26 @@ describe("slot components", () => {
     expectTypeOf(<DataTable table={table} data={[] as User[]} />).not.toBeAny();
     // @ts-expect-error The data must be the table's rows.
     void (<DataTable table={table} data={[{ id: "x" }]} />);
+  });
+
+  it("compiles a wrapper generic over the definition", () => {
+    expectTypeOf(<DefTable def={def} data={[] as User[]} />).not.toBeAny();
+    // @ts-expect-error The data must be the definition's rows.
+    void (<DefTable def={def} data={[{ id: "x" }]} />);
+  });
+
+  it("shares a helper across tables of different rows", () => {
+    const users = createTable(def);
+    const orders = createTable(
+      defineTable<{ readonly total: number }>()({
+        getRowId: (order) => String(order.total),
+        columns: (col) => [col.key("total", { sortable: true })],
+        features: [sorting()],
+      }),
+    );
+    expectTypeOf(createVisibleColumns(users)()).not.toEqualTypeOf(createVisibleColumns(orders)());
+    void (<SortButtons table={users} columns={createVisibleColumns(users)()} />);
+    void (<SortButtons table={orders} columns={createVisibleColumns(orders)()} />);
   });
 });
 
