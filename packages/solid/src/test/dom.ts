@@ -43,6 +43,11 @@ export async function settle(): Promise<void> {
   flush();
 }
 
+/** Runs every microtask a settled fetch queues, and the flushes between them. */
+export async function land(): Promise<void> {
+  for (let i = 0; i < 8; i++) await settle();
+}
+
 /** The element matching `selector` in `host`, of type `type`, or a failed test. */
 export function get<T extends Element>(host: ParentNode, selector: string, type: abstract new () => T): T {
   const element = host.querySelector(selector);

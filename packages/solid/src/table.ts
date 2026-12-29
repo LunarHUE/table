@@ -241,6 +241,17 @@ export function createTableRequest<TDef extends AnyTableDef>(table: Table<RowOf<
   return reader(store, store.getRequest, store.getServerRequest, store.subscribeRequest) as Accessor<RequestOf<TDef>>;
 }
 
+/**
+ * `createTableRequest`'s value as a string, for keying a fetch: what
+ * `table.getRequestKey()` returns. It changes only when a value in the
+ * request does. Return it with the rows and pass it to `createTableRows` as
+ * `requestKey`, and `isStale` tells when the rows answer an older request.
+ */
+export function createTableRequestKey(table: AnyTable): Accessor<string> {
+  const store = storeOf(table);
+  return reader(store, store.getRequestKey, store.getServerRequestKey, store.subscribeRequest);
+}
+
 const columnsOf = (table: AnyTable): Accessor<ColumnPipelineResult<unknown>> => {
   const store = storeOf(table);
   return reader(store, store.getColumns, store.getServerColumns, store.subscribeColumns);
