@@ -4,6 +4,8 @@ import { defineTable, type StateOf } from "./define-table.js";
 import { defineFeature } from "./feature.js";
 import { makeDef, seen, sorting, stageRuns, users, type PageState, type User } from "./fixtures/table.js";
 import { problem } from "./problem.js";
+import { remoteFiltering, remotePagination } from "./index.js";
+import { resolveTableState } from "./state-adapter.js";
 import { createTableStore, stableStringify } from "./store.js";
 
 /** A value in an external store, with spies on the binding. */
@@ -60,6 +62,49 @@ describe("stableStringify", () => {
     expect(stableStringify({ a: undefined, b: [undefined] })).toBe('{"b":[null]}');
     expect(stableStringify(undefined)).toBe("null");
     expect(stableStringify("x")).toBe('"x"');
+  });
+
+  it("writes what JSON writes for values with toJSON", () => {
+    const at = new Date("2026-01-01T00:00:00.000Z");
+    const keyed = { toJSON: (key: string) => ({ z: key, a: at }) };
+    const value = { at, bad: new Date(Number.NaN), gone: { toJSON: () => undefined }, list: [at, keyed] };
+    expect(stableStringify(at)).toBe(JSON.stringify(at));
+    expect(stableStringify(value)).toBe(
+      '{"at":"2026-01-01T00:00:00.000Z","bad":null,"list":["2026-01-01T00:00:00.000Z",{"a":"2026-01-01T00:00:00.000Z","z":"1"}]}',
+    );
+    expect(JSON.parse(stableStringify(value))).toEqual(JSON.parse(JSON.stringify(value)));
+    expect(stableStringify(keyed)).toBe('{"a":"2026-01-01T00:00:00.000Z","z":""}');
+  });
+});
+
+describe("Date filters", () => {
+  const jan = new Date("2026-01-01T00:00:00.000Z");
+  const feb = new Date("2026-02-01T00:00:00.000Z");
+  const dated = defineTable<User>()({
+    getRowId: (row) => row.id,
+    columns: def.columns,
+    features: [remoteFiltering<{ q: string; from: Date }>({ initial: { q: "", from: jan } }), remotePagination({ sizes: [10] })],
+  });
+
+  it("updates the request and its key when only a Date changes", () => {
+    const store = createTableStore(dated);
+    const before = store.getRequestKey();
+    expect(before).toContain('"from":"2026-01-01T00:00:00.000Z"');
+    expect(resolveTableState(dated).requestKey).toBe(before);
+    store.filtering.set("from", feb);
+    expect(store.getRequest().filtering.from).toEqual(feb);
+    expect(store.getRequestKey()).toContain('"from":"2026-02-01T00:00:00.000Z"');
+  });
+
+  it("goes back to the first page when an owner changes a Date, not when it hands over an equal one", () => {
+    const filtering = external({ q: "", from: jan });
+    const store = createTableStore(dated, { bind: { filtering: filtering.binding } });
+    store.subscribeState(() => {});
+    store.pagination.setPage(3);
+    filtering.push({ q: "", from: new Date(jan) });
+    expect(store.getFeatureState("pagination").pageIndex).toBe(3);
+    filtering.push({ q: "", from: feb });
+    expect(store.getFeatureState("pagination").pageIndex).toBe(0);
   });
 });
 

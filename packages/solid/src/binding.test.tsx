@@ -118,6 +118,18 @@ const invalidWrites: readonly (readonly [
   ["a duplicate hidden column", (table) => table.visibility.setHidden(["name", "name"]), "visibility", { hidden: ["name"] }],
 ];
 
+const datedTable = defineTable<User>()({
+  getRowId: (u) => u.id,
+  columns: (col) => [col.key("name", { label: "Name" })],
+  features: [remoteFiltering<{ readonly from: Date }>({ initial: { from: new Date(0) } })],
+});
+
+const datedUrl = defineStateAdapter({
+  features: ["filtering"] as const,
+  parse: (from: string) => ({ filtering: { from: new Date(from) } }),
+  serialize: (state) => (state.filtering?.from instanceof Date ? state.filtering.from.toISOString() : ""),
+});
+
 describe("createTableBinding", () => {
   it.each(invalidWrites)("serializes normalized state after %s", (_label, write, feature, expected) => {
     createRoot((dispose) => {
@@ -130,6 +142,32 @@ describe("createTableBinding", () => {
       expect(written).toEqual([expected]);
       dispose();
     });
+  });
+
+  it("passes on a filter write or an input change that only moves a Date", () => {
+    const { dispose, from, request, setFrom, table } = createRoot((disposeRoot) => {
+      const [input, setInput] = createSignal("2026-01-01T00:00:00.000Z");
+      const { bind } = createTableBinding(datedTable, datedUrl, {
+        input,
+        onWrite(next) {
+          setInput(next);
+        },
+      });
+      const dated = createTable(datedTable, () => ({ bind: bind() }));
+      return { dispose: disposeRoot, from: input, request: createTableRequest(dated), setFrom: setInput, table: dated };
+    });
+    flush();
+    expect(request().filtering.from).toEqual(new Date("2026-01-01T00:00:00.000Z"));
+
+    setFrom("2026-02-01T00:00:00.000Z");
+    flush();
+    expect(request().filtering.from).toEqual(new Date("2026-02-01T00:00:00.000Z"));
+
+    table.filtering.set("from", new Date("2026-03-01T00:00:00.000Z"));
+    flush();
+    expect(from()).toBe("2026-03-01T00:00:00.000Z");
+    expect(request().filtering.from).toEqual(new Date("2026-03-01T00:00:00.000Z"));
+    dispose();
   });
 
   it("syncs reactively with a signal source and emits atomic filter + page reset writes", () => {

@@ -190,6 +190,36 @@ const invalidWrites: readonly (readonly [
   ["a duplicate hidden column", (table) => table.visibility.setHidden(["name", "name"]), "visibility", { hidden: ["name"] }],
 ];
 
+const datedTable = defineTable<User>()({
+  getRowId: (u) => u.id,
+  columns: (col) => [col.key("name", { label: "Name" })],
+  features: [remoteFiltering<{ readonly from: Date }>({ initial: { from: new Date(0) } })],
+});
+
+const datedUrl = defineStateAdapter({
+  features: ["filtering"] as const,
+  parse: (from: string) => ({ filtering: { from: new Date(from) } }),
+  serialize: (state) => (state.filtering?.from instanceof Date ? state.filtering.from.toISOString() : ""),
+});
+
+function DatedApp() {
+  const [from, setFrom] = useState("2026-01-01T00:00:00.000Z");
+  const { bind } = useTableBinding(datedTable, datedUrl, { input: from, onWrite: setFrom });
+  const table = useTable(datedTable, { bind });
+  const request = useTableRequest(table);
+  return (
+    <div>
+      <button type="button" onClick={() => setFrom("2026-02-01T00:00:00.000Z")}>
+        navigate
+      </button>
+      <button type="button" onClick={() => table.filtering.set("from", new Date("2026-03-01T00:00:00.000Z"))}>
+        write
+      </button>
+      <span data-testid="from">{request.filtering.from.toISOString()}</span>
+    </div>
+  );
+}
+
 describe("useTableBinding", () => {
   it.each(invalidWrites)("serializes normalized state after %s", (_label, write, feature, expected) => {
     const written: unknown[] = [];
@@ -208,6 +238,15 @@ describe("useTableBinding", () => {
     render(<App />);
     fireEvent.click(screen.getByText("write"));
     expect(written).toEqual([expected]);
+  });
+
+  it("passes on a filter write or an input change that only moves a Date", () => {
+    render(<DatedApp />);
+    expect(screen.getByTestId("from").textContent).toBe("2026-01-01T00:00:00.000Z");
+    fireEvent.click(screen.getByText("navigate"));
+    expect(screen.getByTestId("from").textContent).toBe("2026-02-01T00:00:00.000Z");
+    fireEvent.click(screen.getByText("write"));
+    expect(screen.getByTestId("from").textContent).toBe("2026-03-01T00:00:00.000Z");
   });
 
   it("hydrates from searchParams matching appTableUrl.resolve and sends atomic filter + page reset in one onWrite", () => {
