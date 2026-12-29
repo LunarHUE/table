@@ -22,7 +22,8 @@ export type SortDir = "asc" | "desc" | false;
 /**
  * Compares two column values. `a` and `b` are never null, undefined or
  * NaN: `sorting` places those itself, by its `nulls` option. Return a
- * negative number when `a` comes first in ascending order.
+ * negative number when `a` comes first in ascending order. A `compare` on
+ * `col.key` or `col.accessor` does the same with typed values.
  */
 export type SortComparator = (a: unknown, b: unknown, rowA: RowLike, rowB: RowLike) => number;
 
@@ -38,7 +39,7 @@ export interface RemoteSortingOptions {
 export interface SortingOptions extends RemoteSortingOptions {
   /** Where rows with a null, undefined or NaN value go, in either direction. Defaults to `"last"`. */
   readonly nulls?: "first" | "last";
-  /** Comparators by column id, in place of the built-in one. */
+  /** Comparators by column id, in place of the built-in one. A column's own `compare` wins over its entry here, and types its values. */
   readonly comparators?: Readonly<Record<string, SortComparator>>;
 }
 
@@ -168,8 +169,11 @@ interface Group {
   readonly values: readonly unknown[];
 }
 
-/** The column's own comparator, or the built-in one. */
-const comparatorFor = (comparators: SortingOptions["comparators"], id: string): SortComparator => {
+/** The column's own `compare`, its entry in `comparators`, or the built-in comparator. */
+const comparatorFor = (comparators: SortingOptions["comparators"], id: string, column: ColumnInfo | undefined): SortComparator => {
+  const compare = column?.compare;
+  // A column's `compare` takes no rows, so don't pass it any.
+  if (compare) return (a, b) => compare(a, b);
   // A column id can match a name every object inherits, such as "constructor", and that isn't a comparator.
   if (!comparators || !Object.prototype.hasOwnProperty.call(comparators, id)) return compareValues;
   return comparators[id] ?? compareValues;
@@ -179,11 +183,14 @@ const sortRows = (rows: readonly RowLike[], ctx: RowStageContext<SortingState, S
   const { state: sort, options, columns } = ctx;
   if (sort.length === 0) return rows;
   const missingSign = options?.nulls === "first" ? -1 : 1;
-  const keys = sort.map((entry) => ({
-    sign: entry.desc ? -1 : 1,
-    read: valueReader(columns.find((column) => column.id === entry.id)),
-    compare: comparatorFor(options?.comparators, entry.id),
-  }));
+  const keys = sort.map((entry) => {
+    const column = columns.find((item) => item.id === entry.id);
+    return {
+      sign: entry.desc ? -1 : 1,
+      read: valueReader(column),
+      compare: comparatorFor(options?.comparators, entry.id, column),
+    };
+  });
   const lead: RowLike[] = [];
   const groups: Group[] = [];
   for (const row of rows) {
