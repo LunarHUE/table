@@ -36,6 +36,7 @@ export {
   type StatePatch,
   type StateUpdater,
 } from "./bindings.js";
+export { createStorageBinding, type StorageBindingOptions, type StorageLike } from "./storage-binding.js";
 export {
   defineStateAdapter,
   resolveTableState,

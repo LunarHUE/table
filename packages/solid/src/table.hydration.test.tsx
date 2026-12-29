@@ -1,7 +1,7 @@
 import { hydrate } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { settle, texts } from "./test/dom.js";
-import { serverMarkup, SortedNames, sortedTable, type Sorting } from "./test/hydration.js";
+import { serverMarkup, SortedNames, sortedTable, storedTable, type Sorting } from "./test/hydration.js";
 
 const cleanups: (() => void)[] = [];
 
@@ -14,9 +14,8 @@ afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
 });
 
-/** Hydrates the server's markup over a client sort of `sort`. */
-function start(sort: Sorting) {
-  const { table, listeners } = sortedTable(() => sort);
+/** Hydrates the server's markup over `table`. */
+function hydrateOver(table: ReturnType<typeof storedTable>) {
   const host = document.createElement("div");
   host.innerHTML = serverMarkup;
   document.body.append(host);
@@ -26,7 +25,13 @@ function start(sort: Sorting) {
     dispose();
     host.remove();
   });
-  return { table, listeners, host, items, dispose };
+  return { host, items, dispose };
+}
+
+/** Hydrates the server's markup over a client sort of `sort`. */
+function start(sort: Sorting) {
+  const { table, listeners } = sortedTable(() => sort);
+  return { table, listeners, ...hydrateOver(table) };
 }
 
 describe("hydration", () => {
@@ -45,6 +50,22 @@ describe("hydration", () => {
     table.sorting.set("name", "desc");
     await settle();
     expect(texts(host, "li")).toEqual(["Cal", "Bea", "Ada"]);
+  });
+
+  it("moves from a storage binding's fallback to the saved state, and saves later sorts", async () => {
+    const key = "test:sorting";
+    localStorage.setItem(key, '[{"id":"name","desc":true}]');
+    cleanups.push(() => localStorage.removeItem(key));
+    const table = storedTable(key);
+    const { host } = hydrateOver(table);
+    expect(texts(host, "li")).toEqual(["Ada", "Bea", "Cal"]);
+    await settle();
+    expect(texts(host, "li")).toEqual(["Cal", "Bea", "Ada"]);
+
+    table.sorting.set("name", "asc");
+    await settle();
+    expect(texts(host, "li")).toEqual(["Ada", "Bea", "Cal"]);
+    expect(localStorage.getItem(key)).toBe('[{"id":"name","desc":false}]');
   });
 
   it("keeps the server's elements when the client's state matches", async () => {
