@@ -114,6 +114,49 @@ feature is optional, check for it with `hasFeature(table, sorting)`, which
 narrows `table` to have `table.sorting`, and leave the control out when it
 returns false.
 
+## Expand rows
+
+Install `expansion()` and draw rows of kind `"detail"` across all the columns:
+
+```tsx
+interface ExpandCellProps {
+  readonly cell: CellApi<unknown, Order>
+}
+
+function ExpandCell({ cell }: ExpandCellProps) {
+  const { toggle } = featureOf(cell.table, expansion)
+  if (!cell.row.canExpand) return null
+  return (
+    <button aria-expanded={cell.row.isExpanded} onClick={() => toggle(cell.row.id)}>
+      Details
+    </button>
+  )
+}
+
+const ordersTable = defineTable<Order>()({
+  getRowId: (order) => order.id,
+  columns: (col) => [col.custom("expand", { cell: ExpandCell }), col.key("number")],
+  features: [expansion({ canExpand: (order: Order) => order.timeline.length > 0 })],
+})
+
+// In the table body, with `view` from `useTableRows` and `columns` from `useVisibleColumns`:
+{view.rows.map((row) =>
+  row.kind === "detail" ? (
+    <tr key={row.id}>
+      <td colSpan={columns.length}><Timeline order={row.original} /></td>
+    </tr>
+  ) : (
+    <OrderRow key={row.id} table={table} row={row} />
+  ),
+)}
+```
+
+A toggle changes the toggled row's object and no other, so a memoized `OrderRow`
+renders again only for that row. Outside the row list,
+`useRowState(table, id, expansion)` says whether an id is expanded and wakes
+only when that changes. The options and commands are in the
+[`@lunarhue/table-core` README](https://github.com/LunarHUE/table/tree/main/packages/core#expand-rows).
+
 ## Share columns across views
 
 Keep accessors and sorting in a plain TypeScript module with `defineColumns`.
