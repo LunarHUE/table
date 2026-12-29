@@ -628,3 +628,46 @@ describe("toggles on a controlled slice", () => {
     expect(state.hidden).toEqual([]);
   });
 });
+
+describe("columnLayout.replace", () => {
+  const next: Layout = { hidden: ["email"], order: ["age", "name"], pinned: { start: ["age"], end: [] }, sizes: { name: 120 } };
+
+  it("replaces every field in one update, and resets back", () => {
+    const table = makeLayout({ hidden: ["name"], order: [], pinned: { start: [], end: ["age"] }, sizes: { email: 50 } });
+    const listener = vi.fn<() => void>();
+    table.subscribeColumns(listener);
+    table.columnLayout.replace(next);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(table.getState().columnLayout).toBe(next);
+    expect(shown(table)).toEqual(["age", "name"]);
+    table.columnLayout.reset();
+    expect(shown(table)).toEqual(["email", "age"]);
+  });
+
+  it("gives a controlled owner one normalized write", () => {
+    let state: Layout = { hidden: [], order: [], pinned: { start: [], end: [] }, sizes: {} };
+    const onStateChange = vi.fn<(updater: (prev: Layout) => Layout) => void>((updater) => {
+      state = updater(state);
+    });
+    const table = createTableStore(
+      defineTable<User>()({ getRowId: (row) => row.id, columns, features: [columnLayout()] }),
+      { bind: { columnLayout: { kind: "controlled", state, onStateChange } } },
+    );
+    table.columnLayout.replace({ ...next, hidden: ["email", "gone"], sizes: { name: 120, gone: 5 } });
+    expect(onStateChange).toHaveBeenCalledTimes(1);
+    expect(state).toEqual(next);
+  });
+
+  it("gives an external owner one write", () => {
+    let state: Layout = { hidden: [], order: [], pinned: { start: [], end: [] }, sizes: {} };
+    const set = vi.fn<(next: Layout) => void>((value) => {
+      state = value;
+    });
+    const table = createTableStore(
+      defineTable<User>()({ getRowId: (row) => row.id, columns, features: [columnLayout()] }),
+      { bind: { columnLayout: { get: () => state, set, subscribe: () => () => {} } } },
+    );
+    table.columnLayout.replace(next);
+    expect(set.mock.calls).toEqual([[next]]);
+  });
+});

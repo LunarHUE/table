@@ -66,6 +66,12 @@ export interface ColumnLayoutApi {
   pin(this: void, id: ColumnId, zone: ColumnZone): void;
   /** Sets a column's width in pixels. `undefined`, or a width that isn't a positive finite number, removes it. */
   setSize(this: void, id: ColumnId, width: number | undefined): void;
+  /**
+   * Replaces the whole layout in one write, as when loading a saved one.
+   * Drops ids of columns the table doesn't have, and treats a missing or
+   * wrong-typed field as empty.
+   */
+  replace(this: void, layout: ColumnLayoutState): void;
   /** Goes back to the state the table started with. */
   reset(this: void): void;
 }
@@ -326,6 +332,7 @@ const layoutApi = (ctx: FeatureApiContext<"columnLayout", ColumnLayoutState, voi
         }
         return had && prev.sizes[id] === width ? prev : { ...prev, sizes: { ...prev.sizes, [id]: width } };
       }),
+    replace: (layout) => ctx.setState(layout),
     reset: () => ctx.setState(ctx.initial),
   };
 };
