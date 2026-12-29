@@ -6,6 +6,7 @@ import { resolveTableState } from "../state-adapter.js";
 import { createTableStore } from "../store.js";
 import { pagination } from "./pagination.js";
 import { selection } from "./selection.js";
+import { visibility } from "./visibility.js";
 import {
   getSortDir,
   getSortIndex,
@@ -621,6 +622,100 @@ describe("remoteSorting", () => {
     });
     expect(table.getRequestKey()).toBe('{"sorting":[{"desc":false,"id":"name"},{"desc":false,"id":"age"}]}');
     expect(table.computeRows(people).rows.map((row) => row.id)).toEqual(["a", "b", "c", "d", "e"]);
+  });
+
+  describe("with omitColumns", () => {
+    const byAge = { id: "age", desc: true } as const;
+    const byName = { id: "name", desc: false } as const;
+    const def = defineTable<Person>()({
+      getRowId: (row) => row.id,
+      columns,
+      features: [remoteSorting(), visibility()],
+      initialState: { sorting: [byAge, byName] },
+    });
+
+    it("leaves omitted columns out of the request and its key, and keeps them in the state", () => {
+      const table = createTableStore(def, { omitColumns: ["age"] });
+      expect(table.getRequest().sorting).toEqual([byName]);
+      expect(table.getRequestKey()).toBe('{"sorting":[{"desc":false,"id":"name"}]}');
+      expect(table.getFeatureState("sorting")).toEqual([byAge, byName]);
+    });
+
+    it("sorts by the column again, in its old place, once it is allowed", () => {
+      const table = createTableStore(def);
+      const key = table.getRequestKey();
+      table.updateOptions({ omitColumns: ["age", "name"] });
+      expect(table.getRequest().sorting).toEqual([]);
+      table.updateOptions({ omitColumns: [] });
+      expect(table.getRequest().sorting).toEqual([byAge, byName]);
+      expect(table.getRequestKey()).toBe(key);
+    });
+
+    it("keeps an omitted sort when another column is added to the sort", () => {
+      const table = createTableStore(def, { omitColumns: ["age"] });
+      table.sorting.set("joined", "asc", { multi: true });
+      expect(table.getRequest().sorting).toEqual([byName, { id: "joined", desc: false }]);
+      expect(table.getFeatureState("sorting")).toEqual([byAge, byName, { id: "joined", desc: false }]);
+    });
+
+    it("wakes request listeners on flush, and only when a sorted column is omitted or allowed", () => {
+      const table = createTableStore(def);
+      const listener = vi.fn<() => void>();
+      const stop = table.subscribeRequest(listener);
+      const request = table.getRequest();
+      table.updateOptions({ omitColumns: ["email"] });
+      table.flush();
+      expect(listener).not.toHaveBeenCalled();
+      expect(table.getRequest()).toBe(request);
+
+      table.updateOptions({ omitColumns: ["email", "age"] });
+      expect(listener).not.toHaveBeenCalled();
+      table.flush();
+      expect(listener).toHaveBeenCalledTimes(1);
+      table.updateOptions({ omitColumns: [] });
+      table.flush();
+      expect(listener).toHaveBeenCalledTimes(2);
+
+      stop();
+      table.updateOptions({ omitColumns: ["age"] });
+      table.flush();
+      expect(listener).toHaveBeenCalledTimes(2);
+    });
+
+    it("marks rows fetched before the column was omitted as stale", () => {
+      const table = createTableStore(def);
+      const requestKey = table.getRequestKey();
+      expect(table.computeRows(people, { requestKey }).isStale).toBe(false);
+      table.updateOptions({ omitColumns: ["age"] });
+      expect(table.computeRows(people, { requestKey }).isStale).toBe(true);
+      expect(table.computeServerRows(people, { requestKey }).isStale).toBe(true);
+    });
+
+    it("leaves them out of the server request, read from the server snapshot", () => {
+      const table = createTableStore(def, {
+        omitColumns: ["age"],
+        bind: { sorting: { get: () => [byAge], getServerSnapshot: () => [byAge, byName], set: () => {}, subscribe: () => () => {} } },
+      });
+      expect(table.getServerRequest().sorting).toEqual([byName]);
+      expect(table.getServerRequestKey()).toBe('{"sorting":[{"desc":false,"id":"name"}]}');
+      expect(table.getServerFeatureState("sorting")).toEqual([byAge, byName]);
+      expect(table.getRequest().sorting).toEqual([]);
+    });
+
+    it("gives the server and client the same request object", () => {
+      const table = createTableStore(def, { omitColumns: ["age"] });
+      expect(table.getRequest()).toBe(table.getServerRequest());
+    });
+
+    it("still sends a column that only visibility hides", () => {
+      const table = createTableStore(def);
+      table.visibility.set("age", false);
+      expect(table.getRequest().sorting).toEqual([byAge, byName]);
+    });
+
+    it("isn't known to resolveTableState, which keeps every sort", () => {
+      expect(resolveTableState(def).request.sorting).toEqual([byAge, byName]);
+    });
   });
 
   it("has no row stage", () => {

@@ -92,6 +92,11 @@ to `omitColumns`, `meta` and controlled feature bindings to the table. On the
 server every primitive reads the table's server snapshot and subscribes to
 nothing.
 
+With `remoteSorting()`, `createTableRequest` leaves out sorts by columns in
+`omitColumns` and updates when `omitColumns` changes. The sort state keeps
+them, so the sort comes back with the column. The server must still check which
+columns the user may read and sort by.
+
 ## Pass new references when data changes
 
 `createTableRows` caches rows by reference. When data changes, give it a new

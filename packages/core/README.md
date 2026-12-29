@@ -39,3 +39,17 @@ export const usersTable = defineTable<User>()({
 ```
 
 Server-driven tables swap in `remoteSorting()`, `remoteFiltering()`, and `remotePagination()` to omit client row stages and expose a typed request via `store.getRequest()` or `resolveTableState(def, partial)`. Use `defineStateAdapter({ features, parse, serialize })` to build one shared URL or persistence adapter for your app's own schema and router conventions.
+
+## Omitted columns
+
+`omitColumns` takes columns off the table, as for a user's role. `sorting()`
+stops sorting by an omitted column, and `remoteSorting()` leaves it out of
+`getRequest().sorting` and `getRequestKey()`. The sort state keeps the entry,
+so the sort comes back when you stop omitting the column.
+
+This only changes what the table shows and asks for. A user can send the server
+any request, so the server must still check which columns that user may read,
+sort by and filter by.
+
+`resolveTableState` doesn't take `omitColumns`, so its request keeps sorts by
+omitted columns. Filter `request.sorting` yourself before you fetch with it.

@@ -63,7 +63,7 @@ describe("defineFeature", () => {
     expect(def.columnStage?.([{ id: "hidden", ...view }, { id: "name", ...view }], { by: "name" }).map((c) => c.id)).toEqual([
       "name",
     ]);
-    expect(def.request?.({ by: "age" })).toEqual({ orderBy: "age" });
+    expect(def.request?.({ by: "age" }, undefined, columns)).toEqual({ orderBy: "age" });
 
     const writes: unknown[] = [];
     const api = def.api?.({

@@ -94,9 +94,9 @@ export type AdapterExtraArgs<TExtra> = [TExtra] extends [void]
 export interface ResolvedTableState<TDef extends AnyTableDef> {
   /** Every stateful feature's normalized state, with table defaults for anything omitted. */
   readonly state: StateOf<TDef>;
-  /** What `store.getRequest()` returns for this state. */
+  /** What `store.getRequest()` returns for this state, in a store with no `omitColumns`. */
   readonly request: RequestOf<TDef>;
-  /** What `store.getRequestKey()` returns for this state. */
+  /** What `store.getRequestKey()` returns for this state, in a store with no `omitColumns`. */
   readonly requestKey: string;
 }
 
@@ -180,7 +180,8 @@ const mergeFeature = (base: unknown, override: unknown, undefinedRemoves: boolea
  * and feature defaults, merges partial plain-object feature values, runs
  * every feature's `normalize`, and computes the matching `request` and
  * `requestKey`. A filter given as `undefined` is removed, and one left out
- * keeps its default. Pure and RSC-safe — creates no store.
+ * keeps its default. It doesn't know a store's `omitColumns`, so its request
+ * keeps sorts by those columns. Pure and RSC-safe — creates no store.
  */
 export function resolveTableState<TDef extends AnyTableDef>(
   def: TDef,
@@ -220,7 +221,7 @@ export function resolveTableState<TDef extends AnyTableDef>(
   for (const feature of ordered) {
     const make = feature.def.request;
     if (!make) continue;
-    request[feature.name] = make(state[feature.name], feature.options);
+    request[feature.name] = make(state[feature.name], feature.options, def.columns);
   }
   const frozenRequest = Object.freeze(request);
   const requestKey = stableStringify(frozenRequest);

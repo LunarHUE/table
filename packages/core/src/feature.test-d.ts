@@ -1,5 +1,5 @@
 import { expectTypeOf, it } from "vitest";
-import type { JsonObject } from "./contract.js";
+import type { ColumnInfo, JsonObject } from "./contract.js";
 import {
   defineFeature,
   hasFeature,
@@ -114,6 +114,22 @@ it("maps states by name", () => {
     readonly visibility: Readonly<Record<string, boolean>>;
     readonly remoteFiltering: UserFilters;
   }>();
+});
+
+it("gives request the state, the options and the table's columns", () => {
+  const remote = defineFeature({
+    name: "remote",
+    state: { initial: [] as readonly Sort[] },
+    request: (state, options: { readonly max: number }, columns) => {
+      expectTypeOf(state).toEqualTypeOf<readonly Sort[]>();
+      expectTypeOf(columns).toEqualTypeOf<readonly ColumnInfo[]>();
+      return state.filter((entry) => columns.some((column) => column.id === entry.id)).slice(0, options.max);
+    },
+  });
+  expectTypeOf(remote({ max: 1 })).toExtend<AnyFeature>();
+  expectTypeOf<ServerRequestMap<readonly [ReturnType<typeof remote>]>>().toEqualTypeOf<{ readonly remote: Sort[] }>();
+  // @ts-expect-error: a request without the columns couldn't leave omitted ones out
+  remote({ max: 1 }).def.request?.([], { max: 1 });
 });
 
 it("maps requests of remote features only", () => {

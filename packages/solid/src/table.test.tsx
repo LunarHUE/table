@@ -225,6 +225,34 @@ describe("primitives", () => {
     expect(filtered.isFiltered()).toBe(true);
   });
 
+  it("drops an omitted column's sort from the request, and brings it back", () => {
+    const def = defineTable<User>()({
+      getRowId: (user) => user.id,
+      columns: (col) => [col.key("name", { sortable: true }), col.key("age", { sortable: true })],
+      features: [remoteSorting()],
+      initialState: { sorting: [{ id: "age", desc: true }] },
+    });
+    const [omit, setOmit] = createSignal<readonly string[]>([]);
+    const seen: string[] = [];
+    const table = createRoot(() => {
+      const made = createTable(def, () => ({ omitColumns: omit() }));
+      const request = createTableRequest(made);
+      const view = createTableRows(made, () => people, { requestKey: made.getRequestKey() });
+      createRenderEffect(
+        () => `${request().sorting.map((entry) => entry.id).join()} stale ${String(view().isStale)}`,
+        (value) => void seen.push(value),
+      );
+      return made;
+    });
+    flush();
+    setOmit(["age"]);
+    flush();
+    expect(table.getFeatureState("sorting")).toEqual([{ id: "age", desc: true }]);
+    setOmit([]);
+    flush();
+    expect(seen).toEqual(["age stale false", " stale true", "age stale false"]);
+  });
+
   it("re-checks a stale view when the request key changes", () => {
     const def = defineTable<User>()({ getRowId: (user) => user.id, columns: (col) => [col.key("name", { sortable: true })], features: [remoteSorting()] });
     const table = createRoot(() => createTable(def));

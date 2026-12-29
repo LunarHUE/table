@@ -48,13 +48,16 @@ Never pass a `TableDef` where a `TableStore` handle is expected (`useTable` / `c
 `sorting()` / `remoteSorting()`, `filtering()` / `remoteFiltering()`, and `pagination()` / `remotePagination()` share the same feature names (`"sorting"`, `"filtering"`, `"pagination"`).
 - **Never install both** client and remote variants on the same table (`feature:duplicate`).
 - Remote variants strip client row stages from the bundle and populate `store.getRequest()`.
+- `omitColumns` drops a sorted column from `remoteSorting()` requests and from client `sorting()`, and changes `getRequestKey()`. The sort state keeps the entry, so the sort returns with the column. Don't strip it from the state yourself. A column hidden with `visibility()` or `columnLayout()` still sorts.
+- Changing `omitColumns` keeps the current page and cursor. With `remotePagination({ mode: "cursor" })`, call `table.pagination.reset()` when a sorted column is omitted or restored.
+- `omitColumns` is not authorization. The server must still reject columns the user may not read, sort by or filter by.
 - For remote pagination, always pass `{ totalCount }` from the server response into `useTableRows` / `createTableRows` so pagination metadata (`pageCount`, `canNext`) is accurate.
 
 ### 3. One owner per state slice; group external slices atomically
 Every stateful feature slice is either **table-owned** (default) or **externally bound** (e.g. URL search params).
 - Never switch a slice between table-owned and bound after the store is created (`bind:owner`).
 - When binding multiple slices to one external store (like URL query params), use `defineStateAdapter` + `useTableBinding` / `createTableBinding` (or `bindGroup`) rather than separate per-slice bindings. Grouped bindings coalesce cross-feature side effects (e.g. changing a filter resets `pageIndex` to `0`) into **one** atomic write / history entry.
-- On the server (RSC / route loader), reuse the same adapter with `resolveTableState(def, adapter.parse(input))` to get normalized `{ state, request }`.
+- On the server (RSC / route loader), reuse the same adapter with `resolveTableState(def, adapter.parse(input))` to get normalized `{ state, request }`. It takes no `omitColumns`, so filter omitted columns out of `request.sorting` before fetching, and build the key from the result with `stableStringify`.
 - `sizes` in `pagination()` and `remotePagination()` only fills page-size pickers and sets the starting size (`sizes[0]`). Nothing checks `pageSize` against it, `resolveTableState` included, so call `sizes.includes(size)` in the adapter's `parse` before you accept a size from a URL.
 
 ### 4. `filtering`: set `empty` whenever `""` or `[]` isn't a valid filter value

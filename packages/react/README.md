@@ -99,3 +99,10 @@ Direct slot assignments in core column options remain unchecked.
 the original. Call `defineCell` last, as in
 `defineCell(withProps(SelectCell, { label: "Pick" }), selectable())`, or put
 `parts` on the column.
+
+## Omitted columns
+
+With `remoteSorting()`, `useTableRequest` leaves out sorts by columns in
+`omitColumns` and updates when `omitColumns` changes. The sort state keeps
+them, so the sort comes back with the column. The server must still check which
+columns the user may read and sort by.
