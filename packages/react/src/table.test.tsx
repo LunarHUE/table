@@ -649,11 +649,11 @@ describe("server rendering", () => {
 
   it("renders a storage binding's fallback, then the saved state once hydrated", async () => {
     localStorage.setItem("test:sorting", '[{"id":"name","desc":true}]');
-    const sorting = createStorageBinding("test:sorting", {
+    const sortingBinding = createStorageBinding("test:sorting", {
       fallback: [{ id: "name", desc: false }],
       parse: (value): Sorting => (isSorting(value) ? value : []),
     });
-    const bind = { sorting };
+    const bind = { sorting: sortingBinding };
     function Names() {
       const table = useTable(userTable, { bind });
       const view = useTableRows(table, users);

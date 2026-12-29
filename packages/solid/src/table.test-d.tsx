@@ -31,6 +31,7 @@ import {
   type AnyTableDef,
   type CellApi,
   type CellProps,
+  type CreateTableOptions,
   type FooterApi,
   type HeaderApi,
   type CursorPaginationControls,
@@ -46,6 +47,7 @@ import {
   type SortingApi,
   type StateOf,
   type Table,
+  type TableOptionsArgs,
   type TableRowsView,
 } from "./index.js";
 
@@ -137,8 +139,12 @@ function DataTable<TRow>(props: { readonly table: Table<TRow>; readonly data: re
 }
 
 /** One wrapper for any definition, with the row type taken from it. */
-function DefTable<TDef extends AnyTableDef>(props: { readonly def: TDef; readonly data: readonly RowOf<TDef>[] }) {
-  const table = createTable(props.def);
+function DefTable<TDef extends AnyTableDef>(props: {
+  readonly def: TDef;
+  readonly data: readonly RowOf<TDef>[];
+  readonly options: TableOptionsArgs<TDef, CreateTableOptions<TDef>>;
+}) {
+  const table = createTable(props.def, ...props.options);
   const view = createTableRows(table, () => props.data, () => ({ totalCount: props.data.length }));
   expectTypeOf(view).toEqualTypeOf<Accessor<TableRowsView<RowOf<TDef>>>>();
   // @ts-expect-error The data must be the definition's rows.
@@ -176,9 +182,9 @@ describe("slot components", () => {
   });
 
   it("compiles a wrapper generic over the definition", () => {
-    expectTypeOf(<DefTable def={def} data={[] as User[]} />).not.toBeAny();
+    expectTypeOf(<DefTable def={def} data={[] as User[]} options={[]} />).not.toBeAny();
     // @ts-expect-error The data must be the definition's rows.
-    void (<DefTable def={def} data={[{ id: "x" }]} />);
+    void (<DefTable def={def} data={[{ id: "x" }]} options={[]} />);
   });
 
   it("shares a helper across tables of different rows", () => {

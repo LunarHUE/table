@@ -44,6 +44,7 @@ import {
   type SortDir,
   type SortingApi,
   type Table,
+  type TableOptionsArgs,
   type TableRowsView,
   type TableStore,
 } from "./index.js";
@@ -68,8 +69,16 @@ function DataTable<TRow>({ table, data }: { readonly table: Table<TRow, readonly
 }
 
 /** One wrapper for any definition, with the row type taken from it. */
-function DefTable<TDef extends AnyTableDef>({ def, data }: { readonly def: TDef; readonly data: readonly RowOf<TDef>[] }) {
-  const table = useTable(def);
+function DefTable<TDef extends AnyTableDef>({
+  def,
+  data,
+  options,
+}: {
+  readonly def: TDef;
+  readonly data: readonly RowOf<TDef>[];
+  readonly options: TableOptionsArgs<TDef>;
+}) {
+  const table = useTable(def, ...options);
   const view = useTableRows(table, data, { totalCount: data.length });
   expectTypeOf(view).toEqualTypeOf<TableRowsView<RowOf<TDef>>>();
   // @ts-expect-error -- rows of another type.
@@ -111,9 +120,9 @@ describe("a generic table component", () => {
 
   it("takes any definition and types the rows from it", () => {
     const users: readonly User[] = [];
-    expectTypeOf(<DefTable def={userTable} data={users} />).not.toBeAny();
+    expectTypeOf(<DefTable def={userTable} data={users} options={[]} />).not.toBeAny();
     // @ts-expect-error -- rows of another type.
-    void (<DefTable def={userTable} data={[{ other: true }]} />);
+    void (<DefTable def={userTable} data={[{ other: true }]} options={[]} />);
   });
 
   it("shares a helper across tables of different rows", () => {
