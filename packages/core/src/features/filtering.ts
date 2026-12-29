@@ -1,7 +1,9 @@
 import type { StateUpdater } from "../bindings.js";
 import type { RowLike } from "../contract.js";
 import type { NeedsInitialState } from "../define-table.js";
-import { defineFeature, type Feature } from "../feature.js";
+import { defineFeature, type Feature, type FeatureStateSeam } from "../feature.js";
+import { isFields } from "../malformed.js";
+import { warnOnce } from "../problem.js";
 
 // Filters typed by the app, in two factories that share one state and API.
 // `filtering` filters rows on the client with the app's predicate.
@@ -244,6 +246,24 @@ const startOf = <TFilters extends object>(options: FilteringBaseOptions<TFilters
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   options?.initial ?? options?.empty ?? ({} as TFilters);
 
+/** The state seam both factories share. */
+const stateOf = <TFilters extends object, TOptions>(
+  options: FilteringBaseOptions<TFilters> | undefined,
+): FeatureStateSeam<TFilters, TOptions> => {
+  const initial = startOf(options);
+  return {
+    initial,
+    rowsEffect: "matching",
+    // Only the app knows its filters' keys, so this checks the whole state and no single filter.
+    // `{}` could lack a key the app's predicate reads, so malformed filters go back to the starting ones.
+    normalize: (state, _columns, _options, given) => {
+      if (isFields(state)) return state;
+      warnOnce("state:malformed", "filtering");
+      return isFields(given) ? given : initial;
+    },
+  };
+};
+
 /**
  * Filters rows on the client: a row stays when `options.rows` returns true
  * for its data and the filters. A filter change writes with rows effect
@@ -263,7 +283,7 @@ export function filtering<TFilters extends object, TRow = unknown>(
 ): FilteringFeature<TFilters, TRow> {
   return defineFeature<"filtering", FilteringOptions<TFilters, TRow>, TFilters, FilteringApi<TFilters>>({
     name: "filtering",
-    state: { initial: startOf(options), rowsEffect: "matching" },
+    state: stateOf(options),
     api: (ctx) => filteringApi<TFilters>(ctx, ctx.options),
     rowStage: {
       phase: "filter",
@@ -295,7 +315,7 @@ export function remoteFiltering<TFilters extends object>(
 export function remoteFiltering<TFilters extends object>(options?: RemoteFilteringOptions<TFilters>): RemoteFilteringFeature<TFilters> {
   const factory = defineFeature<"filtering", RemoteFilteringOptions<TFilters> | undefined, TFilters, FilteringApi<TFilters>, TFilters>({
     name: "filtering",
-    state: { initial: startOf(options), rowsEffect: "matching" },
+    state: stateOf(options),
     api: (ctx) => filteringApi<TFilters>(ctx, ctx.options),
     request: (state) => state,
   });
