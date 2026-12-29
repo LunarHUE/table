@@ -97,6 +97,18 @@ it("types the API by the filters", () => {
   // @ts-expect-error `search` isn't an array.
   store.filtering.toggle("search", "a");
 
+  store.filtering.patch({ search: "a", role: "admin" });
+  store.filtering.patch({ tags: ["vip"] });
+  store.filtering.patch({});
+  // Removes the key, as `set` does.
+  store.filtering.patch({ role: undefined });
+  // @ts-expect-error `role` takes "admin" or "member".
+  store.filtering.patch({ search: "a", role: "owner" });
+  // @ts-expect-error `search` is a string.
+  store.filtering.patch({ search: 1 });
+  // @ts-expect-error No filter is named `nope`.
+  store.filtering.patch({ search: "a", nope: "a" });
+
   store.filtering.replace({ search: "" });
   store.filtering.replace((prev) => ({ ...prev, role: "member" }));
   // @ts-expect-error `search` is required.
@@ -184,4 +196,7 @@ it("types a draft by the table's filters", () => {
   draft.toggle("tags", "vip");
   // @ts-expect-error `tags` holds strings.
   draft.toggle("tags", 1);
+  draft.patch({ search: "a", role: undefined });
+  // @ts-expect-error `role` takes "admin" or "member".
+  draft.patch({ role: "owner" });
 });
