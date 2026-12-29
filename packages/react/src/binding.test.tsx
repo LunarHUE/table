@@ -615,4 +615,38 @@ describe("useTableBinding", () => {
     fireEvent.click(screen.getByText("hide-role"));
     expect(screen.getByTestId("vis").textContent).toBe("role");
   });
+
+  it("serializes with the extra from the latest render", () => {
+    const writes: string[] = [];
+    // The URL holds a page number counted from `first`, and the table counts from 0.
+    const pageUrl = defineStateAdapter({
+      features: ["pagination"] as const,
+      parse: (raw: string, first: number) => ({ pagination: { pageIndex: Number(raw) - first } }),
+      serialize: (state, _defaults, first) => String((state.pagination?.pageIndex ?? 0) + first),
+    });
+
+    function App({ first }: { readonly first: number }) {
+      const { bind } = useTableBinding(ordersTable, pageUrl, {
+        input: String(first),
+        extra: first,
+        transition: false,
+        onWrite: (output) => writes.push(output),
+      });
+      const table = useTable(ordersTable, { bind });
+      return (
+        <button type="button" onClick={() => table.pagination.setPage(3)}>
+          go
+        </button>
+      );
+    }
+
+    const { rerender } = render(<App first={1} />);
+    fireEvent.click(screen.getByText("go"));
+    expect(writes).toEqual(["4"]);
+
+    // The parsed state is still page 0, so only `extra` differs.
+    rerender(<App first={100} />);
+    fireEvent.click(screen.getByText("go"));
+    expect(writes).toEqual(["4", "103"]);
+  });
 });
