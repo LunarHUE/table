@@ -38,7 +38,7 @@ export const usersTable = defineTable<User>()({
 });
 ```
 
-Server-driven tables swap in `remoteSorting()`, `remoteFiltering()`, and `remotePagination()` to omit client row stages and expose a typed request via `store.getRequest()` or `resolveTableState(def, partial)`. Use `defineStateAdapter({ features, parse, serialize })` to build one shared URL or persistence adapter for your app's own schema and router conventions.
+Server-driven tables swap in `remoteSorting()`, `remoteFiltering()`, and `remotePagination()` to omit client row stages and expose a typed request via `store.getRequest()` or `resolveTableState(def, partial)`. Use `defineStateAdapter({ features, parse, serialize })` to build one shared URL or persistence adapter for your app's own schema and router conventions. To type its filters, name them first: `defineStateAdapter<{ readonly filtering: UsersFilters }>()({ features, parse, serialize })`.
 
 ## Omitted columns
 
