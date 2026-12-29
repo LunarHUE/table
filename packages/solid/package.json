@@ -15,6 +15,7 @@
   },
   "files": [
     "dist",
+    "a11y",
     "skills"
   ],
   "main": "./dist/cjs/index.js",
@@ -30,6 +31,17 @@
       "require": {
         "types": "./dist/cjs/index.d.ts",
         "default": "./dist/cjs/index.js"
+      }
+    },
+    "./a11y": {
+      "@lunarhue/source": "./src/a11y.ts",
+      "import": {
+        "types": "./dist/esm/a11y.d.ts",
+        "default": "./dist/esm/a11y.js"
+      },
+      "require": {
+        "types": "./dist/cjs/a11y.d.ts",
+        "default": "./dist/cjs/a11y.js"
       }
     },
     "./package.json": "./package.json"
@@ -69,6 +81,12 @@
         "dist/esm/index.js": "{ createTable, createTableRows, createVisibleColumns, createHeaderGroups, Cell, Header }"
       },
       "limit": "8.5 kB"
+    },
+    {
+      "name": "./a11y",
+      "path": "dist/esm/a11y.js",
+      "import": "*",
+      "limit": "3 kB"
     }
   ]
 }
