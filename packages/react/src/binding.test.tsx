@@ -13,6 +13,7 @@ import {
   type ExternalBinding,
   type StateOf,
   type TableStore,
+  type TransactionOptions,
 } from "@lunarhue/table-core";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useEffect, useState, useTransition } from "react";
@@ -648,5 +649,58 @@ describe("useTableBinding", () => {
     rerender(<App first={100} />);
     fireEvent.click(screen.getByText("go"));
     expect(writes).toEqual(["4", "103"]);
+  });
+});
+
+interface TransactionAppProps {
+  readonly transition: boolean;
+  readonly onWrite: (...args: readonly [string, (TransactionOptions | undefined)?]) => void;
+}
+
+function TransactionApp({ transition, onWrite }: TransactionAppProps) {
+  const [search, setSearch] = useState<RawSearch>({});
+  const { bind } = useTableBinding(usersTable, appTableUrl, {
+    input: search,
+    extra: usersFilters,
+    transition,
+    onWrite(sp, ...options) {
+      onWrite(sp.toString(), ...options);
+      setSearch(Object.fromEntries(sp));
+    },
+  });
+  const table = useTable(usersTable, { bind });
+  const { q } = useFeatureState(table, "filtering");
+  const { pageIndex } = useFeatureState(table, "pagination");
+  const write = () => {
+    table.filtering.set("q", "ada");
+    table.pagination.setPage(2);
+  };
+  return (
+    <div>
+      <output>{`${q}:${pageIndex}`}</output>
+      <button type="button" onClick={() => table.batch(write)}>
+        batch
+      </button>
+      <button type="button" onClick={() => table.transaction(write)}>
+        transaction
+      </button>
+      <button type="button" onClick={() => table.transaction(write, { replace: true })}>
+        replace
+      </button>
+    </div>
+  );
+}
+
+describe.each([true, false])("table.transaction with useTableBinding, transition: %s", (transition) => {
+  it.each([
+    ["batch", [["q=ada"], ["page=3&q=ada"]]],
+    ["transaction", [["page=3&q=ada"]]],
+    ["replace", [["page=3&q=ada", { replace: true }]]],
+  ] as const)("%s calls onWrite with the state and options", (name, calls) => {
+    const onWrite = vi.fn<TransactionAppProps["onWrite"]>();
+    render(<TransactionApp transition={transition} onWrite={onWrite} />);
+    fireEvent.click(screen.getByText(name));
+    expect(onWrite.mock.calls).toEqual(calls);
+    expect(screen.getByRole("status").textContent).toBe("ada:2");
   });
 });

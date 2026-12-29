@@ -1,4 +1,4 @@
-import { defineStateAdapter, defineTable, remoteFiltering, remotePagination, remoteSorting } from "@lunarhue/table-core";
+import { defineStateAdapter, defineTable, remoteFiltering, remotePagination, remoteSorting, type TransactionOptions } from "@lunarhue/table-core";
 import { expectTypeOf, it } from "vitest";
 import { useTableBinding, type TableBindingResult } from "./binding.js";
 import { useTable } from "./hooks.js";
@@ -25,14 +25,16 @@ it("types useTableBinding result and infers onWrite output from adapter.serializ
 
   const result = useTableBinding(usersTable, adapter, {
     input: {},
-    onWrite(output) {
+    onWrite(output, options) {
       expectTypeOf(output).toEqualTypeOf<URLSearchParams>();
+      expectTypeOf(options).toEqualTypeOf<TransactionOptions | undefined>();
     },
   });
 
   expectTypeOf(result).toEqualTypeOf<TableBindingResult<typeof usersTable>>();
   expectTypeOf(result.isPending).toEqualTypeOf<boolean>();
-  useTable(usersTable, { bind: result.bind });
+  const table = useTable(usersTable, { bind: result.bind });
+  expectTypeOf(table.transaction(() => "done", { replace: true })).toEqualTypeOf<string>();
 });
 
 it("enforces required extra option when adapter.parse requires a second parameter", () => {
