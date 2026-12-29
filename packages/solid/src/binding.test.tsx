@@ -279,7 +279,7 @@ describe("createTableBinding", () => {
       const filterUrl = defineStateAdapter({
         features: ["filtering"] as const,
         parse: (raw: { readonly q: string }) => ({ filtering: { q: raw.q } }),
-        serialize: ({ filtering }) => ({ q: typeof filtering?.q === "string" ? filtering.q : "" }),
+        serialize: (state) => ({ q: typeof state.filtering?.q === "string" ? state.filtering.q : "" }),
       });
       const [search, setSearch] = createSignal({ q: "" });
       const { bind } = createTableBinding(selectableUsersTable, filterUrl, { input: search, onWrite: (next) => setSearch(next) });
