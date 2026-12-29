@@ -238,7 +238,10 @@ const pickHeaderGroups = (columns: ColumnPipelineResult<unknown>) => columns.hea
 const pickVisible = (columns: ColumnPipelineResult<unknown>) => columns.visibleColumns;
 const pickAll = (columns: ColumnPipelineResult<unknown>) => columns.allColumns;
 
-/** The header rows over the shown columns. Changes when columns are hidden, moved or omitted. */
+/**
+ * The header rows over the shown columns. Changes when columns are hidden, moved, pinned, resized or omitted.
+ * Each change makes new objects, so key `<For>` by `id` for the groups and for their headers.
+ */
 export function createHeaderGroups<TRow>(table: Table<TRow>): Accessor<readonly HeaderGroup<TRow>[]> {
   // The columns are the definition's, of rows `TRow`.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion

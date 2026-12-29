@@ -531,7 +531,7 @@ export function GeneralExample(props: ViewProps) {
         <div class="table-scroll" style={columnSizeVars(columns())}>
           <table class="table fixed">
             <thead>
-              <For each={headerGroups()}>
+              <For each={headerGroups()} keyed={(group) => group.id}>
                 {(group) => (
                   <tr>
                     <th class="select" data-zone="start">
@@ -546,7 +546,7 @@ export function GeneralExample(props: ViewProps) {
                         onChange={() => page().toggle()}
                       />
                     </th>
-                    <For each={group.headers} keyed={(header) => header.id}>
+                    <For each={group().headers} keyed={(header) => header.id}>
                       {(header) => <HeaderTh table={table} header={header()} rows={view().rows} columns={columns()} />}
                     </For>
                   </tr>

@@ -82,9 +82,25 @@ function AmountCell(props: { readonly cell: CellApi<number, Invoice> }) {
 ```
 
 ### 4. Use keyed `<For>` for columns and headers
-In Solid 2, `<For each={xs} keyed={(item) => item.id}>` passes an accessor for the item (`column()`, `header()`). Keying by `id` preserves cell instances when columns are shown, hidden, reordered, pinned, or resized:
+In Solid 2, `<For each={xs} keyed={(item) => item.id}>` passes an accessor for the item (`column()`, `group()`, `header()`). Keying by `id` preserves cell instances when columns are shown, hidden, reordered, pinned, or resized.
+
+Key both header loops, `headerGroups()` and `group().headers`. If either one is unkeyed, each resize step rebuilds the header cells, so the resize handle loses focus and a drag stops early:
 
 ```tsx
+<For each={headerGroups()} keyed={(group) => group.id}>
+  {(group) => (
+    <tr>
+      <For each={group().headers} keyed={(header) => header.id}>
+        {(header) => (
+          <th colspan={header().colSpan}>
+            <Header table={table} header={header()} rows={view().rows} />
+          </th>
+        )}
+      </For>
+    </tr>
+  )}
+</For>
+
 <For each={view().rows}>
   {(row) => (
     <tr>
