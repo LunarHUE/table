@@ -17,8 +17,8 @@ export type NoPartApi = Record<never, never>;
 
 /**
  * What a cell component receives as `cell`. `TValue` is the column's value,
- * `TRow` the table's row type, and `TPartApi` what attached feature parts
- * add (such as `SelectionCellApi` for `selectable()`).
+ * `TRow` the table's row type, and `TPartApi` what an attached part adds:
+ * `SelectionCellApi` for `selectable()`, the only part that adds members.
  */
 export type CellApi<TValue, TRow = unknown, TPartApi = NoPartApi> = {
   readonly value: TValue;

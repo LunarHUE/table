@@ -58,9 +58,10 @@ column produce new column objects, and a plain `<For>` keys by object
 identity, so it would remount every cell and lose its DOM state.
 
 Cell components take one prop, `cell`, and read it without destructuring:
-`props.cell.value`. Attach a feature's part with `defineCell` to get its
-members, as `defineCell(SelectCell, selectable())` gives `cell.selected` and
-`cell.toggleSelected`.
+`props.cell.value`. `defineCell(SelectCell, selectable())` adds `cell.selected`
+and `cell.toggleSelected`. Only `selectable()` adds members, and only to cells
+and headers. For a custom feature, read its state in the cell with
+`createRowState` or `createCellState`.
 
 Commands that take no arguments, such as `pager.next`,
 `table.selection.clear` and `props.cell.toggleSelected`, can go straight into
