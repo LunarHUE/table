@@ -71,8 +71,21 @@ export interface TableStoreUpdate<TDef extends AnyTableDef> {
 /** Whether a table may be made without `meta`: true unless its type has a required member. */
 type MetaOptional<TDef extends AnyTableDef> = {} extends MetaOf<TDef> ? true : false;
 
+/** The options read only when a table is made. */
+export interface TableStoreInit<TDef extends AnyTableDef> {
+  /**
+   * The state this table starts with, by feature name, such as a saved
+   * layout. Give each slice whole. For each slice the table uses the first it
+   * has: `bind`, this, the definition's `initialState`, the feature's own
+   * default. A feature's `reset()` goes back to the definition's state, not
+   * to this. The table reads it once and ignores later changes.
+   */
+  readonly initialState?: Partial<StateOf<TDef>>;
+}
+
 /** What `createTableStore` takes. `meta` is required when the definition gives it a type with a required member. */
 export type TableStoreOptions<TDef extends AnyTableDef> = TableStoreUpdate<TDef> &
+  TableStoreInit<TDef> &
   (MetaOptional<TDef> extends true ? unknown : { readonly meta: MetaOf<TDef> });
 
 /** The `options` parameter of a function that makes a table, where they have type `TOptions`: required when `meta` is. */
@@ -149,6 +162,7 @@ type Values = Readonly<Record<string, unknown>>;
 /** `TableStoreOptions` with the bindings untyped. The coordinator takes any object, since every binding is optional. */
 interface Options {
   readonly bind?: object;
+  readonly initialState?: object;
   readonly omitColumns?: ReadonlySet<string> | readonly string[];
   readonly meta?: Readonly<Record<string, unknown>>;
 }
@@ -184,7 +198,8 @@ const memo = <T>(compute: (deps: readonly unknown[]) => T): ((side: Side, deps: 
  * Makes the store for a table definition. Creating it calls each feature's
  * `api` and `normalize`, and nothing that reaches an owner of bound state.
  * Throws `feature:reserved` when a feature with an API has the name of a
- * store member, such as `batch`.
+ * store member, such as `batch`, and `feature:unknown` for an `initialState`
+ * key that names no feature.
  */
 export function createTableStore<TDef extends AnyTableDef>(def: TDef, ...[options]: TableOptionsArgs<TDef>): TableStore<TDef> {
   // The store works on state by feature name with values left unknown. The
@@ -246,6 +261,15 @@ function run(def: AnyTableDef, options: Options) {
    */
   const outgoing = (name: string, next: unknown, prev: unknown): unknown => (Object.is(next, prev) ? prev : fix(name, next));
 
+  // An `initialState` key is a feature name.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  const seeds = (options.initialState ?? {}) as Values;
+  for (const name of Object.keys(seeds)) {
+    if (!def.resolvedFeatures.byName.has(name)) throw new Error(problem("feature:unknown", name));
+  }
+  /** What each slice's `reset()` goes back to. */
+  const defaults: Record<string, unknown> = {};
+  /** What each slice starts from: this table's `initialState`, or the default. */
   const initial: Record<string, unknown> = {};
   for (const feature of features) {
     const seam = feature.def.state;
@@ -256,7 +280,9 @@ function run(def: AnyTableDef, options: Options) {
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion
       start = typeof seam.initial === "function" ? (seam.initial as InitialState<unknown, unknown>)(feature.options) : seam.initial;
     }
-    initial[feature.name] = normalize(feature.name, start);
+    const seed = seeds[feature.name];
+    defaults[feature.name] = normalize(feature.name, start);
+    initial[feature.name] = seed === undefined ? defaults[feature.name] : normalize(feature.name, seed);
   }
 
   /**
@@ -394,7 +420,7 @@ function run(def: AnyTableDef, options: Options) {
     apis[name] = seams.api({
       name,
       options: feature.options,
-      initial: initial[name],
+      initial: defaults[name],
       getState: () => read(name),
       setState: (updater, writeOptions) => write(feature, { [name]: updater }, writeOptions),
       patch: (updates, writeOptions) => write(feature, updates, writeOptions),

@@ -1,7 +1,8 @@
 import { describe, expectTypeOf, it } from "vitest";
 import type { AnyColumnView, ColumnPipelineResult, ColumnView } from "./column-pipeline.js";
-import { defineTable, type Table, type TableOf } from "./define-table.js";
+import { defineTable, type StateOf, type Table, type TableOf } from "./define-table.js";
 import { filtering, makeDef, pagination, selection, sorting, type PageState, type User } from "./fixtures/table.js";
+import { remoteFiltering } from "./features/filtering.js";
 import type { DataRow, DetailRow, Row, TableRowsView } from "./row-pipeline.js";
 import { createTableStore, type TableStore, type TableStoreOptions } from "./store.js";
 
@@ -67,6 +68,30 @@ it("types bindings by slice", () => {
   store.updateOptions({ meta: { page: "users" } });
   expectTypeOf(selection.featureName).toEqualTypeOf<"selection">();
   expectTypeOf(filtering.featureName).toEqualTypeOf<"filtering">();
+});
+
+it("types initialState by slice, for making a table only", () => {
+  createTableStore(def, { initialState: { sorting: [{ id: "name", desc: true }] } });
+  expectTypeOf<{ readonly initialState: StateOf<typeof def> }>().toExtend<TableStoreOptions<typeof def>>();
+  // @ts-expect-error: the table has no such column
+  createTableStore(def, { initialState: { sorting: [{ id: "nope", desc: true }] } });
+  // @ts-expect-error: no feature is named "sortng"
+  createTableStore(def, { initialState: { sortng: [] } });
+  // @ts-expect-error: a slice is given whole
+  createTableStore(def, { initialState: { pagination: { pageIndex: 1 } } });
+  // @ts-expect-error: `updateOptions` doesn't take it
+  store.updateOptions({ initialState: { sorting: [] } });
+});
+
+it("keeps every slice of initialState optional, even one the definition must set", () => {
+  const filtered = defineTable<User>()({
+    getRowId: (row) => row.id,
+    columns: (col) => [col.key("name")],
+    features: [remoteFiltering<{ readonly role: "admin" | "member" }>()],
+    initialState: { filtering: { role: "admin" } },
+  });
+  expectTypeOf<{ readonly initialState: {} }>().toExtend<TableStoreOptions<typeof filtered>>();
+  createTableStore(filtered, { initialState: { filtering: { role: "member" } } });
 });
 
 it("fits a column view of any rows into AnyColumnView", () => {

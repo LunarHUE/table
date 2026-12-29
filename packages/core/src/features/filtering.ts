@@ -71,7 +71,7 @@ export interface FilteringApi<TFilters extends object> extends FilterEdits<TFilt
    * filter's type, as for a union of string literals.
    */
   clear(this: void): void;
-  /** Sets the filters back to where they started: `initialState.filtering`, or the factory's `initial`. */
+  /** Sets the filters back to the definition's `initialState.filtering`, or the factory's `initial`. */
   reset(this: void): void;
 }
 

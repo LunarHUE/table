@@ -5,7 +5,7 @@ import { defineTable, type StateOf } from "./define-table.js";
 import { defineFeature } from "./feature.js";
 import { makeDef, seen, sorting, stageRuns, users, type PageState, type User } from "./fixtures/table.js";
 import { problem } from "./problem.js";
-import { remoteFiltering, remotePagination } from "./index.js";
+import { remoteFiltering, remotePagination, visibility } from "./index.js";
 import { resolveTableState } from "./state-adapter.js";
 import { createTableStore, stableStringify } from "./store.js";
 
@@ -164,6 +164,75 @@ describe("createTableStore", () => {
       // @ts-expect-error: no feature is named "nope"
       store.getFeatureState("nope"),
     ).toThrow(problem("feature:unknown", "nope"));
+  });
+
+  describe("initialState option", () => {
+    const paged = defineTable<User>()({
+      getRowId: (row) => row.id,
+      columns: (col) => [col.key("name", { sortable: true }), col.key("email")],
+      features: [remoteFiltering({ initial: { q: "" } }), remotePagination(), visibility()],
+      initialState: { pagination: { pageIndex: 1, pageSize: 20 } },
+    });
+
+    it("wins over the definition's initialState, which wins over the feature's initial", () => {
+      const store = createTableStore(paged, { initialState: { pagination: { pageIndex: 3, pageSize: 50 } } });
+      expect(store.getFeatureState("pagination")).toEqual({ pageIndex: 3, pageSize: 50 });
+      expect(store.getServerFeatureState("pagination")).toEqual({ pageIndex: 3, pageSize: 50 });
+      expect(store.getRequest().pagination).toEqual({ pageIndex: 3, pageSize: 50 });
+      expect(store.getServerRequestKey()).toBe(store.getRequestKey());
+
+      const other = createTableStore(paged, { initialState: { filtering: { q: "ada" } } });
+      expect(other.getFeatureState("filtering")).toEqual({ q: "ada" });
+      expect(other.getFeatureState("pagination")).toEqual({ pageIndex: 1, pageSize: 20 });
+    });
+
+    it("loses to bind", () => {
+      const page = external({ pageIndex: 7, pageSize: 10 });
+      const store = createTableStore(paged, {
+        bind: { pagination: page.binding },
+        initialState: { pagination: { pageIndex: 3, pageSize: 50 }, filtering: { q: "ada" } },
+      });
+      expect(store.getState()).toMatchObject({ pagination: { pageIndex: 7, pageSize: 10 }, filtering: { q: "ada" } });
+      expect(store.getServerFeatureState("pagination")).toEqual({ pageIndex: 7, pageSize: 10 });
+      expect(page.binding.set).not.toHaveBeenCalled();
+    });
+
+    it("leaves reset() going back to the definition's defaults", () => {
+      const store = createTableStore(paged, {
+        initialState: { pagination: { pageIndex: 3, pageSize: 50 }, filtering: { q: "ada" }, visibility: { hidden: ["email"] } },
+      });
+      store.pagination.reset();
+      store.visibility.reset();
+      expect(store.getState()).toEqual({
+        pagination: { pageIndex: 1, pageSize: 20 },
+        filtering: { q: "ada" },
+        visibility: { hidden: [] },
+      });
+      store.filtering.reset();
+      expect(store.getFeatureState("filtering")).toEqual({ q: "" });
+    });
+
+    it("normalizes the state, and leaves the definition and other stores alone", () => {
+      const hidden: readonly string[] = ["email", "gone"];
+      // Saved state may name columns the table no longer has.
+      const saved: object = { visibility: { hidden } };
+      const store = createTableStore(paged, { initialState: saved });
+      expect(store.getFeatureState("visibility")).toEqual({ hidden: ["email"] });
+      expect(store.getColumns().visibleColumns.map((column) => column.id)).toEqual(["name"]);
+      expect(createTableStore(paged).getFeatureState("visibility")).toEqual({ hidden: [] });
+    });
+
+    it("takes what resolveTableState returns", () => {
+      const resolved = resolveTableState(paged, { pagination: { pageIndex: 4 } });
+      const store = createTableStore(paged, { initialState: resolved.state });
+      expect(store.getState()).toEqual(resolved.state);
+      expect(store.getRequestKey()).toBe(resolved.requestKey);
+    });
+
+    it("rejects a key that names no feature", () => {
+      const saved: object = { pagintion: { pageIndex: 3, pageSize: 50 } };
+      expect(() => createTableStore(paged, { initialState: saved })).toThrow(problem("feature:unknown", "pagintion"));
+    });
   });
 
   describe("subscriptions", () => {

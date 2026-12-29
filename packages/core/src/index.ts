@@ -189,6 +189,7 @@ export {
   type TableOptionsArgs,
   type TableStore,
   type TableStoreMethods,
+  type TableStoreInit,
   type TableStoreOptions,
   type TableStoreUpdate,
 } from "./store.js";
