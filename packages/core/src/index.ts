@@ -149,6 +149,7 @@ export {
 export {
   computeColumns,
   computeHeaderGroups,
+  type AnyColumnView,
   type ColumnPipelineResult,
   type ColumnStep,
   type ColumnView,

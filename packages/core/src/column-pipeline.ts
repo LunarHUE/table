@@ -6,10 +6,22 @@ import type { ColumnViewInfo, ColumnZone } from "./contract.js";
 // header rows. It reads no state itself; the store hands it the stages with
 // their state bound.
 
-/** A column as the table shows it, with the column it came from. */
+/**
+ * A column as the table shows it, with the column it came from. Its column
+ * takes rows of `TRow`, so a `ColumnView<User>` doesn't fit
+ * `ColumnView<unknown>`: `getValue` would get rows it can't read. Code shared
+ * by tables of different rows takes `AnyColumnView`.
+ */
 export interface ColumnView<TRow = unknown> extends ColumnViewInfo {
   readonly column: AnyColumn<TRow>;
 }
+
+/**
+ * A shown column of any rows. Every `ColumnView` fits it, so a helper such as
+ * a sort button or a column menu can take the columns of any table. TypeScript
+ * rejects calls to its `column.getValue`, since the row type isn't known.
+ */
+export type AnyColumnView = ColumnView<never>;
 
 /**
  * One cell in a header row. A cell over a column has `columnId` and
