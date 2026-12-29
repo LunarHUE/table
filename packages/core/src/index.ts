@@ -2,8 +2,7 @@
 // and cells, diagnostics, the bindings that let apps own state slices,
 // `defineFeature`, which every table feature is made with, `defineTable`
 // with its column helpers, the row and column pipelines,
-// `createTableStore`, which runs a table, and the built-in features:
-// pagination and selection.
+// `createTableStore`, which runs a table, and the built-in features.
 
 /** The package's name, as published. */
 export const coreName = "@lunarhue/table-core";
@@ -268,6 +267,16 @@ export {
   type SelectionSummary,
   type SelectionTarget,
 } from "./features/selection.js";
+export {
+  expansion,
+  isRowExpanded,
+  type ExpandableRow,
+  type ExpansionApi,
+  type ExpansionFeature,
+  type ExpansionMode,
+  type ExpansionOptions,
+  type ExpansionState,
+} from "./features/expansion.js";
 export {
   columnLayout,
   columnSizeVars,

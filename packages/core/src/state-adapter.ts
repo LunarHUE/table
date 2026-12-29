@@ -1,5 +1,6 @@
 import type { AnyTableDef, FeaturesOf, RequestOf, StateOf } from "./define-table.js";
 import type { FeatureStateOf, InitialState } from "./feature.js";
+import type { ExpansionState } from "./features/expansion.js";
 import type { OptionalFilterKeys } from "./features/filtering.js";
 import type { PaginationState } from "./features/pagination.js";
 import type { SelectionState } from "./features/selection.js";
@@ -65,6 +66,7 @@ export interface KnownFeatureStates {
   readonly pagination: PaginationState;
   readonly filtering: Readonly<Record<string, unknown>>;
   readonly selection: SelectionState;
+  readonly expansion: ExpansionState;
   readonly visibility: LooseColumnIds<VisibilityState>;
   readonly columnLayout: LooseColumnIds<ColumnLayoutState>;
 }
