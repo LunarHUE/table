@@ -287,6 +287,35 @@ the width by `step`, and Home sets it to `min`.
   beside the sort button, not inside it.
 - In right-to-left text, dragging or pressing left widens the column.
 
+## Hold filter edits until Apply
+
+`createFilterDraftState(table)` holds a filter dialog's edits until the user
+applies them:
+
+```tsx
+const draft = createFilterDraftState(table, { commit: "edited" });
+
+<input value={draft.value().q} onInput={(event) => draft.set("q", event.currentTarget.value)} />
+<button disabled={!draft.dirty()} onClick={draft.commit}>Apply</button>
+<button onClick={draft.discard}>Cancel</button>
+```
+
+`value` and `dirty` are accessors. Until the first edit, `value()` is the table's
+filters and follows changes made elsewhere, such as a chip that removes one.
+After `commit` or `discard` it follows the table again. `set`, `unset`, `toggle`,
+`patch` and `replace` edit the draft as `table.filtering` edits the table.
+
+`commit` decides what happens to a filter changed elsewhere while the draft has
+edits:
+
+- `"all"`, the default, replaces every filter with the draft's. The outside
+  change is lost. Use it when filters depend on each other, such as a country and
+  its city.
+- `"edited"` writes only the keys the user changed. The other keys keep following
+  the table, in `value()` too, so the dialog shows what Apply will write.
+
+`createFilterDraft` takes the same option.
+
 ## Call feature commands from slot components
 
 The `table` a cell, header or footer gets doesn't know which features the

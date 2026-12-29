@@ -74,6 +74,7 @@ Every stateful feature slice is either **table-owned** (default) or **externally
 - `table.filtering.clear()` clears to `options.empty` if provided; otherwise it turns strings into `""` and arrays into `[]`. If a filter field is a union like `"all" | "paid" | "overdue"`, pass `empty: { q: "", status: "all" }` so `clear()` doesn't write an invalid `""`.
 - Change several filters with `table.filtering.patch({ status: "paid", q: "" })`, one write that keeps the other filters. `undefined` removes an optional key. A `createFilterDraft` draft has `patch` too.
 - In a generic field editor, call `set(key, value)` with `K extends keyof Filters` and `value: Filters[K]`. It needs no cast.
+- `createFilterDraft(table)` holds edits until `commit()`, which replaces every filter, including ones changed elsewhere since the draft's first edit. Pass `{ commit: "edited" }` to write only the keys the draft changed. Keep the default for filters that depend on each other, such as country and city. `subscribe` reports draft edits only, so in Solid use `createFilterDraftState` instead.
 
 ### 5. `visibility()` vs. `columnLayout()` and CSS-var column sizing
 - Use `visibility()` if you only need show/hide. Use `columnLayout()` for show/hide + reorder + pin (`"start" | "center" | "end"`) + resize. Don't install both unless intentional.
