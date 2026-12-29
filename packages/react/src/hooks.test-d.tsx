@@ -10,6 +10,7 @@ import {
   hasFeature,
   pagination,
   selectable,
+  selection,
   sorting,
   useCursorPagination,
   useFeatureState,
@@ -18,6 +19,7 @@ import {
   useSelectAll,
   useSelection,
   useTable,
+  useTableMeta,
   useTableRequest,
   useTableRows,
   useVisibleColumns,
@@ -25,11 +27,13 @@ import {
   type AnyTable,
   type AnyTableDef,
   type CellApi,
+  type CellProps,
   type FooterApi,
   type ColumnView,
   type HeaderApi,
   type HeaderCell,
   type CursorPaginationControls,
+  type NoPartApi,
   type PaginationControls,
   type Row,
   type RowOf,
@@ -220,5 +224,70 @@ describe("featureOf", () => {
     expectTypeOf(featureOf(cellTable, sorting)).toEqualTypeOf<SortingApi>();
     expectTypeOf(featureOf(headerTable, sorting)).toEqualTypeOf<SortingApi>();
     expectTypeOf(featureOf(footerTable, sorting)).toEqualTypeOf<SortingApi>();
+  });
+});
+
+// An interface, which has no index signature, so it checks that a typed table still goes everywhere an untyped one does.
+interface Actions {
+  readonly onEdit: (id: string) => void;
+}
+const onEdit = (_id: string) => {};
+const ActionCell = (props: { readonly cell: CellApi<string, User, NoPartApi, Actions> }) => props.cell.value;
+
+describe("typed meta", () => {
+  const columns = defineColumns<User, Actions>()((col) => [
+    defineColumn("select", { parts: [selectable()] }),
+    col.key("name", { sortable: true }),
+  ]);
+  const presented = defineRenderers(columns)({
+    select: {
+      cell: (props) => {
+        expectTypeOf(props.cell.meta).toEqualTypeOf<Actions>();
+        expectTypeOf(props.cell.selected).toEqualTypeOf<boolean>();
+        return null;
+      },
+    },
+    name: {
+      cell: (props) => <button onClick={() => props.cell.meta.onEdit(props.cell.row.id)}>{props.cell.value}</button>,
+      header: (props) => {
+        expectTypeOf(props.header.meta).toEqualTypeOf<Actions>();
+        return null;
+      },
+      footer: (props) => {
+        expectTypeOf(props.footer.meta).toEqualTypeOf<Actions>();
+        return null;
+      },
+    },
+  });
+  const typed = defineTable<User, Actions>()({ getRowId: (user) => user.id, columns: presented, features: [selection()] });
+
+  it("requires meta when the table is made", () => {
+    expectTypeOf(useTable(typed, { meta: { onEdit } }).meta).toEqualTypeOf<Actions>();
+    // @ts-expect-error The options must give meta.
+    useTable(typed);
+    // @ts-expect-error The options must give meta.
+    useTable(typed, { omitColumns: ["name"] });
+    // @ts-expect-error `onEdit` takes a string.
+    useTable(typed, { meta: { onEdit: (id: number) => id } });
+    useTable(userTable, undefined);
+  });
+
+  it("types what reads the meta, and keeps the table fit for the rest", () => {
+    const table = useTable(typed, { meta: { onEdit } });
+    expectTypeOf(useTableMeta(table)).toEqualTypeOf<Actions>();
+    expectTypeOf(useTableRows(table, [])).toEqualTypeOf<TableRowsView<User>>();
+    expectTypeOf(table).toExtend<CellProps<User>["table"]>();
+  });
+
+  it("checks slot components against the meta", () => {
+    const render = defineRenderers(columns);
+    expectTypeOf(render({ name: { cell: ActionCell } })).toEqualTypeOf<typeof columns>();
+    // A component that reads untyped meta fits a typed table.
+    render({ name: { cell: (props: { readonly cell: CellApi<string, User> }) => String(props.cell.meta["onEdit"]) } });
+    const untyped = defineColumns<User>()((col) => [col.key("name")]);
+    // @ts-expect-error The columns name no meta, so nothing promises `onEdit`.
+    defineRenderers(untyped)({ name: { cell: ActionCell } });
+    // @ts-expect-error The components read meta this table doesn't promise.
+    defineTable<User>()({ getRowId: (user) => user.id, columns: presented, features: [selection()] });
   });
 });

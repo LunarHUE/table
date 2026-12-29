@@ -2,7 +2,7 @@ import { createStateCoordinator, type FeatureBindings, type OwnerChange } from "
 import { cellKey, createCell, createCells, createKeyedCells, type KeyedStore } from "./cells.js";
 import { computeColumns, type ColumnPipelineResult, type ColumnStep } from "./column-pipeline.js";
 import type { ColumnInfo, RowsEffect } from "./contract.js";
-import type { AnyTableDef, FeaturesOf, RequestOf, RowOf, StateOf, Table } from "./define-table.js";
+import type { AnyTableDef, FeaturesOf, MetaOf, RequestOf, RowOf, StateOf, Table } from "./define-table.js";
 import type { AnyFeature, InitialState, WriteOptions } from "./feature.js";
 import { problem } from "./problem.js";
 import { createRowPipeline, sameList, type RowPipelineDef, type TableRowsOptions, type TableRowsView } from "./row-pipeline.js";
@@ -49,8 +49,8 @@ const isSameValue = (a: unknown, b: unknown): boolean => Object.is(a, b) || stab
 /** Each effect asks features to reset at least as much as the ones below it, so the highest covers a change of several slices. */
 const effectRank: Readonly<Record<RowsEffect, number>> = { none: 0, view: 1, order: 2, matching: 3 };
 
-/** What `createTableStore` and `updateOptions` take. */
-export interface TableStoreOptions<TDef extends AnyTableDef> {
+/** What `updateOptions` takes. Meta left out keeps its last value. */
+export interface TableStoreUpdate<TDef extends AnyTableDef> {
   /** The owners of the feature state the app keeps, by feature name. */
   readonly bind?: FeatureBindings<StateOf<TDef> & object>;
   /**
@@ -61,8 +61,19 @@ export interface TableStoreOptions<TDef extends AnyTableDef> {
    * what the user may read, sort by and filter by.
    */
   readonly omitColumns?: ReadonlySet<string> | readonly string[];
-  readonly meta?: Readonly<Record<string, unknown>>;
+  readonly meta?: MetaOf<TDef>;
 }
+
+/** Whether a table may be made without `meta`: true unless its type has a required member. */
+type MetaOptional<TDef extends AnyTableDef> = {} extends MetaOf<TDef> ? true : false;
+
+/** What `createTableStore` takes. `meta` is required when the definition gives it a type with a required member. */
+export type TableStoreOptions<TDef extends AnyTableDef> = TableStoreUpdate<TDef> &
+  (MetaOptional<TDef> extends true ? unknown : { readonly meta: MetaOf<TDef> });
+
+/** The `options` parameter of a function that makes a table, where they have type `TOptions`: required when `meta` is. */
+export type TableOptionsArgs<TDef extends AnyTableDef, TOptions = TableStoreOptions<TDef>> =
+  MetaOptional<TDef> extends true ? [options?: TOptions | undefined] : [options: TOptions];
 
 /**
  * What a store adds to the table type. Each `getServer*` reads what a server
@@ -118,7 +129,7 @@ export interface TableStoreMethods<TDef extends AnyTableDef> {
    * owner for the table's life, and one that gains, loses or changes the kind
    * of its owner throws `bind:owner`. Leaving `bind` out changes no binding.
    */
-  updateOptions(this: void, next: TableStoreOptions<TDef>): void;
+  updateOptions(this: void, next: TableStoreUpdate<TDef>): void;
   /** Runs the listeners that changes queued. */
   flush(this: void): void;
   /** Runs `fn` and holds listeners until it returns. */
@@ -169,7 +180,7 @@ const memo = <T>(compute: (deps: readonly unknown[]) => T): ((side: Side, deps: 
  * Throws `feature:reserved` when a feature with an API has the name of a
  * store member, such as `batch`.
  */
-export function createTableStore<TDef extends AnyTableDef>(def: TDef, options?: TableStoreOptions<TDef>): TableStore<TDef> {
+export function createTableStore<TDef extends AnyTableDef>(def: TDef, ...[options]: TableOptionsArgs<TDef>): TableStore<TDef> {
   // The store works on state by feature name with values left unknown. The
   // public types tie each name to its feature's state.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion

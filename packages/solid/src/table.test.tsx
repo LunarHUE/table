@@ -35,6 +35,7 @@ import {
   defineColumn,
   defineColumns,
   defineFeature,
+  defineRenderers,
   defineTable,
   featureOf,
   Footer,
@@ -1326,5 +1327,36 @@ describe("an external binding that reads a signal", () => {
     binding.set([{ id: "name", desc: true }]);
     await settle();
     expect(texts(host, "output")[0]).toContain('{"id":"name","desc":true}');
+  });
+});
+
+describe("typed meta", () => {
+  interface Actions {
+    readonly onEdit: (id: string) => void;
+    readonly label: string;
+  }
+  const columns = defineColumns<User, Actions>()((col) => [col.key("name", { sortable: true })]);
+  const def = defineTable<User, Actions>()({
+    getRowId: (user) => user.id,
+    columns: defineRenderers(columns)({
+      name: {
+        cell: (props) => <button onClick={() => props.cell.meta.onEdit(props.cell.row.id)}>{props.cell.meta.label}</button>,
+      },
+    }),
+  });
+
+  it("reaches cells and follows the app's signals", () => {
+    const onEdit = vi.fn<(id: string) => void>();
+    const [label, setLabel] = createSignal("Edit");
+    const { host } = mount(() => {
+      const table = createTable(def, () => ({ meta: { onEdit, label: label() } }));
+      return <DataTable table={table} data={people} />;
+    });
+    get(host, "td button", HTMLButtonElement).click();
+    expect(onEdit).toHaveBeenCalledExactlyOnceWith(people[0]?.id);
+    expect(texts(host, "td button")).toContain("Edit");
+    setLabel("Change");
+    flush();
+    expect(new Set(texts(host, "td button"))).toEqual(new Set(["Change"]));
   });
 });

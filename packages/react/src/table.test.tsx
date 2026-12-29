@@ -13,6 +13,7 @@ import {
   defineCell,
   defineColumns,
   defineFeature,
+  defineRenderers,
   defineTable,
   featureOf,
   pagination,
@@ -1141,5 +1142,37 @@ describe("useSelection when the data changes", () => {
     // The rows shown and the total stay the same, so only the matching ids tell the two apart.
     view.rerender(<ItemSelection items={[...itemsOf(4), { id: "new" }]} />);
     expect(text("selected")).toBe("5 selected, 2 on page");
+  });
+});
+
+describe("typed meta", () => {
+  interface Actions {
+    readonly onEdit: (id: string) => void;
+    readonly label: string;
+  }
+  const columns = defineColumns<Item, Actions>()((col) => [col.key("id")]);
+  const editTable = defineTable<Item, Actions>()({
+    getRowId: (item) => item.id,
+    columns: defineRenderers(columns)({
+      id: { cell: ({ cell }) => <button onClick={() => cell.meta.onEdit(cell.row.id)}>{cell.meta.label}</button> },
+    }),
+  });
+  const data: readonly Item[] = [{ id: "a" }];
+
+  function EditTable({ onEdit, label }: Actions) {
+    const table = useTable(editTable, { meta: { onEdit, label } });
+    const view = useTableRows(table, data);
+    const shown = useVisibleColumns(table);
+    return view.rows.map((row) => shown.map((column) => <Cell key={`${row.id}:${column.id}`} table={table} row={row} column={column} />));
+  }
+
+  it("reaches cells and follows new options", async () => {
+    const edited: string[] = [];
+    const onEdit = (id: string) => void edited.push(id);
+    const { rerender } = render(<EditTable onEdit={onEdit} label="Edit" />);
+    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(edited).toEqual(["a"]);
+    rerender(<EditTable onEdit={onEdit} label="Change" />);
+    expect(screen.getByRole("button").textContent).toBe("Change");
   });
 });
