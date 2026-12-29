@@ -17,11 +17,14 @@ export type JsonValue = JsonPrimitive | JsonArray | JsonObject;
 
 /**
  * What a state change does to the rows. `"matching"` changes which rows
- * match or their order, as a new filter or sort does, so a page index
- * starts over. `"view"` changes how the same rows show, as a new page does.
- * `"none"` leaves the rows alone, as column visibility does.
+ * match, as a new filter does, so a page index starts over and an "all
+ * matching" selection no longer means the same rows. `"order"` puts the same
+ * matching rows in a new order, as a new sort does, so only a place in the
+ * rows, such as a page index, starts over. `"view"` changes how the same rows
+ * show, as a new page does. `"none"` leaves the rows alone, as column
+ * visibility does.
  */
-export type RowsEffect = "matching" | "view" | "none";
+export type RowsEffect = "matching" | "order" | "view" | "none";
 
 /** Where a row stage runs in the row pipeline. Stages run phase by phase, in this order. */
 export type RowStagePhase = "filter" | "sort" | "flatten" | "window" | "decorate";

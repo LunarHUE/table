@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ControlledBinding, ExternalGroupBinding, ExternalBinding } from "./bindings.js";
+import type { RowsEffect } from "./contract.js";
 import { defineTable, type StateOf } from "./define-table.js";
 import { defineFeature } from "./feature.js";
 import { makeDef, seen, sorting, stageRuns, users, type PageState, type User } from "./fixtures/table.js";
@@ -7,6 +8,9 @@ import { problem } from "./problem.js";
 import { remoteFiltering, remotePagination } from "./index.js";
 import { resolveTableState } from "./state-adapter.js";
 import { createTableStore, stableStringify } from "./store.js";
+
+/** A state seam whose writes have the given effect. */
+const seam = (rowsEffect: RowsEffect) => ({ initial: 0, rowsEffect });
 
 /** A value in an external store, with spies on the binding. */
 function external<T>(value: T, server?: T) {
@@ -358,6 +362,48 @@ describe("createTableStore", () => {
       store.sorting.sortBy("name");
       store.visibility.hide("email");
       expect(seen.sources).toEqual(["matching:filtering", "view:sorting"]);
+    });
+
+    it.each([
+      [["a", "b", "c"], "matching:c"],
+      [["c", "b", "a"], "matching:c"],
+      [["a", "b"], "order:b"],
+      [["b", "a"], "order:b"],
+      [["a"], "view:a"],
+    ] as const)("answers an owner that changes slices %j at once with the strongest effect", (changed, expected) => {
+      const effects: string[] = [];
+      const a = defineFeature({ name: "a", state: seam("view") });
+      const b = defineFeature({ name: "b", state: seam("order") });
+      const c = defineFeature({ name: "c", state: seam("matching") });
+      const watcher = defineFeature({
+        name: "watcher",
+        state: {
+          initial: 0,
+          onRowsEffect: (effect, state, ctx) => {
+            effects.push(`${effect}:${ctx.source}`);
+            return state;
+          },
+        },
+      });
+      let value: Readonly<Record<string, number>> = Object.fromEntries(changed.map((name) => [name, 0]));
+      const listeners = new Set<() => void>();
+      const group = {
+        kind: "group" as const,
+        get: () => value,
+        set: () => {},
+        subscribe: (listener: () => void) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+      };
+      const store = createTableStore(
+        defineTable<User>()({ getRowId: (row) => row.id, columns: (col) => [col.key("name")], features: [a(), b(), c(), watcher()] }),
+        { bind: Object.fromEntries(changed.map((name) => [name, group])) },
+      );
+      store.subscribeState(() => {});
+      value = Object.fromEntries(changed.map((name) => [name, 1]));
+      listeners.forEach((listener) => listener());
+      expect(new Set(effects)).toEqual(new Set([expected]));
     });
 
     it("sends a controlled owner a write that looks like a no-op beside its queued updates", () => {
