@@ -15,6 +15,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import {
   Cell,
+  createAllColumns,
   createCellState,
   createColumnState,
   createFeatureState,
@@ -46,10 +47,12 @@ import {
   withProps,
   type CellApi,
   type CreateTableOptions,
+  type ExternalBinding,
   type FooterApi,
   type HeaderApi,
   type SelectionCellApi,
   type SelectionHeaderApi,
+  type StateOf,
   type Table,
 } from "./index.js";
 import { counted, get, mount, settle, texts } from "./test/dom.js";
@@ -1155,5 +1158,84 @@ describe("a column without a cell component", () => {
     await new Promise((done) => setTimeout(done));
     await settle();
     expect(texts(host, "p")).toEqual(['{"name":"Ada"}']);
+  });
+});
+
+describe("an external binding that reads a signal", () => {
+  const def = makeDef();
+  type UsersTable = ReturnType<typeof createTable<typeof def>>;
+  type Sorting = StateOf<typeof def>["sorting"];
+
+  /** A binding that meets the `get`/`set` contract: `set` flushes, so `get` returns the new state at once. */
+  function signalBinding(): ExternalBinding<Sorting> {
+    const [state, setState] = createSignal<Sorting>([]);
+    const listeners = new Set<() => void>();
+    return {
+      kind: "external",
+      get: () => state(),
+      set: (next) => {
+        setState(() => next);
+        flush();
+        for (const listener of listeners) listener();
+      },
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return () => void listeners.delete(listener);
+      },
+    };
+  }
+
+  // Each primitive is the table's first subscriber, which is what pulls the
+  // binding. `test/dom` fails a test in which Solid logs a warning.
+  const primitives: Record<string, (table: UsersTable) => () => unknown> = {
+    createFeatureState: (table) => createFeatureState(table, sorting),
+    "createFeatureState of an unbound slice": (table) => createFeatureState(table, selection),
+    createColumnState: (table) => createColumnState(table, "name", sorting),
+    createRowState: (table) => createRowState(table, "u1", selection),
+    createHeaderGroups: (table) => createHeaderGroups(table),
+    createVisibleColumns: (table) => createVisibleColumns(table),
+    createAllColumns: (table) => createAllColumns(table),
+    createIsFiltered: (table) => createIsFiltered(table),
+    createSelectAll: (table) => createSelectAll(table, () => []),
+    createSelection: (table) => createSelection(table, () => table.computeRows([])),
+    createPagination: (table) => {
+      const pager = createPagination(table, () => table.computeRows([]));
+      return () => pager.pageIndex;
+    },
+  };
+
+  it.each(Object.entries(primitives))("logs no warning when %s subscribes first", (_name, create) => {
+    const Grid = () => {
+      const read = create(createTable(def, { bind: { sorting: signalBinding() } }));
+      return <output>{typeof read()}</output>;
+    };
+    const { host } = mount(() => <Grid />);
+    expect(host.querySelectorAll("output")).toHaveLength(1);
+  });
+
+  it("still follows writes from commands and from outside the table", async () => {
+    const binding = signalBinding();
+    const tables: UsersTable[] = [];
+    const Grid = () => {
+      const table = createTable(def, { bind: { sorting: binding } });
+      tables.push(table);
+      const state = createFeatureState(table, sorting);
+      const dir = createColumnState(table, () => "name", sorting);
+      return (
+        <output>
+          {JSON.stringify(state())} {String(dir())}
+        </output>
+      );
+    };
+    const { host } = mount(() => <Grid />);
+    const [before] = texts(host, "output");
+    tables[0]?.sorting.set("name", "asc");
+    await settle();
+    const [ascending] = texts(host, "output");
+    expect(ascending).toContain('{"id":"name","desc":false}');
+    expect(ascending).not.toBe(before);
+    binding.set([{ id: "name", desc: true }]);
+    await settle();
+    expect(texts(host, "output")[0]).toContain('{"id":"name","desc":true}');
   });
 });
