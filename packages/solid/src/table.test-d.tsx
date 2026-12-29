@@ -2,12 +2,16 @@ import { createSignal, For, type Accessor, type Element as SolidElement } from "
 import { describe, expectTypeOf, it } from "vitest";
 import {
   Cell,
+  columnLayout,
+  createCellState,
   createColumnSort,
+  createColumnState,
   createFeatureState,
   createHeaderGroups,
   createCursorPagination,
   createFilterDraftState,
   createPagination,
+  createRowState,
   createSelectAll,
   createSelection,
   createTable,
@@ -19,6 +23,7 @@ import {
   defineCell,
   defineColumn,
   defineColumns,
+  defineFeature,
   defineRenderers,
   defineTable,
   featureOf,
@@ -31,6 +36,7 @@ import {
   selectable,
   selection,
   sorting,
+  visibility,
   type AnyColumnView,
   type AnyTable,
   type AnyTableDef,
@@ -405,5 +411,52 @@ describe("typed meta", () => {
     defineRenderers(untyped)({ name: { cell: ActionCell } });
     // @ts-expect-error The components read meta this table doesn't promise.
     defineTable<User>()({ getRowId: (user) => user.id, columns: presented, features: [selection()] });
+  });
+});
+
+const noNotes: Readonly<Record<string, number>> = {};
+const notes = defineFeature({
+  name: "notes",
+  state: { initial: noNotes, keyed: "cell", keyedRead: (state, key) => ({ count: state[key] ?? 0 }) },
+});
+
+describe("keyed state", () => {
+  const table = createTable(def);
+
+  it("takes its type from the feature's factory", () => {
+    expectTypeOf(createColumnState(table, "name", sorting)).toEqualTypeOf<Accessor<SortDir | undefined>>();
+    expectTypeOf(createColumnState(table, "name", remoteSorting)).toEqualTypeOf<Accessor<SortDir | undefined>>();
+    expectTypeOf(createColumnState(table, "name", visibility)).toEqualTypeOf<Accessor<boolean | undefined>>();
+    expectTypeOf(createColumnState(table, "name", columnLayout)).toEqualTypeOf<Accessor<string | undefined>>();
+    expectTypeOf(createRowState(table, "u1", selection)).toEqualTypeOf<Accessor<boolean | undefined>>();
+    expectTypeOf(createCellState(table, "u1", "name", notes)).toEqualTypeOf<Accessor<{ count: number } | undefined>>();
+  });
+
+  it("gives a selector the part's type", () => {
+    const dir = createColumnState(table, "name", sorting, (part) => {
+      expectTypeOf(part).toEqualTypeOf<SortDir | undefined>();
+      return part === "asc";
+    });
+    expectTypeOf(dir).toEqualTypeOf<Accessor<boolean>>();
+    expectTypeOf(createRowState(table, "u1", selection, (part) => part ?? false)).toEqualTypeOf<Accessor<boolean>>();
+    expectTypeOf(createCellState(table, "u1", "name", notes, (part) => part?.count)).toEqualTypeOf<Accessor<number | undefined>>();
+    // @ts-expect-error a sort direction isn't a number
+    createColumnState(table, "name", sorting, (part: number) => part);
+  });
+
+  it("still takes selectors of unknown, and one type argument", () => {
+    expectTypeOf(createColumnState(table, "name", sorting, (part: unknown) => String(part))).toEqualTypeOf<Accessor<string>>();
+    expectTypeOf(createRowState<boolean>(table, "u1", selection, (part) => part === true)).toEqualTypeOf<Accessor<boolean>>();
+  });
+
+  it("is unknown by name, and for a feature without keyed state", () => {
+    expectTypeOf(createColumnState(table, "name", "sorting")).toEqualTypeOf<Accessor<unknown>>();
+    expectTypeOf(createRowState(table, "u1", "selection")).toEqualTypeOf<Accessor<unknown>>();
+    expectTypeOf(createCellState(table, "u1", "name", "notes")).toEqualTypeOf<Accessor<unknown>>();
+    createRowState(table, "u1", "selection", (part) => {
+      expectTypeOf(part).toBeUnknown();
+      return part;
+    });
+    expectTypeOf(createRowState(table, "u1", pagination)).toEqualTypeOf<Accessor<unknown>>();
   });
 });

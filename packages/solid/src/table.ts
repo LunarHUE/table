@@ -3,10 +3,12 @@ import {
   computeHeaderGroups,
   createTableStore,
   rowStagesOf,
+  type AnyFeatureFactory,
   type AnyTableDef,
   type ColumnPipelineResult,
   type ColumnView,
   type FeatureFactoryLike,
+  type FeatureKeyedOf,
   type HeaderGroup,
   type HeaderGroupsOptions,
   type KeyedScope,
@@ -351,7 +353,21 @@ function keyedState(table: AnyTable, scope: KeyedScope, feature: FeatureKey, key
  * selection has it. Only a write that changes this row's part wakes the
  * accessor's readers. `rowId` may be an accessor; the subscription follows
  * it. A feature the table lacks, or one not keyed by row, gives `undefined`.
+ *
+ * Pass the feature's factory to type the part: `createRowState(table, id, selection)`
+ * is `boolean | undefined`. Given a name, the part is `unknown`.
  */
+export function createRowState<F extends AnyFeatureFactory>(
+  table: AnyTable,
+  rowId: Key,
+  feature: F,
+): Accessor<FeatureKeyedOf<ReturnType<F>> | undefined>;
+export function createRowState<F extends AnyFeatureFactory, T>(
+  table: AnyTable,
+  rowId: Key,
+  feature: F,
+  select: (part: FeatureKeyedOf<ReturnType<F>> | undefined) => T,
+): Accessor<T>;
 export function createRowState(table: AnyTable, rowId: Key, feature: FeatureKey): Accessor<unknown>;
 export function createRowState<T>(table: AnyTable, rowId: Key, feature: FeatureKey, select: (part: unknown) => T): Accessor<T>;
 export function createRowState(table: AnyTable, rowId: Key, feature: FeatureKey, select: (part: unknown) => unknown = same): Accessor<unknown> {
@@ -359,6 +375,17 @@ export function createRowState(table: AnyTable, rowId: Key, feature: FeatureKey,
 }
 
 /** As `createRowState`, for a column-keyed feature such as sorting: `createColumnState(table, "name", sorting)` gives the column's direction. */
+export function createColumnState<F extends AnyFeatureFactory>(
+  table: AnyTable,
+  columnId: Key,
+  feature: F,
+): Accessor<FeatureKeyedOf<ReturnType<F>> | undefined>;
+export function createColumnState<F extends AnyFeatureFactory, T>(
+  table: AnyTable,
+  columnId: Key,
+  feature: F,
+  select: (part: FeatureKeyedOf<ReturnType<F>> | undefined) => T,
+): Accessor<T>;
 export function createColumnState(table: AnyTable, columnId: Key, feature: FeatureKey): Accessor<unknown>;
 export function createColumnState<T>(table: AnyTable, columnId: Key, feature: FeatureKey, select: (part: unknown) => T): Accessor<T>;
 export function createColumnState(
@@ -373,6 +400,19 @@ export function createColumnState(
 const valueOf = (key: Key): string => (typeof key === "string" ? key : key());
 
 /** As `createRowState`, for a cell-keyed feature. */
+export function createCellState<F extends AnyFeatureFactory>(
+  table: AnyTable,
+  rowId: Key,
+  columnId: Key,
+  feature: F,
+): Accessor<FeatureKeyedOf<ReturnType<F>> | undefined>;
+export function createCellState<F extends AnyFeatureFactory, T>(
+  table: AnyTable,
+  rowId: Key,
+  columnId: Key,
+  feature: F,
+  select: (part: FeatureKeyedOf<ReturnType<F>> | undefined) => T,
+): Accessor<T>;
 export function createCellState(table: AnyTable, rowId: Key, columnId: Key, feature: FeatureKey): Accessor<unknown>;
 export function createCellState<T>(
   table: AnyTable,

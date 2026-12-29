@@ -221,6 +221,19 @@ describe("fine-grained updates", () => {
     expect(runs).toEqual({ name: 2, age: 1 });
   });
 
+  it("reads the same part by the feature's factory as by its name", () => {
+    const table = createRoot(() => createTable(makeDef()));
+    table.sorting.toggle("name");
+    table.selection.toggle("u1");
+    flush();
+    createRoot(() => {
+      expect(createColumnState(table, "name", sorting)()).toBe("asc");
+      expect(createColumnState(table, "name", "sorting")()).toBe("asc");
+      expect(createRowState(table, "u1", selection, (part) => part ?? false)()).toBe(true);
+      expect(createCellState(table, "u1", "name", selection)()).toBeUndefined();
+    });
+  });
+
   it("follows an accessor key to a new row", () => {
     const table = createRoot(() => createTable(makeDef()));
     const [id, setId] = createSignal("u1");
