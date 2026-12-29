@@ -5,7 +5,7 @@ import { filtering, remoteFiltering } from "./features/filtering.js";
 import { pagination, remotePagination } from "./features/pagination.js";
 import { selection } from "./features/selection.js";
 import { remoteSorting, sorting } from "./features/sorting.js";
-import { visibility } from "./features/visibility.js";
+import { columnLayout, visibility } from "./features/visibility.js";
 import { defineStateAdapter, resolveTableState } from "./state-adapter.js";
 import { createTableStore } from "./store.js";
 
@@ -149,6 +149,8 @@ describe("bindGroup", () => {
   });
 });
 
+const nullProto = <T extends object>(value: T): T => Object.assign(Object.create(null), value);
+
 describe("resolveTableState", () => {
   it("matches a fresh store's defaults, request and requestKey when called with no overrides", () => {
     const resolved = resolveTableState(usersTable);
@@ -203,6 +205,47 @@ describe("resolveTableState", () => {
 
     expect(resolved.request).toEqual(store.getRequest());
     expect(resolved.requestKey).toBe(store.getRequestKey());
+  });
+
+  describe("with null-prototype feature values", () => {
+    const table = defineTable<User>()({
+      getRowId: (u) => u.id,
+      columns: (col) => [col.key("name"), col.key("email")],
+      features: [
+        remoteFiltering<UsersFilters>({ initial: { q: "init", role: "member" } }),
+        remotePagination({ sizes: [5, 10] }),
+        columnLayout(),
+      ],
+    });
+
+    it("keeps the default for every key the partial leaves out", () => {
+      const { state } = resolveTableState(table, {
+        filtering: nullProto({ q: "ada" }),
+        pagination: nullProto({ pageIndex: 2 }),
+      });
+      expect(state.filtering).toEqual({ q: "ada", role: "member" });
+      expect(state.pagination).toEqual({ pageIndex: 2, pageSize: 5 });
+    });
+
+    it("keeps the defaults when the partial is empty", () => {
+      const { state } = resolveTableState(table, { filtering: nullProto({}) });
+      expect(state.filtering).toEqual({ q: "init", role: "member" });
+    });
+
+    it("merges a partial column layout", () => {
+      const { state } = resolveTableState(table, { columnLayout: nullProto({ sizes: { name: 100 } }) });
+      expect(state.columnLayout).toEqual(resolveTableState(table, { columnLayout: { sizes: { name: 100 } } }).state.columnLayout);
+      expect(state.columnLayout.sizes).toEqual({ name: 100 });
+    });
+
+    it("merges what an adapter's parse returns", () => {
+      const adapter = defineStateAdapter({
+        features: ["filtering"] as const,
+        parse: (q: string) => ({ filtering: nullProto({ q }) }),
+        serialize: (state) => JSON.stringify(state),
+      });
+      expect(adapter.resolve(table, "ada").state.filtering).toEqual({ q: "ada", role: "member" });
+    });
   });
 });
 

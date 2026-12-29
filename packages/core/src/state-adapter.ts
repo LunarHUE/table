@@ -149,8 +149,12 @@ export interface StateAdapter<
 
 type Values = Readonly<Record<string, unknown>>;
 
-const isPlainObject = (value: unknown): value is Values =>
-  typeof value === "object" && value !== null && !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype;
+const isPlainObject = (value: unknown): value is Values => {
+  if (typeof value !== "object" || value === null) return false;
+  const proto: unknown = Object.getPrototypeOf(value);
+  // Parsers such as `querystring.parse` return null-prototype objects, and those need the defaults too.
+  return proto === null || proto === Object.prototype;
+};
 
 /**
  * Merges a partial plain-object override onto its default, leaving arrays and discriminated unions intact.
