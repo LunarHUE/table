@@ -25,10 +25,10 @@ export type ArrayElement<T> = NonNullable<T> extends readonly (infer E)[] ? E : 
 
 /**
  * What `set` takes for key `K`: a value or a function of the last value.
- * An optional key also takes `undefined`, which removes the key, so the
- * filters stay sound under `exactOptionalPropertyTypes`.
+ * `T[K]` of an optional key includes `undefined`, which removes the key. It is
+ * plain `T[K]`, not a conditional type, so code generic over `K` can pass one.
  */
-export type FilterValue<T, K extends keyof T> = StateUpdater<K extends OptionalFilterKeys<T> ? T[K] : Exclude<T[K], undefined>>;
+export type FilterValue<T, K extends keyof T> = StateUpdater<T[K]>;
 
 /** The edits a filter API and a filter draft share. */
 export interface FilterEdits<TFilters extends object> {

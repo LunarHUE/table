@@ -6,6 +6,7 @@ import {
   createFilterDraft,
   filtering,
   remoteFiltering,
+  type FilterEdits,
   type FilteringApi,
   type FilteringFeature,
   type RemoteFilteringFeature,
@@ -155,6 +156,25 @@ it("keeps the filters of a table that types them", () => {
   expectTypeOf(store.filtering).toEqualTypeOf<FilteringApi<UserFilters>>();
   // @ts-expect-error No filter is named `nope`.
   store.filtering.set("nope", "a");
+});
+
+// An editor that knows neither the filters nor the key.
+function setAny<T extends object, K extends keyof T>(api: FilterEdits<T>, key: K, value: T[K]) {
+  api.set(key, value);
+}
+
+it("sets a filter by a generic key", () => {
+  const draft = createFilterDraft(store);
+  function setField<K extends keyof UserFilters>(key: K, value: UserFilters[K]) {
+    draft.set(key, value);
+    store.filtering.set(key, value);
+    store.filtering.set(key, () => value);
+    // @ts-expect-error A value of another filter may not fit `key`.
+    store.filtering.set(key, "admin");
+  }
+  setField("role", "admin");
+  setAny<UserFilters, "search">(draft, "search", "a");
+  expectTypeOf(setField).parameter(0).toEqualTypeOf<keyof UserFilters>();
 });
 
 it("types a draft by the table's filters", () => {
