@@ -340,45 +340,101 @@ export function remoteFiltering<TFilters extends object>(options?: RemoteFilteri
 }
 remoteFiltering.featureName = "filtering" as const;
 
+/** What `createFilterDraft` takes besides the table. */
+export interface FilterDraftOptions {
+  /**
+   * Which filters `commit` writes. `"all"`, the default, replaces every filter
+   * with the draft's, so filters that depend on each other, such as a country
+   * and its city, land as the user saw them. `"edited"` writes only the keys
+   * the draft's edits changed. The other keys follow the table in `get` too,
+   * so the draft always shows what `commit` would write.
+   */
+  readonly commit?: "all" | "edited";
+}
+
 /** Filter edits held back from the table until `commit`, for a filter UI the user hasn't finished. */
 export interface FilterDraft<TFilters extends object> extends FilterEdits<TFilters> {
-  /** The draft from its first edit until `commit` or `discard`, and the table's filters otherwise. */
+  /**
+   * The draft from its first edit until `commit` or `discard`, and the table's
+   * filters otherwise. With `commit: "edited"`, the table's filters with the
+   * edited keys on top.
+   */
   get(this: void): TFilters;
   /** Whether the draft differs from the table's filters now, by the feature's `isEqual`. */
   isDirty(this: void): boolean;
   /** Calls `listener` after each draft edit, commit and discard. Returns the unsubscribe. */
   subscribe(this: void, listener: () => void): () => void;
   /**
-   * Replaces all of the table's filters with the draft in one change, then
-   * follows the table again. That includes keys you never edited: one changed
-   * outside the draft since its first edit goes back to the draft's value.
+   * Writes the draft to the table in one change, then follows the table again.
    * Does nothing to the table if the draft has no edits.
+   *
+   * By default it replaces all of the table's filters. That includes keys you
+   * never edited: one changed outside the draft since its first edit goes back
+   * to the draft's value. With `commit: "edited"` it keeps those changes.
    */
   commit(this: void): void;
   /** Drops the draft's edits. */
   discard(this: void): void;
 }
 
+/** A draft's edits so far: its filters, and the keys whose value an edit changed. */
+interface DraftEdits {
+  readonly value: Values;
+  readonly keys: ReadonlySet<string>;
+}
+
+/** `keys`, plus each key whose value differs between `prev` and `next`. */
+const editedKeys = (keys: ReadonlySet<string>, prev: Values, next: Values): ReadonlySet<string> => {
+  const all = new Set([...Object.keys(prev), ...Object.keys(next)]);
+  return new Set([...keys, ...[...all].filter((key) => key in prev !== key in next || !sameValue(prev[key], next[key]))]);
+};
+
+/** `base` with the edited keys set to the draft's values, or removed where the draft removed them. */
+const withEdits = (base: Values, { value, keys }: DraftEdits): Values => {
+  if (keys.size === 0) return base;
+  const next = { ...base };
+  for (const key of keys) {
+    if (key in value) next[key] = value[key];
+    else Reflect.deleteProperty(next, key);
+  }
+  return next;
+};
+
 /**
  * Makes a draft of a table's filters. Edits change the draft only: no row
  * stage runs and no rows effect fires until `commit`. A draft without edits
  * reads the table's filters, so read the table to follow them.
  *
- * The first edit copies every filter, not just the key you set, and `commit`
- * replaces them all. A filter changed outside the draft after that edit is
- * lost on `commit`; `discard` keeps it.
+ * By default the first edit copies every filter, not just the key you set,
+ * and `commit` replaces them all. A filter changed outside the draft after
+ * that edit is lost on `commit`; `discard` keeps it. Pass
+ * `{ commit: "edited" }` to write only the keys the draft changed.
  */
-export function createFilterDraft<TFilters extends object>(table: {
-  readonly filtering: FilteringApi<TFilters>;
-}): FilterDraft<TFilters> {
+export function createFilterDraft<TFilters extends object>(
+  table: { readonly filtering: FilteringApi<TFilters> },
+  options?: FilterDraftOptions,
+): FilterDraft<TFilters> {
   const api = table.filtering;
+  const merges = options?.commit === "edited";
   // `filteringApi` stored this API's own `isEqual`, which takes its filters.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   const isEqual = (equality.get(api) ?? sameValue) as (a: TFilters, b: TFilters) => boolean;
   const listeners = new Set<() => void>();
-  let draft: { readonly value: TFilters } | undefined;
+  let draft: DraftEdits | undefined;
+  let merged: { readonly base: TFilters; readonly draft: DraftEdits; readonly value: TFilters } | undefined;
   const notify = () => listeners.forEach((listener) => listener());
-  const get = () => (draft ? draft.value : api.get());
+  /** The filters `edited` leads to over the table's filters `base`. */
+  const over = (base: TFilters, edited: DraftEdits): TFilters =>
+    // Both hold filters, and edits keep the keys and values `TFilters` allows.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    (merges ? withEdits(base as Values, edited) : edited.value) as TFilters;
+  const get = () => {
+    const base = api.get();
+    if (!draft) return base;
+    // The same object until something changes, so a reader can compare by reference.
+    if (merged?.base !== base || merged.draft !== draft) merged = { base, draft, value: over(base, draft) };
+    return merged.value;
+  };
   // A controlled table's `get` lags behind writes made earlier in the same
   // handler, but an updater's `prev` includes them. Without them, `commit`
   // would write the old values back. Returning `prev` itself writes nothing.
@@ -387,28 +443,36 @@ export function createFilterDraft<TFilters extends object>(table: {
     api.replace((prev) => (value = prev));
     return value;
   };
-  const settle = (fn: () => void) => {
+  const settle = (fn: (had: DraftEdits) => void) => {
     const had = draft;
-    fn();
+    if (!had) return;
+    fn(had);
     draft = undefined;
-    if (had) notify();
+    merged = undefined;
+    notify();
   };
   return {
-    ...edits((fn) => {
-      draft = { value: fn(draft ? draft.value : latest()) };
+    ...edits<TFilters>((fn) => {
+      const base = latest();
+      const prev = draft ? over(base, draft) : base;
+      // The filters are objects; their keys index them.
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      const value = fn(prev) as Values;
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      draft = { value, keys: merges ? editedKeys(draft?.keys ?? new Set(), prev as Values, value) : new Set() };
       notify();
     }),
     get,
     // An edit equal to the table's filters stays in the draft, since a loose
     // `isEqual` can hide text the user is still typing.
-    isDirty: () => draft !== undefined && !isEqual(api.get(), draft.value),
+    isDirty: () => draft !== undefined && !isEqual(api.get(), get()),
     subscribe: (listener) => {
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
       };
     },
-    commit: () => settle(() => draft && api.replace(draft.value)),
+    commit: () => settle((had) => api.replace((prev) => over(prev, had))),
     discard: () => settle(() => {}),
   };
 }

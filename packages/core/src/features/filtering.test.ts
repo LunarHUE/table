@@ -266,6 +266,12 @@ describe("isFiltered", () => {
   });
 });
 
+/** A client-filtered table, and a draft that commits only the keys it edited. */
+const mergingDraft = (initial?: UserFilters) => {
+  const store = clientStore(initial);
+  return { store, draft: createFilterDraft<UserFilters>(store, { commit: "edited" }) };
+};
+
 describe("createFilterDraft", () => {
   it("holds edits back from the table until commit", () => {
     matches.mockClear();
@@ -392,6 +398,89 @@ describe("createFilterDraft", () => {
     expect(draft.isDirty()).toBe(true);
   });
 
+  describe('with commit: "edited"', () => {
+    it("keeps filters changed outside the draft and shows them in it", () => {
+      const { store, draft } = mergingDraft();
+      draft.set("search", "a");
+      store.filtering.set("role", "admin");
+      expect(draft.get()).toEqual({ search: "a", role: "admin" });
+      draft.commit();
+      expect(store.filtering.get()).toEqual({ search: "a", role: "admin" });
+      expect(draft.isDirty()).toBe(false);
+    });
+
+    it("writes the draft's value for a key changed on both sides", () => {
+      const { store, draft } = mergingDraft({ search: "", role: "admin" });
+      draft.unset("role");
+      store.filtering.replace({ search: "b", role: "member" });
+      expect(draft.isDirty()).toBe(true);
+      draft.commit();
+      expect(store.filtering.get()).toEqual({ search: "b" });
+    });
+
+    it("keeps an edit that returns to the starting value", () => {
+      const { store, draft } = mergingDraft();
+      draft.set("search", "a");
+      draft.set("search", "");
+      expect(draft.isDirty()).toBe(false);
+      store.filtering.set("search", "b");
+      expect(draft.isDirty()).toBe(true);
+      draft.commit();
+      expect(store.filtering.get()).toEqual({ search: "" });
+    });
+
+    it("counts only the keys `replace` changes as edited", () => {
+      const { store, draft } = mergingDraft({ search: "", role: "admin", tags: ["vip"] });
+      draft.replace({ search: "a", tags: ["vip"] });
+      store.filtering.set("tags", ["new"]);
+      draft.commit();
+      expect(store.filtering.get()).toEqual({ search: "a", tags: ["new"] });
+    });
+
+    it("stays clean after an edit that changes nothing", () => {
+      const { store, draft } = mergingDraft();
+      draft.set("search", "");
+      store.filtering.set("search", "b");
+      expect(draft.isDirty()).toBe(false);
+      expect(draft.get()).toBe(store.filtering.get());
+    });
+
+    it("gives the same object until the draft or the table changes", () => {
+      const { store, draft } = mergingDraft();
+      draft.set("search", "a");
+      const before = draft.get();
+      expect(draft.get()).toBe(before);
+      store.filtering.set("role", "admin");
+      expect(draft.get()).not.toBe(before);
+    });
+
+    it("forgets the edited keys on discard and commit", () => {
+      const { store, draft } = mergingDraft();
+      draft.set("search", "a");
+      draft.discard();
+      draft.set("role", "admin");
+      store.filtering.set("search", "b");
+      draft.commit();
+      expect(store.filtering.get()).toEqual({ search: "b", role: "admin" });
+      draft.toggle("tags", "vip");
+      store.filtering.set("role", "member");
+      draft.commit();
+      expect(store.filtering.get()).toEqual({ search: "b", role: "member", tags: ["vip"] });
+    });
+  });
+
+  it('puts every filter back with commit: "all", the default', () => {
+    for (const options of [undefined, {}, { commit: "all" }] as const) {
+      const store = clientStore();
+      const draft = createFilterDraft<UserFilters>(store, options);
+      draft.set("search", "a");
+      store.filtering.set("role", "admin");
+      expect(draft.get()).toEqual({ search: "a" });
+      draft.commit();
+      expect(store.filtering.get()).toEqual({ search: "a" });
+    }
+  });
+
   it("composes consecutive edits on a controlled filtering slice without losing updates", () => {
     let controlled: UserFilters = { search: "" };
     const queued: ((prev: UserFilters) => UserFilters)[] = [];
@@ -471,6 +560,10 @@ describe("createFilterDraft", () => {
       const settled = () => queued.reduce<UserFilters>((state, fn) => fn(state), { search: "" });
       return { store, draft: createFilterDraft<UserFilters>(store), queued, settled };
     };
+    const merging = () => {
+      const parts = setup();
+      return { ...parts, draft: createFilterDraft<UserFilters>(parts.store, { commit: "edited" }) };
+    };
 
     it("keeps a table write made before the draft in the same handler", () => {
       const { store, draft, queued, settled } = setup();
@@ -488,6 +581,14 @@ describe("createFilterDraft", () => {
       store.filtering.patch({ search: "ada", role: "admin" });
       expect(queued).toHaveLength(2);
       expect(settled()).toEqual({ search: "ada", role: "admin", tags: ["vip"] });
+    });
+
+    it("merges edited keys into a table write made after the edit in the same handler", () => {
+      const { store, draft, settled } = merging();
+      draft.set("search", "ada");
+      store.filtering.set("role", "admin");
+      draft.commit();
+      expect(settled()).toEqual({ search: "ada", role: "admin" });
     });
 
     it("keeps an earlier commit made in the same handler", () => {

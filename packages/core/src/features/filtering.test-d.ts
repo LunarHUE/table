@@ -199,4 +199,10 @@ it("types a draft by the table's filters", () => {
   draft.patch({ search: "a", role: undefined });
   // @ts-expect-error `role` takes "admin" or "member".
   draft.patch({ role: "owner" });
+  createFilterDraft(store, { commit: "edited" });
+  createFilterDraft(store, { commit: "all" });
+  // @ts-expect-error There is no such commit mode.
+  createFilterDraft(store, { commit: "changed" });
+  // The commands take no arguments, so they go straight into `onClick`.
+  expectTypeOf(draft.commit).toEqualTypeOf<(this: void) => void>();
 });
