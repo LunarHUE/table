@@ -1,6 +1,7 @@
 import type { StateUpdater } from "../bindings.js";
 import type { RowLike } from "../contract.js";
 import { defineFeature, type FeatureApiContext, type FeatureStateSeam, type RowStage } from "../feature.js";
+import { fieldsOf, warnMalformed } from "../malformed.js";
 
 // Pagination comes in two features with one name, so a table installs one or
 // the other. `pagination` cuts the page out of the rows in the browser.
@@ -79,8 +80,6 @@ type Options = PaginationOptions | undefined;
 const defaultSizes: readonly number[] = Object.freeze([10, 25, 50, 100]);
 const defaultSize = 10;
 
-const isIndex = (n: number) => Number.isInteger(n) && n >= 0;
-const isSize = (n: number) => Number.isInteger(n) && n >= 1;
 const toIndex = (n: number) => (Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0);
 const toSize = (n: number, fallback: number) => (Number.isFinite(n) ? Math.max(1, Math.trunc(n)) : fallback);
 
@@ -97,13 +96,31 @@ const hasCursor = (s: PaginationState): s is PaginationState & { readonly cursor
 const samePage = (a: PaginationState, b: PaginationState): boolean =>
   a.pageIndex === b.pageIndex && a.pageSize === b.pageSize && (a.cursor ?? null) === (b.cursor ?? null);
 
+/** Fixes a page the table can't show. Returns `state` itself when nothing needs fixing. */
+const normalizePage = (state: PaginationState, options: Options): PaginationState => {
+  const saved = fieldsOf(state);
+  const pageIndex = saved["pageIndex"];
+  const pageSize = saved["pageSize"];
+  const cursor = saved["cursor"];
+  const malformed: string[] = [];
+  if (typeof pageIndex !== "number") malformed.push("pageIndex");
+  if (typeof pageSize !== "number") malformed.push("pageSize");
+  const keepsCursor = typeof cursor === "string" || cursor === null;
+  if (!keepsCursor && cursor !== undefined) malformed.push("cursor");
+  warnMalformed("pagination", malformed);
+
+  const index = typeof pageIndex === "number" ? toIndex(pageIndex) : 0;
+  const start = startSize(options);
+  const size = typeof pageSize === "number" ? toSize(pageSize, start) : start;
+  if (malformed.length === 0 && index === pageIndex && size === pageSize) return state;
+  const page = { pageIndex: index, pageSize: size };
+  return keepsCursor ? { ...page, cursor } : page;
+};
+
 const stateSeam: FeatureStateSeam<PaginationState, Options> = {
   initial: (options) => ({ pageIndex: 0, pageSize: startSize(options) }),
   rowsEffect: "view",
-  normalize: (s, _columns, options) =>
-    isIndex(s.pageIndex) && isSize(s.pageSize)
-      ? s
-      : { ...s, pageIndex: toIndex(s.pageIndex), pageSize: toSize(s.pageSize, startSize(options)) },
+  normalize: (state, _columns, options) => normalizePage(state, options),
   onRowsEffect: (effect, s) => {
     if (effect !== "matching" && effect !== "order") return s;
     const resetCursor = hasCursor(s);
