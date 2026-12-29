@@ -128,6 +128,109 @@ describe("multi mode", () => {
   });
 });
 
+describe("retain", () => {
+  it("drops selected ids that are gone, keeping the order of the rest", () => {
+    const store = make(undefined, ids("c", "gone", "a"));
+    store.selection.retain(["a", "b", "c"]);
+    const state = store.getFeatureState("selection");
+    expect(state).toEqual(ids("c", "a"));
+    expect(Object.isFrozen(state)).toBe(true);
+  });
+
+  it("drops exceptions that are gone and stays in 'all' mode", () => {
+    const store = make(undefined, all("a", "gone"));
+    store.selection.retain(["a", "b"]);
+    expect(store.getFeatureState("selection")).toEqual(all("a"));
+    store.selection.retain(["b"]);
+    expect(store.getFeatureState("selection")).toEqual(all());
+  });
+
+  it("corrects the 'all' count when some matching rows aren't loaded", () => {
+    const store = make(undefined, all("a", "gone"));
+    const count = () => computeSelectionSummary(store.getFeatureState("selection"), ["a", "b"], 5).count;
+    expect(count()).toBe(3);
+    store.selection.retain(["a", "b", "c", "d", "e"]);
+    expect(count()).toBe(4);
+  });
+
+  it("drops everything given no valid ids", () => {
+    const some = make(undefined, ids("a", "b"));
+    some.selection.retain([]);
+    expect(some.getFeatureState("selection")).toEqual(ids());
+    const every = make(undefined, all("a", "b"));
+    every.selection.retain([]);
+    expect(every.getFeatureState("selection")).toEqual(all());
+  });
+
+  it("clears a single selection only when its row is gone", () => {
+    const store = make({ mode: "single" }, ids("a"));
+    store.selection.retain(["a", "b"]);
+    expect(store.getFeatureState("selection")).toEqual(ids("a"));
+    store.selection.retain(["b"]);
+    expect(store.getFeatureState("selection")).toEqual(ids());
+  });
+
+  it("wakes only the rows it drops", () => {
+    const store = make(undefined, ids("a", "gone"));
+    const kept = vi.fn<() => void>();
+    const gone = vi.fn<() => void>();
+    store.subscribeRow("selection", "a", kept);
+    store.subscribeRow("selection", "gone", gone);
+    store.selection.retain(["a"]);
+    expect(kept).not.toHaveBeenCalled();
+    expect(gone).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { name: "ids", start: ids("a", "b"), valid: ["b", "a", "c"] },
+    { name: "all", start: all("a"), valid: ["a", "b"] },
+    { name: "empty ids", start: ids(), valid: [] },
+    { name: "all without exceptions", start: all(), valid: [] },
+  ])("keeps the state and tells no one when nothing is removed from $name", ({ start, valid }) => {
+    const store = make(undefined, start);
+    const before = store.getFeatureState("selection");
+    const listener = vi.fn<() => void>();
+    store.subscribeState(listener);
+    store.subscribeFeature("selection", listener);
+    store.selection.retain(valid);
+    expect(store.getFeatureState("selection")).toBe(before);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("gives a controlled owner back the same state when nothing is removed", () => {
+    // A controlled owner always gets an updater, since only it has the latest state.
+    let state = ids("a", "gone");
+    const start = state;
+    const store = createTableStore(makeTable(), {
+      bind: {
+        selection: {
+          kind: "controlled",
+          state,
+          onStateChange: (updater) => {
+            state = updater(state);
+          },
+        },
+      },
+    });
+    store.selection.retain(["a", "gone"]);
+    expect(state).toBe(start);
+    store.selection.retain(["a"]);
+    expect(state).toEqual(ids("a"));
+  });
+
+  it("writes to an external owner only when something is removed", () => {
+    const start = all("a", "gone");
+    const set = vi.fn<(next: SelectionState) => void>();
+    const binding: ExternalBinding<SelectionState> = { kind: "external", get: () => start, set, subscribe: () => () => {} };
+    const store = createTableStore(makeTable(), { bind: { selection: binding } });
+    store.selection.retain(["a", "gone"]);
+    expect(set).not.toHaveBeenCalled();
+    store.selection.retain(["a"]);
+    expect(set).toHaveBeenCalledTimes(1);
+    expect(set.mock.calls[0]?.[0]).toEqual(all("a"));
+  });
+});
+
 it("keeps several ids and all matching from initialState in multi mode", () => {
   for (const start of [ids("a", "b"), all("c")]) expect(make(undefined, start).getFeatureState("selection")).toBe(start);
 });

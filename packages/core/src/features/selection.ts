@@ -47,6 +47,14 @@ export interface SelectionApi {
   set(this: void, ids: readonly string[], selected: boolean): void;
   /** Selects every row that matches, loaded or not. Does nothing in single mode. */
   selectAllMatching(this: void): void;
+  /**
+   * Forgets every id not in `validIds`: selected ids, or the exceptions when
+   * all matching rows are selected. Call it after rows are deleted, with the
+   * ids that still exist. The table never does this itself, because an id
+   * missing from a remote table's page may be on another page. For the same
+   * reason, don't pass only the loaded page's ids.
+   */
+  retain(this: void, validIds: readonly string[]): void;
   /** Deselects every row. */
   clear(this: void): void;
 }
@@ -123,6 +131,13 @@ const removed = (list: readonly string[], ids: readonly string[]): readonly stri
   return kept.length === list.length ? list : kept;
 };
 
+/** `list` without the ids missing from `ids`, or `list` itself when it's missing none. */
+const retained = (list: readonly string[], ids: readonly string[]): readonly string[] => {
+  const keep = new Set(ids);
+  const kept = list.filter((id) => keep.has(id));
+  return kept.length === list.length ? list : kept;
+};
+
 /** Selects or deselects `ids` in multi mode, keeping `state` when nothing changes. */
 const setMany = (state: SelectionState, ids: readonly string[], selected: boolean): SelectionState => {
   if (state.mode === "ids") {
@@ -179,6 +194,15 @@ const api = (ctx: FeatureApiContext<"selection", SelectionState, Options>): Sele
       if (single) return;
       ctx.setState((prev) => (prev.mode === "all" && prev.except.length === 0 ? prev : ofAll(none)));
     },
+    retain: (validIds) =>
+      ctx.setState((prev) => {
+        if (prev.mode === "ids") {
+          const next = retained(prev.ids, validIds);
+          return next === prev.ids ? prev : ofIds(next);
+        }
+        const next = retained(prev.except, validIds);
+        return next === prev.except ? prev : ofAll(next);
+      }),
     clear: () => ctx.setState(empty),
   };
 };
@@ -270,7 +294,8 @@ const countAllExcept = (state: SelectionState, rowIds: readonly string[], totalC
  * `matchingRowIds` are the matching rows the browser has, on any page, and
  * default to `visibleRowIds`. When they are fewer than `totalCount`, an
  * exception missing from them counts as a match on a page not loaded, so
- * `count` can be low until the app drops exceptions the server deleted.
+ * `count` can be low until the app drops exceptions the server deleted, with
+ * `table.selection.retain`.
  */
 export function computeSelectionSummary(
   state: SelectionState,
