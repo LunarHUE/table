@@ -1,7 +1,7 @@
 import { expectTypeOf, it } from "vitest";
-import { defineTable, type NeedsInitialState, type RequestOf, type StateOf } from "../define-table.js";
+import { defineTable, type AnyTableDef, type NeedsInitialState, type RequestOf, type StateOf, type Table } from "../define-table.js";
 import { hasFeature } from "../feature.js";
-import { createTableStore } from "../store.js";
+import { createTableStore, type TableStore } from "../store.js";
 import {
   createFilterDraft,
   filtering,
@@ -118,8 +118,43 @@ it("puts the filters in the request only for remoteFiltering", () => {
 it("narrows a table with hasFeature under either factory", () => {
   const table = createTableStore(defineTable<User>()({ getRowId: (row) => row.id, columns }));
   expectTypeOf(hasFeature(table, filtering)).toEqualTypeOf<boolean>();
-  if (hasFeature(table, filtering)) expectTypeOf(table.filtering).toEqualTypeOf<FilteringApi<object>>();
-  if (hasFeature(table, remoteFiltering)) expectTypeOf(table.filtering).toEqualTypeOf<FilteringApi<object>>();
+  if (hasFeature(table, filtering)) {
+    expectTypeOf(table.filtering).toEqualTypeOf<FilteringApi<Record<string, unknown>>>();
+    expectTypeOf(table.filtering.get()).toEqualTypeOf<Record<string, unknown>>();
+    table.filtering.set("search", "a");
+    table.filtering.unset("search");
+  }
+  if (hasFeature(table, remoteFiltering)) expectTypeOf(table.filtering.get()).toEqualTypeOf<Record<string, unknown>>();
+});
+
+type LooseFilters = Record<string, unknown>;
+
+function narrowByRow<TRow>(table: Table<TRow>): readonly TRow[] {
+  if (hasFeature(table, filtering)) expectTypeOf(table.filtering.get()).toEqualTypeOf<LooseFilters>();
+  return [];
+}
+
+function narrowByTable<T extends Table<never>>(table: T): T {
+  if (hasFeature(table, filtering)) expectTypeOf(table.filtering.get()).toEqualTypeOf<LooseFilters>();
+  return table;
+}
+
+function narrowByDef<TDef extends AnyTableDef>(table: TableStore<TDef>): TDef {
+  if (hasFeature(table, filtering)) expectTypeOf(table.filtering.get()).toEqualTypeOf<LooseFilters>();
+  return table.def;
+}
+
+it("narrows a table generic over its rows, its own type or its definition", () => {
+  expectTypeOf(narrowByRow(store)).toEqualTypeOf<readonly User[]>();
+  expectTypeOf(narrowByTable(store)).toEqualTypeOf<typeof store>();
+  expectTypeOf(narrowByDef(store)).toEqualTypeOf<typeof def>();
+});
+
+it("keeps the filters of a table that types them", () => {
+  if (!hasFeature(store, filtering)) throw new Error("filtering is installed");
+  expectTypeOf(store.filtering).toEqualTypeOf<FilteringApi<UserFilters>>();
+  // @ts-expect-error No filter is named `nope`.
+  store.filtering.set("nope", "a");
 });
 
 it("types a draft by the table's filters", () => {

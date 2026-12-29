@@ -1,6 +1,7 @@
 import type { StatePatch, StateUpdater } from "./bindings.js";
 import type { KeyedScope } from "./cells.js";
 import type { ColumnInfo, ColumnViewInfo, RowLike, RowsEffect, RowStagePhase } from "./contract.js";
+import type { FilteringApi, filtering, remoteFiltering } from "./features/filtering.js";
 import { problem } from "./problem.js";
 
 // Every feature, built in or not, is made by `defineFeature` and plugs into
@@ -385,6 +386,19 @@ export interface FeatureHost {
 /** The API key `hasFeature` adds for a feature: none when the feature has no API. */
 type ApiEntry<TName extends string, TApi> = { readonly [K in TName as [TApi] extends [never] ? never : K]: TApi };
 
+/** The factories of the feature named "filtering". They are generic, so their return type has only `object` for the filters. */
+type FilteringFactory = typeof filtering | typeof remoteFiltering;
+
+/**
+ * Whether `table` has filtering. A table that types its filters keeps them.
+ * Otherwise they are `Record<string, unknown>`.
+ */
+// Adding the loose API to a table with typed filters would let `set` take any key.
+export function hasFeature<T extends FeatureHost & { readonly filtering: object }>(table: T, feature: FilteringFactory): table is T;
+export function hasFeature<T extends FeatureHost>(
+  table: T,
+  feature: FilteringFactory,
+): table is T & { readonly filtering: FilteringApi<Record<string, unknown>> };
 /**
  * Whether `table` has a feature. Given the factory, it narrows the table to
  * have the feature's API under its name. Given a name, the API is `unknown`.
