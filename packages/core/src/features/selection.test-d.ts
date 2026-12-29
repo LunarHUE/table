@@ -80,6 +80,16 @@ it("gives the API and narrows with hasFeature", () => {
   expectTypeOf(fromHost).returns.toEqualTypeOf<SelectionApi | undefined>();
 });
 
+it("takes row ids to retain", () => {
+  const store = createTableStore(table);
+  expectTypeOf(store.selection.retain).toEqualTypeOf<(this: void, validIds: readonly string[]) => void>();
+  store.selection.retain(["a"]);
+  // @ts-expect-error: row ids are strings
+  store.selection.retain([1]);
+  // @ts-expect-error: the valid ids are required, so a bare call can't drop everything
+  store.selection.retain();
+});
+
 it("types the helpers", () => {
   const state: SelectionState = { mode: "ids", ids: [] };
   expectTypeOf(isSelected("a")).toEqualTypeOf<(state: SelectionState) => boolean>();
