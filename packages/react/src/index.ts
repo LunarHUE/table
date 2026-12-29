@@ -18,11 +18,13 @@ export {
 export type { AnyTable } from "./sources.js";
 export { useTableId } from "./use-table-id.js";
 export {
+  useCursorPagination,
   useIsFiltered,
   usePagination,
   useSelectAll,
   useSelection,
   type CountsView,
+  type CursorPaginationControls,
   type PaginatedTable,
   type PaginationControls,
   type SelectableTable,
