@@ -1,3 +1,4 @@
+import type { HeaderCell } from "../column-pipeline.js";
 import type { ColumnId, ColumnInfo, ColumnViewInfo, ColumnZone } from "../contract.js";
 import { defineFeature, type FeatureApiContext } from "../feature.js";
 import { fieldsOf, isFields, warnMalformed } from "../malformed.js";
@@ -88,6 +89,8 @@ export const columnVisible =
   (state: { readonly hidden: readonly string[] }): boolean =>
     isColumnVisible(state, columnId);
 
+const sizeVar = (columnId: string): string => `--col-${columnId}-size`;
+
 /**
  * CSS custom properties for the columns' widths: `--col-<id>-size: <size>px`
  * for each column with a size. Put them on the table's container, as
@@ -98,9 +101,60 @@ export const columnVisible =
 export function columnSizeVars(columns: readonly ColumnViewInfo[]): Readonly<Record<string, string>> {
   const vars: Record<string, string> = {};
   for (const column of columns) {
-    if (column.size !== undefined) vars[`--col-${column.id}-size`] = `${column.size}px`;
+    if (column.size !== undefined) vars[sizeVar(column.id)] = `${column.size}px`;
   }
   return Object.freeze(vars);
+}
+
+/** The CSS `pinStyle` returns. It fits the `style` prop in React and Solid. */
+// A type and not an interface, since Solid's style type has an index signature, which an interface doesn't fit.
+export type PinStyle = {
+  readonly position?: "sticky";
+  /** Set for the start zone. */
+  readonly left?: string;
+  /** Set for the end zone. */
+  readonly right?: string;
+};
+
+/** What `pinStyle` takes besides the columns and the cell. */
+export interface PinStyleOptions {
+  /** The width in pixels of a column whose width variable isn't set. Defaults to 120. */
+  readonly defaultWidth?: number | undefined;
+}
+
+const unpinned: PinStyle = Object.freeze({});
+
+/**
+ * The style that keeps a cell of a pinned column in place while the table
+ * scrolls sideways: `position: sticky`, with the summed widths of the pinned
+ * columns between the cell and the table's edge as `left` or `right`. Pass
+ * the shown columns, and a column for a body cell or a header cell for a
+ * `<th>`. A cell in the center zone gets no style, and neither does a group
+ * cell over more than one zone, so make the header groups with `splitZones`.
+ *
+ * The widths are the variables `columnSizeVars` sets, read as
+ * `var(--col-<id>-size, 120px)`. Changing one on the container, as a resize
+ * preview does, moves every pinned cell without a render. Give the columns
+ * the same widths, `defaultWidth` included, or the offsets won't match.
+ * Column ids must be valid in a CSS custom property name.
+ *
+ * `left` holds the start zone, so this is for left-to-right tables.
+ */
+export function pinStyle(
+  columns: readonly ColumnViewInfo[],
+  target: ColumnViewInfo | Pick<HeaderCell, "columnIds" | "zone">,
+  options?: PinStyleOptions,
+): PinStyle {
+  const { zone } = target;
+  if (zone !== "start" && zone !== "end") return unpinned;
+  const covered = "columnIds" in target ? target.columnIds : [target.id];
+  const ids = columns.filter((column) => column.zone === zone).map((column) => column.id);
+  const at = ids.findIndex((id) => covered.includes(id));
+  if (at === -1) return unpinned;
+  const between = zone === "start" ? ids.slice(0, at) : ids.slice(at + covered.length);
+  const widths = between.map((id) => `var(${sizeVar(id)}, ${options?.defaultWidth ?? 120}px)`);
+  const offset = widths.length === 0 ? "0px" : `calc(${widths.join(" + ")})`;
+  return Object.freeze(zone === "start" ? { position: "sticky", left: offset } : { position: "sticky", right: offset });
 }
 
 const none: readonly ColumnId[] = Object.freeze([]);
