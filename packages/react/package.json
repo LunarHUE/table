@@ -120,7 +120,7 @@
   },
   "scripts": {
     "build": "tsdown && tsc -p tsconfig.build.json && tsdown -c tsdown.types.config.ts && rm -rf dist/types",
-    "typecheck": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.inexact.json",
     "check:package": "publint --strict --pack npm && attw --pack .",
     "size": "size-limit"
   },

@@ -1,0 +1,8 @@
+{
+  // Most apps leave `exactOptionalPropertyTypes` off, since `strict` doesn't
+  // turn it on. The public types must hold for them too.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "exactOptionalPropertyTypes": false
+  }
+}

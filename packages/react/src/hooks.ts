@@ -2,10 +2,12 @@ import {
   cellKey,
   computeHeaderGroups,
   createTableStore,
+  type AnyFeatureFactory,
   type AnyTableDef,
   type ColumnPipelineResult,
   type ColumnView,
   type FeatureFactoryLike,
+  type FeatureKeyedOf,
   type HeaderGroup,
   type HeaderGroupsOptions,
   type RequestOf,
@@ -210,7 +212,21 @@ const same = (part: unknown): unknown => part;
  * selection has it. Only a write that changes this row's part re-renders the
  * component. `select` picks from the part; it may be an inline function. A
  * feature the table lacks, or one not keyed by row, gives `undefined`.
+ *
+ * Pass the feature's factory to type the part: `useRowState(table, id, selection)`
+ * is `boolean | undefined`. Given a name, the part is `unknown`.
  */
+export function useRowState<F extends AnyFeatureFactory>(
+  table: AnyTable,
+  rowId: string,
+  feature: F,
+): FeatureKeyedOf<ReturnType<F>> | undefined;
+export function useRowState<F extends AnyFeatureFactory, T>(
+  table: AnyTable,
+  rowId: string,
+  feature: F,
+  select: (part: FeatureKeyedOf<ReturnType<F>> | undefined) => T,
+): T;
 export function useRowState(table: AnyTable, rowId: string, feature: FeatureKey): unknown;
 export function useRowState<T>(table: AnyTable, rowId: string, feature: FeatureKey, select: (part: unknown) => T): T;
 export function useRowState(table: AnyTable, rowId: string, feature: FeatureKey, select: (part: unknown) => unknown = same): unknown {
@@ -218,6 +234,17 @@ export function useRowState(table: AnyTable, rowId: string, feature: FeatureKey,
 }
 
 /** As `useRowState`, for a column-keyed feature such as sorting: `useColumnState(table, "name", sorting)` gives the column's direction. */
+export function useColumnState<F extends AnyFeatureFactory>(
+  table: AnyTable,
+  columnId: string,
+  feature: F,
+): FeatureKeyedOf<ReturnType<F>> | undefined;
+export function useColumnState<F extends AnyFeatureFactory, T>(
+  table: AnyTable,
+  columnId: string,
+  feature: F,
+  select: (part: FeatureKeyedOf<ReturnType<F>> | undefined) => T,
+): T;
 export function useColumnState(table: AnyTable, columnId: string, feature: FeatureKey): unknown;
 export function useColumnState<T>(table: AnyTable, columnId: string, feature: FeatureKey, select: (part: unknown) => T): T;
 export function useColumnState(
@@ -230,6 +257,19 @@ export function useColumnState(
 }
 
 /** As `useRowState`, for a cell-keyed feature. */
+export function useCellState<F extends AnyFeatureFactory>(
+  table: AnyTable,
+  rowId: string,
+  columnId: string,
+  feature: F,
+): FeatureKeyedOf<ReturnType<F>> | undefined;
+export function useCellState<F extends AnyFeatureFactory, T>(
+  table: AnyTable,
+  rowId: string,
+  columnId: string,
+  feature: F,
+  select: (part: FeatureKeyedOf<ReturnType<F>> | undefined) => T,
+): T;
 export function useCellState(table: AnyTable, rowId: string, columnId: string, feature: FeatureKey): unknown;
 export function useCellState<T>(table: AnyTable, rowId: string, columnId: string, feature: FeatureKey, select: (part: unknown) => T): T;
 export function useCellState(

@@ -143,6 +143,19 @@ one request and one URL change.
   with `canPrev` false. `pager.first` still works. If you leave cursors out of the
   URL, leave the page index out too, so every link starts at the first page.
 
+## Read one row's, column's or cell's state
+
+Pass the feature's factory, not its name, and the value has the feature's type:
+
+```tsx
+const dir = useColumnState(table, column.id, sorting); // SortDir | undefined
+const selected = useRowState(table, row.id, selection, (part) => part ?? false); // boolean
+```
+
+The value is `undefined` when the table lacks the feature. Your own features work
+the same way, typed by what `keyedRead` in `defineFeature` returns. Pass a name
+such as `"sorting"` and you get `unknown`.
+
 ## Call feature commands from slot components
 
 The `table` a cell, header or footer gets doesn't know which features the
