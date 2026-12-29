@@ -55,6 +55,7 @@ Every stateful feature slice is either **table-owned** (default) or **externally
 - Never switch a slice between table-owned and bound after the store is created (`bind:owner`).
 - When binding multiple slices to one external store (like URL query params), use `defineStateAdapter` + `useTableBinding` / `createTableBinding` (or `bindGroup`) rather than separate per-slice bindings. Grouped bindings coalesce cross-feature side effects (e.g. changing a filter resets `pageIndex` to `0`) into **one** atomic write / history entry.
 - On the server (RSC / route loader), reuse the same adapter with `resolveTableState(def, adapter.parse(input))` to get normalized `{ state, request }`.
+- `sizes` in `pagination()` and `remotePagination()` only fills page-size pickers and sets the starting size (`sizes[0]`). Nothing checks `pageSize` against it, `resolveTableState` included, so call `sizes.includes(size)` in the adapter's `parse` before you accept a size from a URL.
 
 ### 4. `filtering`: set `empty` whenever `""` or `[]` isn't a valid filter value
 - `table.filtering.reset()` restores `initialState.filtering` (or `filtering({ initial })`).
