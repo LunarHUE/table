@@ -77,11 +77,17 @@ Every stateful feature slice is either **table-owned** (default) or **externally
 - Don't name a feature with an `api` after a `TableStore` member such as `batch`, `flush` or `meta`; `createTableStore` throws `feature:reserved`.
 - Declare dependencies with `requires` so missing features fail fast with `feature:missing`.
 
+### 7. Call feature commands from a slot component
+`props.header.table`, `props.cell.table` and `props.footer.table` don't know the table's features. Never cast them.
+- If the component can't work without the feature, use `featureOf(table, sorting).toggle(id)`. It returns the typed API and throws `feature:missing` when the table lacks the feature. Call it while rendering, not in the event handler, so a missing feature fails on the first render.
+- If the feature is optional, use `if (hasFeature(table, sorting)) table.sorting.toggle(id)` and leave the control out when it returns false.
+- Both take built-in factories and your own `defineFeature` factories.
+
 ## Error codes (`@lunarhue/table-core: <code>`)
 
 - `feature:duplicate`: Two features with the same name (often installing both client and remote variants).
 - `feature:reserved`: A custom feature with an `api` has the name of a table store member (`batch`, `flush`, `meta`, `getState`, ...). Rename the feature.
-- `feature:missing`: A feature, a column part (`selectable()`) or a part attached with `defineCell` requires a feature not in `features`.
+- `feature:missing`: A feature, a column part (`selectable()`) or a part attached with `defineCell` requires a feature not in `features`, or `featureOf` asked for one.
 - `feature:cycle`: Circular `requires` between custom features.
 - `feature:unknown` / `column:unknown`: Referenced a feature name or column id not in `def`.
 - `column:duplicate`: Two columns share an `id`.

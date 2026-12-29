@@ -146,6 +146,31 @@ destructuring them.
   with `canPrev` false. `pager.first` still works. If you leave cursors out of the
   URL, leave the page index out too, so every link starts at the first page.
 
+## Call feature commands from slot components
+
+The `table` a cell, header or footer gets doesn't know which features the
+table has. `featureOf` returns a feature's typed API, and throws
+`feature:missing` when the table lacks the feature:
+
+```tsx
+function SortHeader(props: { readonly header: HeaderApi }) {
+  return (
+    <Show when={featureOf(props.header.table, sorting)}>
+      {(sorter) => <button onClick={() => sorter().toggle(props.header.header.id)}>{props.header.header.label}</button>}
+    </Show>
+  );
+}
+```
+
+Call it in JSX, as above, and a missing feature throws on the first render.
+Called in the event handler, or in a memo only the handler reads, it throws on
+the first click.
+
+It takes built-in features and the ones you make with `defineFeature`. When a
+feature is optional, check for it with `hasFeature(table, sorting)`, which
+narrows `table` to have `table.sorting`, and leave the control out when it
+returns false.
+
 ## Share columns across views
 
 Keep accessors and sorting in a plain TypeScript module with `defineColumns`.
