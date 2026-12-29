@@ -6,6 +6,7 @@ import {
   createFeatureState,
   createHeaderGroups,
   createCursorPagination,
+  createFilterDraftState,
   createPagination,
   createSelectAll,
   createSelection,
@@ -24,6 +25,7 @@ import {
   hasFeature,
   pagination,
   pinStyle,
+  remoteFiltering,
   remotePagination,
   remoteSorting,
   selectable,
@@ -40,6 +42,7 @@ import {
   type HeaderApi,
   type HeaderGroup,
   type CursorPaginationControls,
+  type FilterDraftControls,
   type NoPartApi,
   type PaginationControls,
   type Row,
@@ -120,6 +123,35 @@ describe("table primitives", () => {
     createCursorPagination(table, { next: "c1" });
     // @ts-expect-error A cursor pager needs pagination.
     createCursorPagination(plain, () => undefined);
+    // @ts-expect-error A filter draft needs filtering.
+    createFilterDraftState(plain);
+  });
+
+  it("types a filter draft from the table's filters", () => {
+    interface Filters {
+      q: string;
+      role?: "admin" | "member";
+    }
+    const filtered = createTable(
+      defineTable<User>()({
+        getRowId: (user) => user.id,
+        columns: (col) => [col.key("name")],
+        features: [remoteFiltering<Filters>({ initial: { q: "" } })],
+      }),
+    );
+    const draft = createFilterDraftState(filtered, { commit: "edited" });
+    expectTypeOf(draft).toEqualTypeOf<FilterDraftControls<Filters>>();
+    expectTypeOf(draft.value).toEqualTypeOf<Accessor<Filters>>();
+    expectTypeOf(draft.dirty).toEqualTypeOf<Accessor<boolean>>();
+    expectTypeOf(draft.commit).toEqualTypeOf<() => void>();
+    draft.set("role", "admin");
+    draft.unset("role");
+    // @ts-expect-error `q` is a string.
+    draft.set("q", 1);
+    // @ts-expect-error `q` is required.
+    draft.unset("q");
+    // @ts-expect-error There is no such commit mode.
+    createFilterDraftState(filtered, { commit: "changed" });
   });
 
   it("types a column's sort for both sorting features and a narrowed table", () => {
