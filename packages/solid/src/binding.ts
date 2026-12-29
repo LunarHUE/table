@@ -51,7 +51,7 @@ export interface SolidTableBindingResult<TDef extends AnyTableDef> {
 type Values = Readonly<Record<string, unknown>>;
 
 // Accessors take no arguments, so a function that declares some is itself the
-// value `parse` wants.
+// value `parse` and `serialize` want.
 const isAccessor = (value: unknown): value is Accessor<unknown> => typeof value === "function" && value.length === 0;
 
 const pick = (source: Values, keys: readonly string[]): Values => {
@@ -121,9 +121,10 @@ const stabilize = (prev: Values | undefined, next: Values, keys: readonly string
  * navigation fails or is cancelled, and on Back or Forward. Ignore the results
  * of superseded navigations.
  *
- * `extra` is a value or an accessor. A function that declares parameters goes
- * to `adapter.parse` as is. Wrap any other function as `extra: () => fn`, or
- * it is called as an accessor.
+ * `extra` is a value or an accessor. `adapter.parse` and `adapter.serialize`
+ * both get its current value. A function that declares parameters goes to them
+ * as is. Wrap any other function as `extra: () => fn`, or it is called as an
+ * accessor.
  */
 export function createTableBinding<
   TDef extends AnyTableDef,
@@ -148,6 +149,8 @@ export function createTableBinding<
 
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   const resolveErased = adapter.resolve as unknown as (d: TDef, i: TInput, e: unknown) => { readonly state: StateOf<TDef> };
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  const serializeErased = adapter.serialize as (s: Values, d: Values, e: unknown) => TOutput;
   const fullState = derived(() => resolveErased(def, readInput(), readExtra()).state);
 
   let prevGroup: Values | undefined;
@@ -165,8 +168,7 @@ export function createTableBinding<
     const next = updater(base);
     if (next === base) return;
     inBatch = next;
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    const output = (adapter.serialize as (s: Values, d: Values) => TOutput)(next, defaults);
+    const output = serializeErased(next, defaults, untrack(readExtra));
     // Table writes can come from inside a component or computation where Solid forbids owned writes.
     runWithOwner(null, () => options.onWrite(output));
     // Drop `inBatch` after the current tick so a rejected write never sticks.

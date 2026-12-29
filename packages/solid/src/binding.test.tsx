@@ -343,6 +343,40 @@ describe("createTableBinding", () => {
     });
   });
 
+  it("serializes with the current extra, from a plain value or an accessor", () => {
+    // The URL holds a page number counted from `first`, and the table counts from 0.
+    const pageUrl = defineStateAdapter({
+      features: ["pagination"] as const,
+      parse: (raw: number, first: number) => ({ pagination: { pageIndex: raw - first } }),
+      serialize: (state, _defaults, first) => (state.pagination?.pageIndex ?? 0) + first,
+    });
+    const [first, setFirst] = createSignal(1);
+    const writes: number[] = [];
+    const onWrite = (output: number) => {
+      writes.push(output);
+    };
+    const { dispose, fixed, live } = createRoot((disposeRoot) => {
+      const fixedBinding = createTableBinding(ordersTable, pageUrl, { input: 1, extra: 1, onWrite });
+      const liveBinding = createTableBinding(ordersTable, pageUrl, { input: first, extra: first, onWrite });
+      return {
+        dispose: disposeRoot,
+        fixed: createTable(ordersTable, () => ({ bind: fixedBinding.bind() })),
+        live: createTable(ordersTable, () => ({ bind: liveBinding.bind() })),
+      };
+    });
+    flush();
+
+    fixed.pagination.setPage(3);
+    live.pagination.setPage(3);
+    expect(writes).toEqual([4, 4]);
+
+    setFirst(100);
+    flush();
+    live.pagination.setPage(3);
+    expect(writes).toEqual([4, 4, 103]);
+    dispose();
+  });
+
   describe("with a function-typed extra", () => {
     const knownSort = defineStateAdapter({
       features: ["sorting"] as const,
@@ -354,6 +388,24 @@ describe("createTableBinding", () => {
       createRoot((dispose) => {
         const { state } = createTableBinding(usersTable, knownSort, { input: "name", onWrite: () => {}, extra: byName });
         expect(state().sorting).toEqual([{ id: "name", desc: false }]);
+        dispose();
+      });
+    });
+
+    it("passes the function to serialize instead of calling it", () => {
+      createRoot((dispose) => {
+        const received: IsKnown[] = [];
+        const recording = defineStateAdapter({
+          features: ["sorting"] as const,
+          parse: (_raw: string, _isKnown: IsKnown) => ({}),
+          serialize(_state, _defaults, isKnown) {
+            received.push(isKnown);
+            return "";
+          },
+        });
+        const { bind } = createTableBinding(usersTable, recording, { input: "", onWrite: () => {}, extra: byName });
+        createTable(usersTable, () => ({ bind: bind() })).sorting.toggle("name");
+        expect(received).toEqual([byName]);
         dispose();
       });
     });
