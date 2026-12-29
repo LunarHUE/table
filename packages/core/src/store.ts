@@ -55,7 +55,11 @@ export interface TableStoreOptions<TDef extends AnyTableDef> {
   readonly meta?: Readonly<Record<string, unknown>>;
 }
 
-/** What a store adds to the table type. Each `getServer*` reads what a server render shows. */
+/**
+ * What a store adds to the table type. Each `getServer*` reads what a server
+ * render shows. For the state, columns and request, it gives the same object
+ * as the client getter while both read the same values.
+ */
 export interface TableStoreMethods<TDef extends AnyTableDef> {
   /** Every feature's state, by name. The same object until a slice changes. */
   getState(this: void): StateOf<TDef>;
@@ -126,13 +130,24 @@ const resolve = (updater: unknown, prev: unknown): unknown =>
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   typeof updater === "function" ? (updater as (prev: unknown) => unknown)(prev) : updater;
 
-/** Caches `compute` until `deps` returns a different list. */
-const memo = <T>(deps: () => readonly unknown[], compute: (deps: readonly unknown[]) => T): (() => T) => {
-  let cached: { readonly deps: readonly unknown[]; readonly value: T } | undefined;
-  return () => {
-    const next = deps();
-    if (!cached || !sameList(next, cached.deps)) cached = { deps: next, value: compute(next) };
-    return cached.value;
+/** Which snapshot a getter reads: what the client shows now, or what a server render shows. */
+type Side = "client" | "server";
+
+/**
+ * Caches `compute` for each side until that side's `deps` change. A side
+ * whose deps match the other side's takes its value, so hydration doesn't see
+ * a change where there is none. It only looks at what the other side has
+ * cached, since an owner's client `get` may not work on a server.
+ */
+const memo = <T>(compute: (deps: readonly unknown[]) => T): ((side: Side, deps: readonly unknown[]) => T) => {
+  const cached: { [S in Side]?: { readonly deps: readonly unknown[]; readonly value: T } } = {};
+  return (side, deps) => {
+    const own = cached[side];
+    if (own && sameList(deps, own.deps)) return own.value;
+    const other = cached[side === "client" ? "server" : "client"];
+    const value = other && sameList(deps, other.deps) ? other.value : compute(deps);
+    cached[side] = { deps, value };
+    return value;
   };
 };
 
@@ -170,21 +185,26 @@ function run(def: AnyTableDef, options: Options) {
     return seam?.normalize ? seam.normalize(raw, def.columns, feature?.options) : raw;
   };
 
-  /** Applies `normalize` to raw slice values, keeping the last result per slice so a value fixed once stays the same object. */
-  const normalizer = () => {
-    const cache = new Map<string, readonly [raw: unknown, value: unknown]>();
-    return (name: string, raw: unknown): unknown => {
-      const hit = cache.get(name);
-      if (hit && Object.is(hit[0], raw)) return hit[1];
-      const value = fix(name, raw);
-      cache.set(name, [raw, value]);
-      return value;
-    };
+  /** Each slice's `normalize`, keeping the last result so a value fixed once stays the same object across server and client. */
+  const fixers = new Map<string, (side: Side, deps: readonly unknown[]) => unknown>();
+  for (const { name, options: featureOptions, def: seams } of features) {
+    const runFix = seams.state?.normalize;
+    if (runFix) fixers.set(name, memo(([raw]) => runFix(raw, def.columns, featureOptions)));
+  }
+  const normalize = (name: string, raw: unknown, side: Side = "client"): unknown => {
+    const runFix = fixers.get(name);
+    return runFix ? runFix(side, [raw]) : raw;
   };
-  const normalize = normalizer();
-  const normalizeServer = normalizer();
+
   // Comparing an owner's old and new values in the cache `read` uses would push out the value it holds, and `read` would then return a new object for the same state.
-  const normalizeOwned = normalizer();
+  const ownedCache = new Map<string, readonly [raw: unknown, value: unknown]>();
+  const normalizeOwned = (name: string, raw: unknown): unknown => {
+    const hit = ownedCache.get(name);
+    if (hit && Object.is(hit[0], raw)) return hit[1];
+    const value = fix(name, raw);
+    ownedCache.set(name, [raw, value]);
+    return value;
+  };
 
   /**
    * The value to write after `prev`, normalized so an owner never stores ids
@@ -261,54 +281,55 @@ function run(def: AnyTableDef, options: Options) {
     isSameValue,
   });
   const read: Read = (name) => normalize(name, coordinator.getSnapshot(name));
-  const readServer: Read = (name) => normalizeServer(name, coordinator.getServerSnapshot(name));
+  const readServer: Read = (name) => normalize(name, coordinator.getServerSnapshot(name), "server");
 
   let meta = Object.freeze({ ...options.meta });
   // The cell holds the omitted ids, so a change wakes column listeners on the next flush.
   const omitCell = createCell<ReadonlySet<string>>(new Set(options.omitColumns));
-  const baseColumns = memo(
-    () => [omitCell.snapshot],
-    (): readonly ColumnInfo[] => Object.freeze(def.columns.filter((column) => !omitCell.snapshot.has(column.id))),
-  );
+  const allowedColumns = memo((): readonly ColumnInfo[] => Object.freeze(def.columns.filter((column) => !omitCell.snapshot.has(column.id))));
+  const baseColumns = () => allowedColumns("client", [omitCell.snapshot]);
 
   const columnSteps = (readSlice: Read): readonly ColumnStep[] =>
     columnFeatures.flatMap(({ name, options: featureOptions, def: { columnStage } }) =>
       columnStage ? [(columns) => columnStage(columns, readSlice(name), featureOptions)] : [],
     );
 
-  /** The state, columns and request, derived from one way of reading slices. */
-  const derive = (readSlice: Read) => {
-    const state = memo(
-      () => statefulNames.map(readSlice),
-      (values) => {
-        const result: Record<string, unknown> = {};
-        statefulNames.forEach((name, i) => (result[name] = values[i]));
-        return Object.freeze(result);
-      },
-    );
-    const steps = columnSteps(readSlice);
-    const columns = memo(
-      () => [omitCell.snapshot, ...columnFeatures.map((feature) => readSlice(feature.name))],
-      () => computeColumns(def.columns, omitCell.snapshot, steps),
-    );
-    let last: { readonly value: Values; readonly key: string } | undefined;
-    const request = memo(
-      () => requestFeatures.map((feature) => readSlice(feature.name)),
-      (values) => {
-        const value: Record<string, unknown> = {};
-        requestFeatures.forEach((feature, i) => {
-          const make = feature.def.request;
-          if (make) value[feature.name] = make(values[i], feature.options);
-        });
-        const key = stableStringify(value);
-        if (last?.key !== key) last = { value: Object.freeze(value), key };
-        return last;
-      },
-    );
-    return { state, columns, request };
-  };
-  const client = derive(read);
-  const server = derive(readServer);
+  const stateOf = memo((values) => {
+    const result: Record<string, unknown> = {};
+    statefulNames.forEach((name, i) => (result[name] = values[i]));
+    return Object.freeze(result);
+  });
+  // The deps are the omitted ids, then each column feature's slice in order.
+  const columnsOf = memo(([, ...slices]) =>
+    computeColumns(
+      def.columns,
+      omitCell.snapshot,
+      columnSteps((name) => slices[columnFeatures.findIndex((feature) => feature.name === name)]),
+    ),
+  );
+  const requests: { [S in Side]?: { readonly value: Values; readonly key: string } } = {};
+  const requestOf = memo((values) => {
+    const value: Record<string, unknown> = {};
+    requestFeatures.forEach((feature, i) => {
+      const make = feature.def.request;
+      if (make) value[feature.name] = make(values[i], feature.options);
+    });
+    return { value: Object.freeze(value), key: stableStringify(value) };
+  });
+
+  /** The state, columns and request, derived from one side's way of reading slices. */
+  const derive = (side: Side, readSlice: Read) => ({
+    state: () => stateOf(side, statefulNames.map(readSlice)),
+    columns: () => columnsOf(side, [omitCell.snapshot, ...columnFeatures.map((feature) => readSlice(feature.name))]),
+    request: () => {
+      const next = requestOf(side, requestFeatures.map((feature) => readSlice(feature.name)));
+      // Slices that differ can still make the same request, so the key decides, on this side first and then across.
+      const same = [requests[side], requests.client, requests.server].find((last) => last?.key === next.key);
+      return (requests[side] = same ?? next);
+    },
+  });
+  const client = derive("client", read);
+  const server = derive("server", readServer);
 
   /**
    * Writes `updates` for `source` in one patch. Unless the write's rows

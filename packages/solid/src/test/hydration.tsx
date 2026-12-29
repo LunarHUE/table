@@ -1,5 +1,15 @@
-import { For } from "solid-js";
-import { createFeatureState, createTable, createTableRows, type StateOf } from "../index.js";
+import { createEffect, For } from "solid-js";
+import {
+  Cell,
+  createFeatureState,
+  createHeaderGroups,
+  createTable,
+  createTableRequest,
+  createTableRows,
+  createVisibleColumns,
+  Header,
+  type StateOf,
+} from "../index.js";
 import { makeDef, people } from "./fixture.js";
 
 type Def = ReturnType<typeof makeDef>;
@@ -57,3 +67,47 @@ export function SortedNames(props: { readonly table: ReturnType<typeof sortedTab
  */
 export const serverMarkup =
   "<section _hk=0><p>ascending</p><ul><li _hk=100>Ada</li><li _hk=110>Bea</li><li _hk=120>Cal</li></ul></section>";
+
+/** A table with plain `<For>` loops, which gives `onRequest` each request as an app that fetches would see it. */
+export function HydratedTable(props: { readonly onRequest?: ((request: object) => void) | undefined }) {
+  const table = createTable(makeDef());
+  const request = createTableRequest(table);
+  createEffect(request, (next) => props.onRequest?.(next));
+  const headerGroups = createHeaderGroups(table);
+  const columns = createVisibleColumns(table);
+  const view = createTableRows(table, () => people);
+  return (
+    <table>
+      <thead>
+        <For each={headerGroups()}>
+          {(group) => (
+            <tr>
+              <For each={group.headers}>
+                {(header) => (
+                  <th>
+                    <Header table={table} header={header} />
+                  </th>
+                )}
+              </For>
+            </tr>
+          )}
+        </For>
+      </thead>
+      <tbody>
+        <For each={view().rows}>
+          {(row) => (
+            <tr>
+              <For each={columns()}>
+                {(column) => (
+                  <td>
+                    <Cell table={table} row={row} column={column} />
+                  </td>
+                )}
+              </For>
+            </tr>
+          )}
+        </For>
+      </tbody>
+    </table>
+  );
+}
