@@ -73,6 +73,7 @@ export {
   hasFeature,
   part,
   resolveFeatures,
+  rowStagesOf,
   type AnyFeature,
   type AnyFeatureFactory,
   type AnyFeaturePart,

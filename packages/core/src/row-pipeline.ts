@@ -1,6 +1,6 @@
 import type { RowIdContext } from "./column.js";
 import { ROW_STAGE_PHASES, type ColumnInfo, type RowLike } from "./contract.js";
-import type { AnyFeature, ResolvedFeatures } from "./feature.js";
+import { rowStagesOf, type AnyFeature, type ResolvedFeatures } from "./feature.js";
 import { problem } from "./problem.js";
 
 // The row pipeline turns the app's data into the rows a table shows. Data
@@ -129,7 +129,7 @@ export const sameList = (a: readonly unknown[], b: readonly unknown[] | undefine
 interface Stage {
   readonly name: string;
   readonly phase: number;
-  readonly stage: NonNullable<AnyFeature["def"]["rowStage"]>;
+  readonly stage: ReturnType<typeof rowStagesOf>[number];
   readonly feature: AnyFeature;
   /** The stage's last inputs and output. */
   memo: { readonly deps: readonly unknown[]; readonly output: readonly RowLike[] } | undefined;
@@ -152,13 +152,14 @@ export function createRowPipeline<TRow>(def: RowPipelineDef<TRow>, defaultRead: 
   const windowPhase = ROW_STAGE_PHASES.indexOf("window");
   const pager = def.resolvedFeatures.byName.get("pagination");
   // A pager that cuts no page leaves that to the server, so the rows here may be only some of the matches.
-  const pagesRemotely = pager !== undefined && pager.def.rowStage === undefined;
-  // Phase by phase, and in resolved feature order within a phase.
+  const pagesRemotely = pager !== undefined && rowStagesOf(pager).length === 0;
+  // Phase by phase, in resolved feature order within a phase, then in the order a feature lists its stages.
   const stages: Stage[] = [];
   ROW_STAGE_PHASES.forEach((phase, index) => {
     for (const feature of def.resolvedFeatures.ordered) {
-      const stage = feature.def.rowStage;
-      if (stage?.phase === phase) stages.push({ name: feature.name, phase: index, stage, feature, memo: undefined });
+      for (const stage of rowStagesOf(feature)) {
+        if (stage.phase === phase) stages.push({ name: feature.name, phase: index, stage, feature, memo: undefined });
+      }
     }
   });
 

@@ -1,6 +1,7 @@
 import {
   cellKey,
   createTableStore,
+  rowStagesOf,
   type AnyTableDef,
   type ColumnPipelineResult,
   type ColumnView,
@@ -146,10 +147,10 @@ const sameIds = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b
 function subscribeRows(store: Store, withRequest: boolean, listener: () => void): () => void {
   const names = new Set<string>(["pagination"]);
   for (const feature of store.def.resolvedFeatures.ordered) {
-    const stage = feature.def.rowStage;
-    if (!stage) continue;
-    names.add(feature.name);
-    for (const name of stage.reads ?? []) names.add(name);
+    for (const stage of rowStagesOf(feature)) {
+      names.add(feature.name);
+      for (const name of stage.reads ?? []) names.add(name);
+    }
   }
   const offs = [...names].filter((name) => isStateful(store, name)).map((name) => store.subscribeFeature(name, listener));
   let ids = columnIds(store);

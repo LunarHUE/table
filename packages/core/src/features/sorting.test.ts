@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { bindGroup } from "../bindings.js";
 import type { ColumnInfo, RowLike } from "../contract.js";
 import { defineTable } from "../define-table.js";
+import { rowStagesOf } from "../feature.js";
 import { resolveTableState } from "../state-adapter.js";
 import { createTableStore } from "../store.js";
 import { pagination } from "./pagination.js";
@@ -414,7 +415,7 @@ describe("sorting rows", () => {
       { kind: "data", id: "a", index: 3, depth: 0, parentId: null, original: { n: 1 } },
     ];
     const feature = sorting();
-    const run = feature.def.rowStage?.run;
+    const run = rowStagesOf(feature)[0]?.run;
     const out = run?.(rows, {
       state: [{ id: "n", desc: false }],
       options: feature.options,

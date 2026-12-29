@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ColumnInfo, RowLike, RowStagePhase } from "./contract.js";
 import { defineTable } from "./define-table.js";
-import { defineFeature, type AnyFeature } from "./feature.js";
+import { defineFeature, type AnyFeature, type RowStage } from "./feature.js";
 import { problem } from "./problem.js";
 import { createRow, createRowPipeline, type Row } from "./row-pipeline.js";
 
@@ -45,6 +45,9 @@ function stage(name: string, phase: RowStagePhase, log: string[], reads?: readon
     },
   })();
 }
+
+/** A custom pagination feature with these stages. */
+const pager = (rowStage: readonly RowStage<unknown, void>[]) => defineFeature({ name: "pagination", rowStage })();
 
 describe("createRowPipeline", () => {
   it("makes frozen data rows with the ids getRowId returns", () => {
@@ -103,6 +106,81 @@ describe("createRowPipeline", () => {
     expect(log).toEqual(["filt", "sort2", "sort1", "flat", "win", "dec"]);
   });
 
+  it("runs a feature's stages by phase, and in list order within one", () => {
+    const log: string[] = [];
+    const step = (name: string, phase: RowStagePhase) => ({
+      phase,
+      run: (rows: readonly RowLike[]) => {
+        log.push(name);
+        return rows;
+      },
+    });
+    const grouping = defineFeature({
+      name: "grouping",
+      rowStage: [step("subtotals", "flatten"), step("group1", "sort"), step("group2", "sort"), step("dec", "decorate")],
+    })();
+    const { compute } = setup([grouping, stage("flat", "flatten", log), stage("filt", "filter", log)]);
+    compute(users, columns);
+    expect(log).toEqual(["filt", "group1", "group2", "subtotals", "flat", "dec"]);
+  });
+
+  it("caches each of a feature's stages on its own", () => {
+    const log: string[] = [];
+    const grouping = defineFeature({
+      name: "grouping",
+      state: { initial: empty },
+      rowStage: [
+        {
+          phase: "sort",
+          run: (rows) => {
+            log.push("sort");
+            return rows;
+          },
+        },
+        {
+          phase: "decorate",
+          reads: ["marks"],
+          run: (rows) => {
+            log.push("decorate");
+            return rows;
+          },
+        },
+      ],
+    })();
+    const { state, compute } = setup([grouping]);
+    compute(users, columns);
+    state.set("marks", ["a"]);
+    compute(users, columns);
+    expect(log).toEqual(["sort", "decorate", "decorate"]);
+    state.set("grouping", ["name"]);
+    compute(users, columns);
+    expect(log).toEqual(["sort", "decorate", "decorate", "sort", "decorate"]);
+  });
+
+  it("groups and adds subtotals in one feature, before the page is cut", () => {
+    const totals = defineFeature({
+      name: "totals",
+      rowStage: [
+        {
+          phase: "flatten",
+          run: (rows) => rows.flatMap((row) => [row, { ...row, kind: "detail" as const, id: `${row.id}:total`, parentId: row.id }]),
+        },
+        // `toSorted` is newer than the ES2020 lib, and the spread made a copy to sort.
+        // oxlint-disable-next-line unicorn/no-array-sort
+        { phase: "sort", run: (rows) => [...rows].sort((a, b) => b.id.localeCompare(a.id)) },
+      ],
+    })();
+    const page = defineFeature({ name: "page", rowStage: { phase: "window", run: (rows) => rows.slice(0, 3) } })();
+    const view = setup([page, totals]).compute(users, columns);
+    expect(ids(view.rows)).toEqual(["d", "d:total", "c"]);
+    expect(view.matchingCount).toBe(4);
+  });
+
+  it("knows the total when pagination's list of stages isn't empty", () => {
+    expect(setup([pager([{ phase: "window", run: (rows) => rows }])]).compute(users, columns).isTotalKnown).toBe(true);
+    expect(setup([pager([])]).compute(users, columns).isTotalKnown).toBe(false);
+  });
+
   it("runs a stage again only when its input, its state or a slice it reads changes", () => {
     const log: string[] = [];
     const { state, compute } = setup([stage("filt", "filter", log), stage("sorter", "sort", log, ["filters"])]);
@@ -154,7 +232,7 @@ describe("createRowPipeline", () => {
       state: { initial: null },
       rowStage: {
         phase: "flatten",
-        run: (rows) => rows.flatMap((row): RowLike[] => [row, { ...row, kind: "detail", id: `${row.id}:detail`, parentId: row.id }]),
+        run: (rows) => rows.flatMap((row): RowLike[] => [row, { ...row, kind: "detail" as const, id: `${row.id}:detail`, parentId: row.id }]),
       },
     })();
     const page = defineFeature({ name: "page", state: { initial: null }, rowStage: { phase: "window", run: (rows) => rows.slice(0, 3) } })();

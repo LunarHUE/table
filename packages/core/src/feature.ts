@@ -131,12 +131,18 @@ export interface RowStageContext<TState, TOptions, TRequires extends Requirement
   readonly columns: readonly ColumnInfo[];
 }
 
-/** The row stage seam: a step in the row pipeline. */
+/**
+ * The row stage seam: a step in the row pipeline.
+ */
 export interface RowStage<TState, TOptions, TRequires extends Requirements = readonly []> {
   readonly phase: RowStagePhase;
   /** The names of other features whose state the stage reads. The stage runs again when any of them changes. */
   readonly reads?: readonly string[];
-  run(this: void, rows: readonly RowLike[], ctx: RowStageContext<TState, TOptions, TRequires>): readonly RowLike[];
+  run(
+    this: void,
+    rows: readonly RowLike[],
+    ctx: RowStageContext<TState, TOptions, TRequires>,
+  ): readonly RowLike[];
 }
 
 /**
@@ -168,7 +174,13 @@ export interface FeatureDef<
   readonly state?: FeatureStateSeam<TState, TOptions>;
   /** Makes the feature's commands, once per table. */
   api?(this: void, ctx: FeatureApiContext<TName, TState, TOptions, TRequires>): TApi;
-  readonly rowStage?: RowStage<TState, TOptions, TRequires>;
+  /**
+   * The feature's step in the row pipeline, or a list of them, such as a
+   * `"sort"` stage that groups rows and a `"flatten"` stage that adds
+   * subtotals. Stages run by phase, whatever their order in the list. Two in
+   * the same phase run in list order.
+   */
+  readonly rowStage?: RowStage<TState, TOptions, TRequires> | readonly RowStage<TState, TOptions, TRequires>[];
   /** Changes how the columns show: hides, orders, pins or sizes them. */
   columnStage?(this: void, columns: readonly ColumnViewInfo[], state: TState, options: TOptions): readonly ColumnViewInfo[];
   /**
@@ -269,6 +281,13 @@ export function defineFeature<
     HasRequest<TRequest>,
     TRequires
   >;
+}
+
+/** A feature's row stages as a list, in the order given. Empty when it has none. */
+export function rowStagesOf(feature: AnyFeature | undefined): readonly RowStage<unknown, unknown, Requirements>[] {
+  const stage = feature?.def.rowStage;
+  if (!stage) return [];
+  return "phase" in stage ? [stage] : stage;
 }
 
 /** The name of a feature or feature factory. */

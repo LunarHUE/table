@@ -1,5 +1,5 @@
 import { expectTypeOf, it } from "vitest";
-import type { ColumnInfo, JsonObject } from "./contract.js";
+import type { ColumnInfo, JsonObject, RowLike } from "./contract.js";
 import {
   defineFeature,
   featureOf,
@@ -199,6 +199,7 @@ it("narrows a table handle", () => {
   }
 });
 
+<<<<<<< HEAD
 it("types a feature's API from its factory", () => {
   expectTypeOf(featureOf(table, sorting)).toEqualTypeOf<{ sortBy: (id: string) => void; clear: () => void }>();
   expectTypeOf(featureOf(table, remoteFiltering).set).parameter(0).toEqualTypeOf<JsonObject>();
@@ -208,4 +209,28 @@ it("types a feature's API from its factory", () => {
   featureOf(table, "sorting");
   // @ts-expect-error a table knows its features
   featureOf({}, sorting);
+=======
+it("takes one row stage or a list, typed alike", () => {
+  const grouped = defineFeature({
+    name: "grouped",
+    requires: () => [sorting],
+    state: { initial: (options: { readonly by: string }) => options.by },
+    rowStage: [
+      {
+        phase: "sort",
+        run: (rows, ctx) => {
+          expectTypeOf(rows).toEqualTypeOf<readonly RowLike[]>();
+          expectTypeOf(ctx.state).toEqualTypeOf<string>();
+          expectTypeOf(ctx.options).toEqualTypeOf<{ readonly by: string }>();
+          expectTypeOf(ctx.getFeatureState("sorting")).toEqualTypeOf<readonly Sort[]>();
+          return rows;
+        },
+      },
+      { phase: "flatten", reads: ["sorting"], run: (rows) => rows },
+    ],
+  });
+  expectTypeOf(grouped({ by: "age" })).toExtend<AnyFeature>();
+  // @ts-expect-error a list's stages need a known phase
+  defineFeature({ name: "bad", rowStage: [{ phase: "group", run: (rows: readonly RowLike[]) => rows }] });
+>>>>>>> 5fb6350 (Let a feature have several row stages)
 });
