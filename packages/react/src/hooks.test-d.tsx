@@ -10,6 +10,7 @@ import {
   pagination,
   selectable,
   sorting,
+  useCursorPagination,
   useFeatureState,
   useIsFiltered,
   usePagination,
@@ -27,6 +28,7 @@ import {
   type ColumnView,
   type HeaderApi,
   type HeaderCell,
+  type CursorPaginationControls,
   type PaginationControls,
   type Row,
   type RowOf,
@@ -49,6 +51,10 @@ function DataTable<TRow>({ table, data }: { readonly table: Table<TRow, readonly
   expectTypeOf(view).toEqualTypeOf<TableRowsView<TRow>>();
   expectTypeOf(usePagination(table, view)).toEqualTypeOf<PaginationControls>();
   expectTypeOf(usePagination(table, view).next).toEqualTypeOf<() => void>();
+  expectTypeOf(useCursorPagination(table, { next: null })).toEqualTypeOf<CursorPaginationControls>();
+  expectTypeOf(useCursorPagination(table, undefined).next).toEqualTypeOf<() => void>();
+  // @ts-expect-error -- a cursor is a string.
+  useCursorPagination(table, { next: 1 });
   expectTypeOf(useIsFiltered(table)).toEqualTypeOf<boolean>();
   if (hasFeature(table, sorting)) expectTypeOf(table.sorting.toggle).toBeFunction();
   // @ts-expect-error -- the generic table isn't known to have selection.

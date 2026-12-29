@@ -45,6 +45,8 @@ export interface Store {
   subscribeColumns(this: void, listener: () => void): () => void;
   getRequest(this: void): unknown;
   getServerRequest(this: void): unknown;
+  getRequestKey(this: void): string;
+  getServerRequestKey(this: void): string;
   subscribeRequest(this: void, listener: () => void): () => void;
   computeRows(this: void, data: readonly unknown[], options?: TableRowsOptions): TableRowsView<unknown>;
   computeServerRows(this: void, data: readonly unknown[], options?: TableRowsOptions): TableRowsView<unknown>;

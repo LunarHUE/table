@@ -38,6 +38,8 @@ export interface Store {
   subscribeColumns(this: void, listener: () => void): () => void;
   getRequest(this: void): unknown;
   getServerRequest(this: void): unknown;
+  getRequestKey(this: void): string;
+  getServerRequestKey(this: void): string;
   subscribeRequest(this: void, listener: () => void): () => void;
   computeRows(this: void, data: readonly unknown[], options?: TableRowsOptions): TableRowsView<unknown>;
   computeServerRows(this: void, data: readonly unknown[], options?: TableRowsOptions): TableRowsView<unknown>;
@@ -73,6 +75,7 @@ export const noSource: Source<undefined> = Object.freeze({ subscribe: () => noop
 const stateSources = new WeakMap<Store, Source<Values>>();
 const columnSources = new WeakMap<Store, Source<ColumnPipelineResult<unknown>>>();
 const requestSources = new WeakMap<Store, Source<unknown>>();
+const requestKeySources = new WeakMap<Store, Source<string>>();
 const featureSources = new WeakMap<Store, Map<string, Source<unknown>>>();
 const keyedSources = new WeakMap<Store, Map<string, Source<unknown>>>();
 
@@ -87,6 +90,10 @@ export const columnsSource = (store: Store): Source<ColumnPipelineResult<unknown
 /** The source of the server request. */
 export const requestSource = (store: Store): Source<unknown> =>
   cached(requestSources, store, () => ({ subscribe: store.subscribeRequest, get: store.getRequest, server: store.getServerRequest }));
+
+/** The source of the server request as a string. */
+export const requestKeySource = (store: Store): Source<string> =>
+  cached(requestKeySources, store, () => ({ subscribe: store.subscribeRequest, get: store.getRequestKey, server: store.getServerRequestKey }));
 
 /** The source of one feature's state, or `noSource` when the table has no such state. */
 export function featureSource(store: Store, name: string): Source<unknown> {

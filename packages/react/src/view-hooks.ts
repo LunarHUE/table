@@ -1,9 +1,14 @@
 import {
+  computeCursorMeta,
   computePaginationMeta,
   computeSelectAllState,
   computeSelectionSummary,
+  cursorHistoryKey,
   isFiltered,
+  stepCursor,
   stepPage,
+  type CursorPaginationMeta,
+  type PageCursors,
   type PaginationApi,
   type PaginationMeta,
   type PaginationState,
@@ -16,7 +21,7 @@ import {
 } from "@lunarhue/table-core";
 import { useMemo } from "react";
 import { cached, useSelected, useSource, type Source } from "./select.js";
-import { featureSource, noSource, storeOf, type AnyTable, type Store } from "./sources.js";
+import { featureSource, noSource, requestKeySource, stateSource, storeOf, type AnyTable, type Store } from "./sources.js";
 
 // Hooks that read state and something the app holds, such as the rows on
 // screen or the total count, and return what a pager, a select-all checkbox
@@ -83,6 +88,56 @@ export function usePagination(table: PaginatedTable, view: CountsView): Paginati
       reset: api.reset,
     };
   }, [state, totalCount, api, clamp]);
+}
+
+/** What `useCursorPagination` returns: the pager's values and its commands. */
+export interface CursorPaginationControls extends CursorPaginationMeta {
+  /** Goes to the next page, when the loaded page came with a cursor for it. Ignores its arguments. */
+  readonly next: () => void;
+  /** Goes to the page before, when a cursor leads there. Ignores its arguments. */
+  readonly prev: () => void;
+  /** Goes to the first page, which needs no cursor. Ignores its arguments. */
+  readonly first: () => void;
+  readonly setPageSize: PaginationApi["setPageSize"];
+  readonly reset: PaginationApi["reset"];
+}
+
+/**
+ * A pager for `remotePagination({ mode: "cursor" })`. `cursors` is the loaded
+ * page's `next` cursor and, when the API has one, its `prev` cursor. Without
+ * `prev`, the pager goes back through the pages it visited, and forgets them
+ * when the filters, sorting or page size change.
+ *
+ * `next` and `prev` write the page index and cursor together. While the next
+ * page loads, an app that keeps the last page on screen still has its
+ * cursors, so pass `undefined` until the new page arrives, or the
+ * `requestKey` the page was fetched with.
+ *
+ * Visited pages live in memory. To make a page linkable, keep both its index
+ * and its cursor in the URL. After a reload past the second page, `canPrev`
+ * is false unless the API gives `prev`, and `first` still works.
+ */
+export function useCursorPagination(table: PaginatedTable, cursors: PageCursors | undefined): CursorPaginationControls {
+  const store = storeOf(table);
+  const api = table.pagination;
+  const state = paginationOf(useSource(featureSource(store, "pagination")));
+  const { pageSize } = state;
+  const historyKey = useSelected(stateSource(store), (all) => cursorHistoryKey(store.def, pageSize, (name) => all[name]));
+  const requestKey = useSource(requestKeySource(store));
+  const prev = cursors?.prev;
+  const next = cursors?.next;
+  const loadedKey = cursors?.requestKey;
+  return useMemo(() => {
+    const loaded = { prev, next, requestKey: loadedKey };
+    return {
+      ...computeCursorMeta(store, api.sizes, state, historyKey, requestKey, loaded),
+      next: () => stepCursor(store, api, loaded, 1),
+      prev: () => stepCursor(store, api, loaded, -1),
+      first: () => api.setPosition({ pageIndex: 0, cursor: null }),
+      setPageSize: api.setPageSize,
+      reset: api.reset,
+    };
+  }, [store, api, state, historyKey, requestKey, prev, next, loadedKey]);
 }
 
 const noSelection: SelectionState = Object.freeze({ mode: "ids", ids: Object.freeze([]) });

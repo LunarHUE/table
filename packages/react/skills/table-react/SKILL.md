@@ -63,6 +63,8 @@ const SelectCell = defineCell(function SelectCell({ cell }) {
 }, selectable());
 ```
 
+For cursor APIs, use `useCursorPagination(table, { prev, next, requestKey })` with `remotePagination({ mode: "cursor" })`, not `usePagination`, whose `canNext` follows the total count. Don't keep your own cursor stack: without `prev`, the pager remembers visited pages and drops them on a filter, sort or page size change. Keep both `pageIndex` and `cursor` in the URL, or neither.
+
 Use `useRowState`, `useColumnState`, and `useCellState` for per-item subscriptions; reserve `useFeatureState` for toolbars/controls outside the row loop.
 
 ### 3. RSC boundary: keep definitions and server resolution on the server

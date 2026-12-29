@@ -63,6 +63,35 @@ Additional entries:
 - `@lunarhue/table-react/mini` — `useSimpleTable`, a ~1.2 kB single-hook client table with zero core imports.
 - `@lunarhue/table-react/legacy` — React 16.8/17 fallbacks for `useSyncExternalStore`, `useId`, and `useTransition`.
 
+## Page with cursors
+
+For an API that returns cursors, install `remotePagination({ mode: "cursor" })`
+and pass the loaded page's cursors to `useCursorPagination`:
+
+```tsx
+const pager = useCursorPagination(
+  table,
+  page && { prev: page.prevCursor, next: page.nextCursor, requestKey: page.requestKey },
+);
+
+<button disabled={!pager.canPrev} onClick={pager.prev}>Prev</button>
+<button disabled={!pager.canNext} onClick={pager.next}>Next</button>
+```
+
+`next` and `prev` write the page index and cursor together, so each click makes
+one request and one URL change.
+
+- Leave `prev` out when the API only gives next cursors. The pager then goes back
+  through the pages it visited, and forgets them when the filters, sorting or page
+  size change.
+- `requestKey` is `table.getRequestKey()` from when you requested the page. It
+  turns `next` off while the page on screen is an old one. Without it, return
+  `undefined` for the cursors while a page loads.
+- To make a page linkable, keep both `pageIndex` and `cursor` in the URL. Visited
+  pages stay in memory, so with a next-only API a link past the second page opens
+  with `canPrev` false. `pager.first` still works. If you leave cursors out of the
+  URL, leave the page index out too, so every link starts at the first page.
+
 ## Share columns across views
 
 Keep accessors and sorting in a plain TypeScript module with `defineColumns`.

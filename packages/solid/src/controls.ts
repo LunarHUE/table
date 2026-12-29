@@ -1,10 +1,16 @@
 import {
+  computeCursorMeta,
   computePaginationMeta,
   computeSelectAllState,
   computeSelectionSummary,
+  cursorHistoryKey,
   isFiltered,
+  matchingFeatures,
+  stepCursor,
   stepPage,
+  type CursorPaginationMeta,
   type InitialState,
+  type PageCursors,
   type PaginationApi,
   type PaginationMeta,
   type PaginationState,
@@ -18,7 +24,7 @@ import {
 } from "@lunarhue/table-core";
 import { untrack, type Accessor } from "solid-js";
 import { createFeatureState } from "./table.js";
-import { derived, isStateful, storeOf, type AnyTable } from "./store.js";
+import { derived, isStateful, reader, storeOf, type AnyTable } from "./store.js";
 
 // The primitives that need the rows as well as the table: a pager needs the
 // row count, and a select-all checkbox needs the ids shown. Each command
@@ -75,6 +81,60 @@ export function createPagination(table: PaginationTable, view: Accessor<TableRow
   // The loop above adds a getter for every member of `PaginationMeta`.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   return controls as PaginationControls;
+}
+
+/** What `createCursorPagination` returns: the pager's values as getters, and its commands. */
+export interface CursorPaginationControls extends CursorPaginationMeta {
+  /** Goes to the next page, when the loaded page came with a cursor for it. */
+  readonly next: () => void;
+  /** Goes to the previous page, when a cursor leads there. */
+  readonly prev: () => void;
+  /** Goes to the first page, which needs no cursor. */
+  readonly first: () => void;
+  readonly setPageSize: PaginationApi["setPageSize"];
+  readonly reset: PaginationApi["reset"];
+}
+
+const cursorMetaKeys = ["pageIndex", "pageSize", "cursor", "canPrev", "canNext", "sizes"] as const;
+
+/**
+ * A pager for `remotePagination({ mode: "cursor" })`. `cursors` gives the
+ * loaded page's `next` cursor and, when the API has one, its `prev` cursor.
+ * Without `prev`, the pager goes back through the pages it visited, and
+ * forgets them when the filters, sorting or page size change.
+ *
+ * `next` and `prev` write the page index and cursor together. While the next
+ * page loads, `cursors` still gives the last page's, so return `undefined`
+ * until it arrives, or pass the `requestKey` the page was fetched with.
+ *
+ * Visited pages live in memory. To make a page linkable, keep both its index
+ * and its cursor in the URL. After a reload past the second page, `canPrev`
+ * is false unless the API gives `prev`, and `first` still works.
+ */
+export function createCursorPagination(table: PaginationTable, cursors: Accessor<PageCursors | undefined>): CursorPaginationControls {
+  const store = storeOf(table);
+  const api = table.pagination;
+  // The table has pagination, whose state is `PaginationState`.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  const state = createFeatureState(table, "pagination") as Accessor<PaginationState>;
+  const matching = new Map(matchingFeatures(store.def).map((name) => [name, createFeatureState(table, name)]));
+  const requestKey = reader(store, store.getRequestKey, store.getServerRequestKey, store.subscribeRequest);
+  const meta = derived(() => {
+    const current = state();
+    const historyKey = cursorHistoryKey(store.def, current.pageSize, (name) => matching.get(name)?.());
+    return computeCursorMeta(store, api.sizes, current, historyKey, requestKey(), cursors());
+  });
+  const controls = {
+    next: () => stepCursor(store, api, untrack(cursors), 1),
+    prev: () => stepCursor(store, api, untrack(cursors), -1),
+    first: () => api.setPosition({ pageIndex: 0, cursor: null }),
+    setPageSize: api.setPageSize,
+    reset: api.reset,
+  };
+  for (const key of cursorMetaKeys) Object.defineProperty(controls, key, { enumerable: true, get: () => meta()[key] });
+  // The loop above adds a getter for every member of `CursorPaginationMeta`.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  return controls as CursorPaginationControls;
 }
 
 /** What `createSelectAll` gives: the checkbox's state, and the command that flips it. */
