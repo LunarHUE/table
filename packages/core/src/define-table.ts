@@ -9,6 +9,7 @@ import {
   type ResolvedFeatures,
   type ServerRequestMap,
 } from "./feature.js";
+import type { ColumnLayoutState } from "./features/visibility.js";
 import { problem } from "./problem.js";
 import { partsOf } from "./slots.js";
 
@@ -63,17 +64,25 @@ type SliceOf<F, TColumns extends readonly AnyColumn[]> = WithColumnIds<
   SortableColumnIds<TColumns>
 >;
 
+/** The slice `initialState` takes. A column layout may leave fields out, as in `resolveTableState`. */
+type InitialSliceOf<F extends AnyFeature, TColumns extends readonly AnyColumn[]> = F["name"] extends "columnLayout"
+  ? [FeatureStateOf<F>] extends [ColumnLayoutState]
+    ? { readonly [K in keyof SliceOf<F, TColumns>]?: SliceOf<F, TColumns>[K] | undefined }
+    : SliceOf<F, TColumns>
+  : SliceOf<F, TColumns>;
+
 /**
  * What `initialState` takes for a feature list and columns: each feature's
  * state by name, with column ids narrowed to the columns. A slice is
- * optional unless its feature is marked `NeedsInitialState`.
+ * optional unless its feature is marked `NeedsInitialState`. A
+ * `columnLayout` slice may also leave out any of its fields, which start empty.
  */
 export type InitialStateFor<TFeatures extends readonly AnyFeature[], TColumns extends readonly AnyColumn[]> = {
   readonly [F in TFeatures[number] as [FeatureStateOf<F>] extends [never]
     ? never
     : NeedsInitial<F> extends true
       ? never
-      : F["name"]]?: SliceOf<F, TColumns>;
+      : F["name"]]?: InitialSliceOf<F, TColumns>;
 } & {
   readonly [F in TFeatures[number] as NeedsInitial<F> extends true ? F["name"] : never]: SliceOf<F, TColumns>;
 };

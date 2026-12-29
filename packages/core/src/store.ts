@@ -3,7 +3,8 @@ import { cellKey, createCell, createCells, createKeyedCells, type KeyedStore } f
 import { computeColumns, type ColumnPipelineResult, type ColumnStep } from "./column-pipeline.js";
 import type { ColumnInfo, RowsEffect } from "./contract.js";
 import type { AnyTableDef, FeaturesOf, MetaOf, RequestOf, RowOf, StateOf, Table } from "./define-table.js";
-import type { AnyFeature, InitialState, WriteOptions } from "./feature.js";
+import type { AnyFeature, WriteOptions } from "./feature.js";
+import { startingState } from "./starting-state.js";
 import { problem } from "./problem.js";
 import { createRowPipeline, sameList, type RowPipelineDef, type TableRowsOptions, type TableRowsView } from "./row-pipeline.js";
 import { countSubscriptions } from "./subscription-counts.js";
@@ -274,15 +275,9 @@ function run(def: AnyTableDef, options: Options) {
   for (const feature of features) {
     const seam = feature.def.state;
     if (!seam) continue;
-    let start = given[feature.name];
-    if (start === undefined) {
-      // A state that is itself a function must come from the function form, so a function is always the maker.
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-      start = typeof seam.initial === "function" ? (seam.initial as InitialState<unknown, unknown>)(feature.options) : seam.initial;
-    }
     const seed = seeds[feature.name];
-    defaults[feature.name] = normalize(feature.name, start);
-    initial[feature.name] = seed === undefined ? defaults[feature.name] : normalize(feature.name, seed);
+    defaults[feature.name] = normalize(feature.name, startingState(feature, seam, given[feature.name]));
+    initial[feature.name] = seed === undefined ? defaults[feature.name] : normalize(feature.name, startingState(feature, seam, seed));
   }
 
   /**

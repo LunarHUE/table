@@ -3,6 +3,7 @@ import { defineTable, type RequestOf, type StateOf, type Table, type TableOf } f
 import type { HeaderCell } from "../column-pipeline.js";
 import type { ColumnViewInfo } from "../contract.js";
 import { hasFeature, type FeatureHost } from "../feature.js";
+import { resolveTableState } from "../state-adapter.js";
 import { createTableStore } from "../store.js";
 import {
   columnLayout,
@@ -118,4 +119,30 @@ it("replaces a layout with the table's own state type", () => {
   expectTypeOf<StateOf<typeof layoutTable>["columnLayout"]>().toExtend<ColumnLayoutState>();
   // @ts-expect-error: a layout has every field
   api.replace({ order: ["age"] });
+});
+
+it("takes the same partial layout in initialState and resolveTableState", () => {
+  const partial = { order: ["age"], hidden: undefined } as const;
+  const def = defineTable<User>()({
+    getRowId: (row) => row.id,
+    columns: visibilityTable.columns,
+    features: [columnLayout()],
+    initialState: { columnLayout: partial },
+  });
+  resolveTableState(def, { columnLayout: partial });
+  expectTypeOf<StateOf<typeof def>>().toEqualTypeOf<StateOf<typeof layoutTable>>();
+  defineTable<User>()({
+    getRowId: (row) => row.id,
+    columns: visibilityTable.columns,
+    features: [columnLayout()],
+    // @ts-expect-error: there is no "agee" column
+    initialState: { columnLayout: { order: ["agee"] } },
+  });
+  defineTable<User>()({
+    getRowId: (row) => row.id,
+    columns: visibilityTable.columns,
+    features: [columnLayout()],
+    // @ts-expect-error: a layout has no "ordr"
+    initialState: { columnLayout: { ordr: ["age"] } },
+  });
 });
