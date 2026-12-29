@@ -59,9 +59,9 @@ hiding or resizing a column produce new column and header objects, and a plain
 from a resize handle, and lose DOM state.
 
 Cell components take one prop, `cell`, and read it without destructuring:
-`props.cell.value`. `defineCell(SelectCell, selectable())` adds `cell.selected`
-and `cell.toggleSelected`. Only `selectable()` adds members, and only to cells
-and headers. For a custom feature, read its state in the cell with
+`props.cell.value`. `defineCell(SelectCell, selectable())` adds `cell.selected`,
+`cell.canSelect` and `cell.toggleSelected`. Only `selectable()` adds members,
+and only to cells and headers. For a custom feature, read its state in the cell with
 `createRowState` or `createCellState`.
 
 Commands that take no arguments, such as `pager.next`,
@@ -568,6 +568,43 @@ function RunsPage(props: { table: TableStore<typeof runsTable>; view: Accessor<T
 
 Read `request` with `untrack`, as above. The key already tracks every change to
 it.
+
+## Rows that can't be selected
+
+Give `selection` a `canSelect` predicate to keep locked or archived rows out
+of the selection:
+
+```tsx
+selection<Asset>({ canSelect: (asset) => !asset.locked });
+
+const SelectCell = defineCell(
+  (props: { readonly cell: CellApi<unknown, Asset, SelectionCellApi> }) => (
+    <input
+      type="checkbox"
+      disabled={!props.cell.canSelect}
+      checked={props.cell.selected}
+      onChange={props.cell.toggleSelected}
+    />
+  ),
+  selectable(),
+);
+```
+
+A blocked cell has `canSelect` and `selected` false, and its `toggleSelected`
+does nothing. `createSelectAll` and `createSelection` leave blocked rows out of
+their state, counts and `target`. For `"matching"` scope, pass the view's own `rows`
+list, not a filtered copy, so blocked rows on other pages are known.
+
+On a client table, "all matching" skips blocked rows on every page. On a
+remote table the browser can check only the rows it has loaded, so `target`
+stays `{ kind: "all", except }` and can cover blocked rows on other pages. The
+server must apply the same rule to every bulk action. `canSelect` is not a
+security check.
+
+The table state holds ids, not rows, so `table.selection.toggle(id)`,
+`table.selection.set(ids, selected)` and `createRowState` don't apply the
+predicate. Check `table.selection.canSelect(row.original)` first, and send
+`target` from `createSelection` with a bulk action, not the raw state.
 
 ## Share columns across views
 

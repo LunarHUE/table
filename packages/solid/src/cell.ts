@@ -32,8 +32,9 @@ export type { CellApi, FooterApi, HeaderApi, NoPartApi };
 /**
  * Attaches feature parts to a cell, header or footer component, for every
  * column it renders in, and returns the component itself. Only `selectable()`
- * adds members: `defineCell(SelectCell, selectable())` gives a cell `selected`
- * and `toggleSelected`, and a header `checked`, `indeterminate` and `toggle`.
+ * adds members: `defineCell(SelectCell, selectable())` gives a cell `selected`,
+ * `canSelect` and `toggleSelected`, and a header `checked`, `indeterminate`
+ * and `toggle`.
  * `<Footer>` reads no parts, and a custom feature's part adds nothing. Read a
  * custom feature's state with `createRowState` or `createCellState` instead.
  *
@@ -149,12 +150,13 @@ function cellApi(props: CellProps<unknown>, hasSelection: boolean): CellApi<unkn
   if (hasSelection) {
     // The memo owns the subscription, so a new table drops the old table's.
     const current = derived(() => createRowState(props.table, () => props.row.id, "selection", isTrue));
-    getters(api, { selected: () => current()() });
+    const canSelect = () => isSelectionTable(props.table) && props.table.selection.canSelect(props.row.original);
+    getters(api, { canSelect, selected: () => current()() && canSelect() });
     Object.defineProperty(api, "toggleSelected", {
       enumerable: true,
       value: () => {
-        const { table, id } = untrack(() => ({ table: props.table, id: props.row.id }));
-        if (isSelectionTable(table)) table.selection.toggle(id);
+        const { table, row } = untrack(() => ({ table: props.table, row: props.row }));
+        if (isSelectionTable(table) && table.selection.canSelect(row.original)) table.selection.toggle(row.id);
       },
     });
   }

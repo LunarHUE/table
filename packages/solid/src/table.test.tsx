@@ -1474,3 +1474,72 @@ describe("typed meta", () => {
     expect(new Set(texts(host, "td button"))).toEqual(new Set(["Change"]));
   });
 });
+
+describe("selection with canSelect", () => {
+  interface Asset {
+    readonly id: string;
+    readonly locked: boolean;
+  }
+  const LockCell = (props: { readonly cell: CellApi<unknown, Asset, SelectionCellApi> }) => (
+    <button
+      data-row={props.cell.row.id}
+      data-state={`${String(props.cell.canSelect)} ${String(props.cell.selected)}`}
+      onClick={props.cell.toggleSelected}
+    />
+  );
+  const def = defineTable<Asset>()({
+    getRowId: (row) => row.id,
+    columns: (col) => [col.custom("select", { parts: [selectable()], cell: LockCell, header: SelectHeader })],
+    features: [pagination({ sizes: [2] }), selection<Asset>({ canSelect: (row) => !row.locked })],
+  });
+  const start: readonly Asset[] = [
+    { id: "a", locked: false },
+    { id: "b", locked: true },
+    { id: "c", locked: false },
+    { id: "d", locked: true },
+  ];
+
+  it("gives cells canSelect, ignores toggles on blocked rows, and follows a row that locks", async () => {
+    const [data, setData] = createSignal(start);
+    const table = createRoot(() => createTable(def));
+    const { host } = mount(() => <DataTable table={table} data={data()} />);
+    const cell = (id: string) => get(host, `button[data-row=${id}]`, HTMLButtonElement);
+    expect(cell("a").dataset["state"]).toBe("true false");
+    expect(cell("b").dataset["state"]).toBe("false false");
+    cell("b").click();
+    await settle();
+    expect(table.getFeatureState("selection")).toEqual({ mode: "ids", ids: [] });
+    get(host, "input.select-all", HTMLInputElement).click();
+    await settle();
+    expect(table.getFeatureState("selection")).toEqual({ mode: "ids", ids: ["a"] });
+    expect(get(host, "input.select-all", HTMLInputElement).checked).toBe(true);
+    table.selection.selectAllMatching();
+    await settle();
+    expect(cell("b").dataset["state"]).toBe("false false");
+    setData(start.map((row) => ({ ...row, locked: !row.locked })));
+    await settle();
+    expect(cell("a").dataset["state"]).toBe("false false");
+    expect(cell("b").dataset["state"]).toBe("true true");
+  });
+
+  it("leaves blocked rows on every page out of a matching select-all and the summary", () => {
+    const [data, setData] = createSignal(start);
+    const { table, all, summary } = createRoot(() => {
+      const made = createTable(def);
+      const view = createTableRows(made, data);
+      return { table: made, all: createSelectAll(made, () => view().rows, { scope: "matching" }), summary: createSelection(made, view) };
+    });
+    all().toggle();
+    flush();
+    expect(all()).toMatchObject({ checked: true, indeterminate: false });
+    expect(summary()).toMatchObject({ count: 2, visibleCount: 1, target: { kind: "all", except: ["b", "d"] } });
+    // The row that locks is on the second page.
+    setData(start.map((row) => (row.id === "c" ? { ...row, locked: true } : row)));
+    flush();
+    expect(all().checked).toBe(true);
+    expect(summary()).toMatchObject({ count: 1, except: ["b", "c", "d"] });
+    all().toggle();
+    flush();
+    expect(table.getFeatureState("selection")).toEqual({ mode: "ids", ids: [] });
+  });
+});
