@@ -125,7 +125,7 @@ Each primitive mirrors one store snapshot in a signal for the life of its owner.
 - Key arguments to `createRowState` / `createColumnState` / `createCellState` accept either static strings or accessors.
 
 ### 6. SSR behavior
-On the server (`isServer`), every primitive reads the table's initial snapshot and subscribes to nothing; `createTable` applies only its initial options. For URL-driven SSR, pass the server search string into `createTableBinding(def, adapter, { input: () => search(), onWrite })` or pre-resolve on the server with `resolveTableState`.
+On the server (`isServer`), every primitive reads the table's initial snapshot and subscribes to nothing; `createTable` applies only its initial options. For URL-driven SSR, pass the server search string into `createTableBinding(def, adapter, { input: () => search(), onWrite })` or pre-resolve on the server with `resolveTableState`. `resolveTableState` takes no `omitColumns`, so filter those columns out of `request.sorting` before fetching.
 
 ### 7. Update `input` synchronously in `onWrite`
 Writes in one synchronous handler build on each other. A microtask then clears the pending state, so a later write starts from `input` again. If an async router still exposes the old search params, a sort drops the filter set before it. Reads such as `table.filtering.get()` also return the old values until `input` changes.

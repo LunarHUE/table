@@ -50,7 +50,13 @@ const isSameValue = (a: unknown, b: unknown): boolean => Object.is(a, b) || stab
 export interface TableStoreOptions<TDef extends AnyTableDef> {
   /** The owners of the feature state the app keeps, by feature name. */
   readonly bind?: FeatureBindings<StateOf<TDef> & object>;
-  /** Columns this user may not see, as for permissions. No feature can show them. */
+  /**
+   * Columns this user may not see, as for permissions. No feature can show
+   * them, and neither `sorting()` nor a `remoteSorting()` request sorts by
+   * them. Saved state keeps their entries for when they come back. This only
+   * changes what the table shows and asks for: the server must still check
+   * what the user may read, sort by and filter by.
+   */
   readonly omitColumns?: ReadonlySet<string> | readonly string[];
   readonly meta?: Readonly<Record<string, unknown>>;
 }
@@ -84,7 +90,10 @@ export interface TableStoreMethods<TDef extends AnyTableDef> {
   getColumns(this: void): ColumnPipelineResult<RowOf<TDef>>;
   getServerColumns(this: void): ColumnPipelineResult<RowOf<TDef>>;
   subscribeColumns(this: void, listener: () => void): () => void;
-  /** What to send the server. The same object until `getRequestKey()` changes. */
+  /**
+   * What to send the server. The same object until `getRequestKey()` changes,
+   * as it does when `omitColumns` adds or drops a column `remoteSorting()` sorts by.
+   */
   getRequest(this: void): RequestOf<TDef>;
   getServerRequest(this: void): RequestOf<TDef>;
   /** The request as a string, with keys sorted, for a fetch cache key. */
@@ -308,11 +317,12 @@ function run(def: AnyTableDef, options: Options) {
     ),
   );
   const requests: { [S in Side]?: { readonly value: Values; readonly key: string } } = {};
-  const requestOf = memo((values) => {
+  // The deps are the allowed columns, then each request feature's slice in order.
+  const requestOf = memo(([, ...slices]) => {
     const value: Record<string, unknown> = {};
     requestFeatures.forEach((feature, i) => {
       const make = feature.def.request;
-      if (make) value[feature.name] = make(values[i], feature.options);
+      if (make) value[feature.name] = make(slices[i], feature.options, baseColumns());
     });
     return { value: Object.freeze(value), key: stableStringify(value) };
   });
@@ -322,7 +332,7 @@ function run(def: AnyTableDef, options: Options) {
     state: () => stateOf(side, statefulNames.map(readSlice)),
     columns: () => columnsOf(side, [omitCell.snapshot, ...columnFeatures.map((feature) => readSlice(feature.name))]),
     request: () => {
-      const next = requestOf(side, requestFeatures.map((feature) => readSlice(feature.name)));
+      const next = requestOf(side, [baseColumns(), ...requestFeatures.map((feature) => readSlice(feature.name))]);
       // Slices that differ can still make the same request, so the key decides, on this side first and then across.
       const same = [requests[side], requests.client, requests.server].find((last) => last?.key === next.key);
       return (requests[side] = same ?? next);
@@ -416,7 +426,7 @@ function run(def: AnyTableDef, options: Options) {
 
   /**
    * Calls `listener` when `value()` changes. It listens to the slices named
-   * and, for columns, to the omitted ids, and checks the value each time one
+   * and, with `omit`, to the omitted ids, and checks the value each time one
    * of them changes, so a listener wakes once however many changed.
    */
   const watch = (names: readonly string[], value: () => unknown, listener: () => void, omit = false) => {
@@ -485,6 +495,7 @@ function run(def: AnyTableDef, options: Options) {
         requestFeatures.map((feature) => feature.name),
         () => client.request().value,
         listener,
+        true,
       ),
     computeRows: (data: readonly unknown[], rowsOptions?: TableRowsOptions) => rows(data, baseColumns(), rowsOptions, requestKey),
     // One pipeline serves both, so rows keep their identity when a page moves

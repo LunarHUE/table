@@ -68,7 +68,7 @@ Use `useRowState`, `useColumnState`, and `useCellState` for per-item subscriptio
 ### 3. RSC boundary: keep definitions and server resolution on the server
 The `react-server` export condition exports `defineTable`, all features, `defineStateAdapter`, `resolveTableState`, `defineCell` and `defineRenderers` without any React hooks.
 - Define `defineTable(...)` and `defineStateAdapter(...)` in shared/server modules.
-- In a Server Component, call `resolveTableState(def, adapter.parse(searchParams))` to fetch initial rows with the exact same normalized `request` the client will use.
+- In a Server Component, call `resolveTableState(def, adapter.parse(searchParams))` to fetch initial rows with the exact same normalized `request` the client will use. If the client passes `omitColumns`, filter those columns out of `request.sorting` first, since `resolveTableState` doesn't take them.
 - Remember that `cell`, `header`, and `footer` components referenced from a Server Component must be `"use client"` components; `defineTable` and `defineCell` never read properties on component references, so client references pass through safely.
 
 ### 4. React Compiler native

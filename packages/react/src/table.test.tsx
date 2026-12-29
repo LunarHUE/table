@@ -566,6 +566,30 @@ describe("useTableRequest", () => {
     expect(screen.getByRole("status").textContent).toBe('{"sorting":[{"id":"name","desc":false}],"pagination":{"pageIndex":0,"pageSize":10}}');
     expect(new Set(seen).size).toBe(2);
   });
+
+  it("drops an omitted column's sort from the request, and brings it back", () => {
+    const sorted = defineTable<User>()({
+      getRowId: (user) => user.id,
+      columns: remote.columns,
+      features: [remoteSorting()],
+      initialState: { sorting: [{ id: "name", desc: true }] },
+    });
+    function Remote({ omit }: { readonly omit: readonly string[] }) {
+      const table = useTable(sorted, { omitColumns: omit });
+      const request = useTableRequest(table);
+      const sort = useColumnState(table, "name", "sorting", (part) => part);
+      return <output>{`${JSON.stringify(request)} ${String(sort)}`}</output>;
+    }
+    const all = '{"sorting":[{"id":"name","desc":true}]} desc';
+    const omitted = '{"sorting":[]} desc';
+    const view = render(<Remote omit={[]} />);
+    expect(screen.getByRole("status").textContent).toBe(all);
+    view.rerender(<Remote omit={["name"]} />);
+    expect(screen.getByRole("status").textContent).toBe(omitted);
+    view.rerender(<Remote omit={[]} />);
+    expect(screen.getByRole("status").textContent).toBe(all);
+    expect(renderToString(<Remote omit={["name"]} />)).toContain("sorting&quot;:[]");
+  });
 });
 
 function Page() {

@@ -168,8 +168,12 @@ export interface FeatureDef<
   readonly rowStage?: RowStage<TState, TOptions, TRequires>;
   /** Changes how the columns show: hides, orders, pins or sizes them. */
   columnStage?(this: void, columns: readonly ColumnViewInfo[], state: TState, options: TOptions): readonly ColumnViewInfo[];
-  /** The part of a server request this feature owns. */
-  request?(this: void, state: TState, options: TOptions): TRequest;
+  /**
+   * The part of a server request this feature owns. `columns` are the table's
+   * columns now, without those in `omitColumns`. Leave omitted columns out
+   * here, not in the state, so they come back when the app allows them again.
+   */
+  request?(this: void, state: TState, options: TOptions, columns: readonly ColumnInfo[]): TRequest;
 }
 
 /**

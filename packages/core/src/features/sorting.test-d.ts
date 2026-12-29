@@ -62,6 +62,12 @@ it("puts sorting in the request only for remoteSorting", () => {
   }>();
 });
 
+it("keeps the request type when columns are omitted", () => {
+  const store = createTableStore(remoteTable, { omitColumns: ["age"] });
+  expectTypeOf(store.getRequest()).toEqualTypeOf<RequestOf<typeof remoteTable>>();
+  expectTypeOf(store.getServerRequest()).toEqualTypeOf<RequestOf<typeof remoteTable>>();
+});
+
 it("has the same API either way", () => {
   const table = createTableStore(usersTable);
   const remote = createTableStore(remoteTable);

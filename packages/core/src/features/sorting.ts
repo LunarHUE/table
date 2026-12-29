@@ -219,12 +219,19 @@ export const sorting = /* @__PURE__ */ defineFeature<"sorting", SortingOptions |
   rowStage: { phase: "sort", reads: ["sorting"], run: sortRows },
 });
 
-/** Sends the sort list to the server as `request.sorting` and leaves the rows in the order the server returns. */
+/**
+ * Sends the sort list to the server as `request.sorting` and leaves the rows
+ * in the order the server returns. As `sorting()` does in the browser, the
+ * request skips columns in `omitColumns`. The sort state keeps them, so the
+ * sort comes back with the column. A column hidden by a feature such as
+ * `visibility` still sorts. The browser controls the request, so the server
+ * must still reject columns the user may not sort by.
+ */
 export const remoteSorting = /* @__PURE__ */ defineFeature<"sorting", RemoteSortingOptions | undefined, SortingState, SortingApi, SortingState>({
   name: "sorting",
   state: state(),
   api,
-  request: (sort) => sort,
+  request: (sort, _options, columns) => sort.filter((entry) => columns.some((column) => column.id === entry.id)),
 });
 
 /** The feature `sorting()` makes. */
