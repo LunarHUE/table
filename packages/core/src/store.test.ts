@@ -309,6 +309,37 @@ describe("createTableStore", () => {
       expect(state).toHaveBeenCalledTimes(1);
     });
 
+    it("keeps a page and selection set after a filter write when the controlled filter comes back", () => {
+      let value = { query: "" };
+      const bind = () => ({
+        filtering: {
+          kind: "controlled" as const,
+          state: value,
+          onStateChange: (updater: (prev: typeof value) => typeof value) => {
+            // A URL owner parses its value back, so the table gets an equal copy.
+            value = { ...updater(value) };
+          },
+        },
+      });
+      const store = createTableStore(def, { bind: bind() });
+      const commit = () => {
+        store.updateOptions({ bind: bind() });
+        store.flush();
+      };
+      store.filtering.setQuery("a");
+      store.pagination.setPage(1);
+      store.selection.toggle("a");
+      commit();
+      expect(store.getFeatureState("filtering")).toEqual({ query: "a" });
+      expect(store.getFeatureState("pagination").pageIndex).toBe(1);
+      expect(store.getFeatureState("selection")).toEqual({ a: true });
+
+      value = { query: "b" };
+      commit();
+      expect(store.getFeatureState("pagination").pageIndex).toBe(0);
+      expect(store.getFeatureState("selection")).toEqual({});
+    });
+
     it("leaves other features alone for a view or none effect", () => {
       const store = createTableStore(def);
       store.pagination.setPage(2);

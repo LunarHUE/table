@@ -472,6 +472,19 @@ const clearOnFilter = (changes: readonly OwnerChange<State>[]): StatePatch<State
     ? { selection: [], pagination: (prev) => ({ ...prev, pageIndex: 0 }) }
     : undefined;
 
+/** A table whose filter a controlled owner holds, with `render` handing the owner's value back. */
+const filterOwner = () => {
+  const owner = controlledOwner("");
+  const onOwnerChange = vi.fn<typeof clearOnFilter>(clearOnFilter);
+  const table = createStateCoordinator({ initial, bindings: { filter: owner.binding() }, onOwnerChange });
+  table.subscribe("filter", () => {});
+  const render = () => {
+    table.updateControlled({ filter: owner.binding() });
+    table.flush();
+  };
+  return { owner, onOwnerChange, table, render };
+};
+
 describe("owner changes", () => {
   type Url = Pick<State, "filter" | "pagination">;
   const startUrl: Url = { filter: "", pagination: { pageIndex: 2, pageSize: 10 } };
@@ -530,5 +543,80 @@ describe("owner changes", () => {
     table.flush();
     expect(table.getSnapshot("selection")).toEqual([]);
     expect(owner.onStateChange).not.toHaveBeenCalled();
+  });
+
+  describe("a controlled owner's echo of the table's write", () => {
+    it("isn't an owner change, also when a render comes before it", () => {
+      const { owner, onOwnerChange, table, render } = filterOwner();
+      table.applyPatch({ filter: "x" });
+      render();
+      owner.commit();
+      render();
+      expect(table.getSnapshot("filter")).toBe("x");
+      expect(onOwnerChange).not.toHaveBeenCalled();
+    });
+
+    it("isn't an owner change when writes come back one at a time", () => {
+      const { owner, onOwnerChange, table, render } = filterOwner();
+      table.applyPatch({ filter: "x" });
+      table.applyPatch({ filter: "xy" });
+      const updaters = owner.onStateChange.mock.calls.map(([updater]) => updater);
+      const states = [updaters[0]?.("") ?? "", updaters[1]?.("x") ?? ""];
+      for (const state of states) {
+        table.updateControlled({ filter: { ...owner.binding(), state } });
+        table.flush();
+      }
+      expect(table.getSnapshot("filter")).toBe("xy");
+      expect(onOwnerChange).not.toHaveBeenCalled();
+      render();
+      expect(onOwnerChange).toHaveBeenCalledWith([{ feature: "filter", prev: "xy", next: "" }]);
+    });
+
+    it("is an owner change when the owner alters the written value", () => {
+      const { owner, onOwnerChange, table, render } = filterOwner();
+      table.applyPatch({ filter: "x" });
+      owner.onStateChange((prev) => prev.toUpperCase());
+      owner.commit();
+      render();
+      expect(onOwnerChange).toHaveBeenCalledWith([{ feature: "filter", prev: "", next: "X" }]);
+    });
+
+    it("is an owner change when the table's updater kept the app's queued value", () => {
+      const { owner, onOwnerChange, table, render } = filterOwner();
+      owner.onStateChange(() => "x");
+      table.applyPatch({ filter: (prev) => prev });
+      owner.commit();
+      render();
+      expect(onOwnerChange).toHaveBeenCalledWith([{ feature: "filter", prev: "", next: "x" }]);
+    });
+
+    it("answers a later owner change to a value the table wrote and undid", () => {
+      const { owner, onOwnerChange, table, render } = filterOwner();
+      table.applyPatch({ filter: "x" });
+      table.applyPatch({ filter: "" });
+      owner.commit();
+      render();
+      expect(onOwnerChange).not.toHaveBeenCalled();
+
+      owner.onStateChange(() => "x");
+      owner.commit();
+      render();
+      expect(onOwnerChange).toHaveBeenCalledTimes(1);
+    });
+
+    it("answers the app's change to one slice of a group when the table wrote another", () => {
+      const owner = controlledGroupOwner<Url>(startUrl);
+      const first = owner.group();
+      const onOwnerChange = vi.fn<typeof clearOnFilter>(clearOnFilter);
+      const table = createStateCoordinator({ initial, bindings: { filter: first, pagination: first }, onOwnerChange });
+      table.subscribe("filter", () => {});
+
+      owner.onStateChange((prev) => ({ ...prev, filter: "x" }));
+      table.applyPatch({ pagination: (prev) => ({ ...prev, pageIndex: 1 }) });
+      owner.commit();
+      const next = owner.group();
+      table.updateControlled({ filter: next, pagination: next });
+      expect(onOwnerChange).toHaveBeenCalledWith([{ feature: "filter", prev: "", next: "x" }]);
+    });
   });
 });
