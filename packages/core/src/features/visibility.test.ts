@@ -14,6 +14,7 @@ import {
   isColumnVisible,
   pinStyle,
   visibility,
+  type ColumnLayoutState,
   type VisibilityState,
 } from "./visibility.js";
 
@@ -793,6 +794,20 @@ describe("a partial columnLayout in initialState", () => {
     expect(resolveTableState(def).state.columnLayout).toEqual(full);
     expect(resolveTableState(def, { columnLayout: { hidden: ["name"] } }).state.columnLayout).toEqual({ ...full, hidden: ["name"] });
     expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe("a bound ColumnLayoutState with ids the table lacks", () => {
+  it("drops them on read and on write", () => {
+    let saved: ColumnLayoutState = { hidden: ["gone"], order: ["gone", "age"], pinned: { start: [], end: [] }, sizes: {} };
+    const table = createTableStore(
+      defineTable<User>()({ getRowId: (row) => row.id, columns, features: [columnLayout()] }),
+      { bind: { columnLayout: { kind: "external", get: () => saved, set: (next) => (saved = next), subscribe: () => () => {} } } },
+    );
+    expect(table.getState().columnLayout).toMatchObject({ hidden: [], order: ["age"] });
+    table.columnLayout.pin("nope", "start");
+    table.columnLayout.pin("name", "start");
+    expect(saved).toEqual({ hidden: [], order: ["age"], pinned: { start: ["name"], end: [] }, sizes: {} });
   });
 });
 

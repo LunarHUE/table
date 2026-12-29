@@ -38,7 +38,9 @@ import {
   selection,
   type FeatureBindings,
   type RequestOf,
+  type SortingState,
   type StateOf,
+  type TableStoreOptions,
 } from "@lunarhue/table-core";
 
 export interface User {
@@ -75,6 +77,10 @@ export const group: FeatureBindings<UsersState> = bindGroup(["sorting", "paginat
   state: { sorting: initial.state.sorting, pagination: initial.state.pagination },
   onStateChange: () => {},
 });
+declare const saved: SortingState;
+export const options: TableStoreOptions<typeof usersTable> = {
+  bind: { ...group, sorting: { kind: "controlled", state: saved, onStateChange: (_next: (prev: SortingState) => SortingState) => {} } },
+};
 `;
 
 const reactConsumer = `

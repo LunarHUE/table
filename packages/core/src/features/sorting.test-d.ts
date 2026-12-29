@@ -1,4 +1,5 @@
 import { expectTypeOf, it } from "vitest";
+import { bindGroup } from "../bindings.js";
 import { defineTable, type RequestOf, type SortableColumnIdOf, type StateOf, type Table, type TableOf } from "../define-table.js";
 import { featureOf, hasFeature, type FeatureHost } from "../feature.js";
 import { createTableStore } from "../store.js";
@@ -101,4 +102,19 @@ it("fits a generic table of either sorting feature", () => {
 it("types the selectors", () => {
   expectTypeOf<SortingState>().toEqualTypeOf<readonly { readonly id: string & { readonly "~columnId"?: "sortable" }; readonly desc: boolean }[]>();
   expectTypeOf<SortDir>().toEqualTypeOf<"asc" | "desc" | false>();
+});
+
+declare const save: (next: SortingState | ((prev: SortingState) => SortingState)) => void;
+
+it("binds SortingState and takes a column's id without a cast", () => {
+  const saved: SortingState = [{ id: "gone", desc: true }];
+  const table = createTableStore(usersTable, { bind: { sorting: { kind: "controlled", state: saved, onStateChange: save } } });
+  createTableStore(remoteTable, { bind: { sorting: { get: () => saved, set: save, subscribe: () => () => {} } } });
+  createTableStore(usersTable, { bind: bindGroup(["sorting"], { state: { sorting: saved }, onStateChange: () => {} }) });
+  for (const { id } of table.getColumns().visibleColumns) {
+    expectTypeOf(id).toEqualTypeOf<string>();
+    table.sorting.toggle(id);
+    table.sorting.set(id, "asc");
+    table.sorting.replace([{ id, desc: false }]);
+  }
 });

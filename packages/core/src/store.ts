@@ -1,9 +1,20 @@
-import { createStateCoordinator, type FeatureBindings, type OwnerChange } from "./bindings.js";
+import { createStateCoordinator, type FeatureBinding, type GroupBinding, type OwnerChange } from "./bindings.js";
 import { cellKey, createCell, createCells, createKeyedCells, type KeyedStore } from "./cells.js";
 import { computeColumns, type ColumnPipelineResult, type ColumnStep } from "./column-pipeline.js";
 import type { ColumnInfo, RowsEffect } from "./contract.js";
-import type { AnyTableDef, FeaturesOf, MetaOf, RequestOf, RowOf, StateOf, Table } from "./define-table.js";
-import type { AnyFeature, WriteOptions } from "./feature.js";
+import type {
+  AnyTableDef,
+  ColumnIdOf,
+  FeaturesOf,
+  MetaOf,
+  RequestOf,
+  RowOf,
+  SortableColumnIdOf,
+  StateOf,
+  Table,
+  WithColumnIds,
+} from "./define-table.js";
+import type { AnyFeature, FeatureStateOf, WriteOptions } from "./feature.js";
 import { startingState } from "./starting-state.js";
 import { problem } from "./problem.js";
 import { createRowPipeline, sameList, type RowPipelineDef, type TableRowsOptions, type TableRowsView } from "./row-pipeline.js";
@@ -54,10 +65,23 @@ const isSameValue = (a: unknown, b: unknown): boolean => Object.is(a, b) || stab
 /** Each effect asks features to reset at least as much as the ones below it, so the highest covers a change of several slices. */
 const effectRank: Readonly<Record<RowsEffect, number>> = { none: 0, view: 1, order: 2, matching: 3 };
 
+/**
+ * What `bind` takes: the owner of each feature's state the app keeps, by
+ * feature name. The state an owner holds may name any column, as saved state
+ * or an exported type such as `ColumnLayoutState` does, since the table drops
+ * the ids it doesn't know. What the table writes back names only its own
+ * columns, so an owner typed by `StateOf` fits too.
+ */
+export type TableBindings<TDef extends AnyTableDef> = {
+  readonly [F in FeaturesOf<TDef>[number] as [FeatureStateOf<F>] extends [never] ? never : F["name"]]?:
+    | FeatureBinding<FeatureStateOf<F>, WithColumnIds<FeatureStateOf<F>, ColumnIdOf<TDef>, SortableColumnIdOf<TDef>>>
+    | GroupBinding<{ readonly [K in F["name"]]: FeatureStateOf<F> }>;
+};
+
 /** What `updateOptions` takes. Meta left out keeps its last value. */
 export interface TableStoreUpdate<TDef extends AnyTableDef> {
   /** The owners of the feature state the app keeps, by feature name. */
-  readonly bind?: FeatureBindings<StateOf<TDef> & object>;
+  readonly bind?: TableBindings<TDef>;
   /**
    * Columns this user may not see, as for permissions. No feature can show
    * them, and neither `sorting()` nor a `remoteSorting()` request sorts by

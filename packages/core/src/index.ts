@@ -186,6 +186,7 @@ export {
 export {
   createTableStore,
   stableStringify,
+  type TableBindings,
   type TableOptionsArgs,
   type TableStore,
   type TableStoreMethods,
