@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ColumnViewInfo } from "../contract.js";
 import { defineTable } from "../define-table.js";
 import { filtering, pagination, seen, stageRuns, users, type User } from "../fixtures/table.js";
@@ -626,6 +626,79 @@ describe("toggles on a controlled slice", () => {
     table.columnLayout.toggleVisible("age");
     for (const fn of queued) state = fn(state);
     expect(state.hidden).toEqual([]);
+  });
+});
+
+const sentence = (feature: string, fields: string) =>
+  expect.stringContaining(`The "${feature}" state has missing or wrong-typed fields, which count as empty: ${fields}.`);
+
+describe.each(["development", "production"])("malformed saved state in %s", (env) => {
+  const empty: Layout = { hidden: [], order: [], pinned: { start: [], end: [] }, sizes: {} };
+
+  const warn = vi.fn<(message: string) => void>();
+
+  beforeEach(() => {
+    vi.stubEnv("NODE_ENV", env);
+    vi.stubGlobal("console", { warn });
+  });
+  afterEach(() => {
+    warn.mockClear();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    ["{}", empty],
+    ["null", empty],
+    ["[]", empty],
+    ['"text"', empty],
+    ['{"pinned":{}}', empty],
+    ['{"pinned":null,"order":["age"]}', { ...empty, order: ["age"] }],
+    ['{"pinned":{"start":["name"],"end":"age"}}', { ...empty, pinned: { start: ["name"], end: [] } }],
+    ['{"hidden":"email","order":{"0":"age"},"pinned":["name"],"sizes":[10]}', empty],
+    ['{"hidden":["email",5,null],"sizes":{"name":80,"age":"90"}}', { ...empty, hidden: ["email"], sizes: { name: 80 } }],
+    ['{"hidden":[],"order":[],"pinned":{"start":[],"end":[]},"sizes":"wide"}', empty],
+  ])("loads the layout %s", (text, expected) => {
+    const initial = makeLayout(JSON.parse(text));
+    expect(initial.getState().columnLayout).toEqual(expected);
+    expect(initial.getServerState().columnLayout).toEqual(expected);
+    expect(all(initial)).toHaveLength(3);
+    const replaced = makeLayout({ ...empty, hidden: ["name"], sizes: { email: 10 } });
+    replaced.columnLayout.replace(JSON.parse(text));
+    expect(replaced.getState().columnLayout).toEqual(expected);
+  });
+
+  it.each([
+    ["{}", []],
+    ["null", []],
+    ['{"hidden":"email"}', []],
+    ['{"hidden":{"0":"email"}}', []],
+    ['{"hidden":["email",7]}', ["email"]],
+  ])("loads the visibility %s", (text, hidden) => {
+    expect(makeVisibility(JSON.parse(text)).getState().visibility).toEqual({ hidden });
+  });
+
+  it("warns once per set of fields in development only", async () => {
+    // A fresh copy of the modules, since the warnings already given are kept per copy.
+    vi.resetModules();
+    const fresh = await import("./visibility.js");
+    const { defineTable: define } = await import("../define-table.js");
+    const { createTableStore: create } = await import("../store.js");
+    const table = create(define<User>()({ getRowId: (row) => row.id, columns, features: [fresh.columnLayout(), fresh.visibility()] }));
+    table.columnLayout.replace(empty);
+    expect(warn).not.toHaveBeenCalled();
+    const load = (text: string) => table.columnLayout.replace(JSON.parse(text));
+    load('{"hidden":[],"order":[],"sizes":{}}');
+    load('{"hidden":["age"],"order":[],"sizes":{}}');
+    load('{"hidden":[],"order":[],"pinned":{"start":[],"end":[]}}');
+    table.visibility.setHidden(JSON.parse("null"));
+    const messages = warn.mock.calls.map(([message]) => message);
+    const expected = [
+      sentence("columnLayout", "pinned.start, pinned.end"),
+      sentence("columnLayout", "sizes"),
+      sentence("visibility", "hidden"),
+    ];
+    expect(messages).toEqual(env === "production" ? [] : expected);
   });
 });
 
