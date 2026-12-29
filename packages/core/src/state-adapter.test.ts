@@ -271,4 +271,39 @@ describe("defineStateAdapter", () => {
     expect(resolved.state.sorting).toEqual([{ id: "name", desc: true }]);
     expect(resolved.state.filtering).toEqual({ q: "ada" });
   });
+
+  describe("with an own __proto__ key in parsed JSON", () => {
+    interface OptionalFilters {
+      readonly q?: string;
+      readonly role?: string;
+    }
+    const table = defineTable<User>()({
+      getRowId: (u) => u.id,
+      columns: (col) => [col.key("name")],
+      features: [remoteFiltering<OptionalFilters>({ initial: {} }), remotePagination({ sizes: [20, 50] })],
+    });
+    const jsonAdapter = defineStateAdapter({
+      features: ["filtering", "pagination"] as const,
+      parse: (text: string) => JSON.parse(text),
+      serialize: (state) => JSON.stringify(state),
+    });
+
+    it.each([
+      ["adapter.resolve", (text: string) => jsonAdapter.resolve(table, text)],
+      ["resolveTableState", (text: string) => resolveTableState(table, JSON.parse(text))],
+    ])("%s drops the key and keeps the rest of the slice", (_name, resolve) => {
+      const { state, request, requestKey } = resolve(
+        '{"filtering":{"__proto__":{"q":"Ada"},"role":"admin"},"pagination":{"__proto__":{"extra":1},"pageIndex":2}}',
+      );
+      const clean = resolve('{"filtering":{"role":"admin"},"pagination":{"pageIndex":2}}');
+
+      expect(Object.getPrototypeOf(state.filtering)).toBe(Object.prototype);
+      expect(Object.getPrototypeOf(state.pagination)).toBe(Object.prototype);
+      expect(state.filtering.q).toBeUndefined();
+      expect(Object.keys(state.filtering)).toEqual(["role"]);
+      expect(state).toEqual(clean.state);
+      expect(request).toEqual(clean.request);
+      expect(requestKey).toBe(clean.requestKey);
+    });
+  });
 });
