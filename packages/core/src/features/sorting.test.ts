@@ -281,7 +281,35 @@ describe.each([
 
     table.sorting.set("name", "desc");
     expect(table.getFeatureState("pagination").pageIndex).toBe(0);
-    expect(table.getFeatureState("selection").mode).toBe("ids");
+  });
+
+  it.each(["all-only", "always", "never"] as const)("goes to the first page and keeps the selection under %s", (resetOnRowsChange) => {
+    const table = createTableStore(
+      defineTable<Person>()({
+        getRowId: (row) => row.id,
+        columns,
+        features: [make === makeTable ? sorting() : remoteSorting(), pagination(), selection({ resetOnRowsChange })],
+      }),
+    );
+    const expectKept = (write: () => void) => {
+      table.pagination.setPage(2);
+      const before = table.getFeatureState("selection");
+      write();
+      expect(table.getFeatureState("pagination").pageIndex).toBe(0);
+      expect(table.getFeatureState("selection")).toBe(before);
+    };
+    table.selection.toggle("a");
+    expectKept(() => table.sorting.toggle("name"));
+    table.selection.selectAllMatching();
+    table.selection.toggle("b");
+    expect(table.getFeatureState("selection")).toEqual({ mode: "all", except: ["b"] });
+    expectKept(() => table.sorting.toggle("name"));
+    expectKept(() => table.sorting.replace([{ id: "age", desc: true }]));
+    expectKept(() => table.sorting.clear());
+  });
+
+  it("declares the order effect", () => {
+    expect((make === makeTable ? sorting() : remoteSorting()).def.state?.rowsEffect).toBe("order");
   });
 });
 
@@ -543,12 +571,20 @@ describe.each([
       expect(table.getFeatureState("selection")).toEqual({ mode: "all", except: [] });
     });
 
-    it("goes to the first page and clears the all-matching selection when the sort changes", () => {
+    it("goes to the first page and keeps the all-matching selection when the sort changes", () => {
       const { table, change } = setup();
+      table.selection.toggle("b");
       change([{ id: "missing", desc: false }, { id: "age", desc: true }]);
       expect(table.getFeatureState("sorting")).toEqual([{ id: "age", desc: true }]);
       expect(table.getFeatureState("pagination").pageIndex).toBe(0);
-      expect(table.getFeatureState("selection")).toEqual({ mode: "ids", ids: [] });
+      expect(table.getFeatureState("selection")).toEqual({ mode: "all", except: ["b"] });
+    });
+
+    it("goes to the first page and keeps the all-matching selection when the table writes the sort", () => {
+      const { table } = setup();
+      table.sorting.toggle("age");
+      expect(table.getFeatureState("pagination").pageIndex).toBe(0);
+      expect(table.getFeatureState("selection")).toEqual({ mode: "all", except: [] });
     });
   });
 

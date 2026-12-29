@@ -115,7 +115,9 @@ export interface FeatureStateSeam<TState, TOptions> {
    * Runs in every write that changes state and whose rows effect isn't
    * `"none"`, with the effect, and returns this feature's state after it.
    * The new state lands in the same change as the write. Pagination uses it
-   * to go back to the first page when the matching rows change.
+   * to go back to the first page when the matching rows or their order
+   * change. A feature that holds a place in the rows should answer both
+   * `"matching"` and `"order"`.
    */
   onRowsEffect?(this: void, effect: RowsEffect, state: TState, ctx: RowsEffectContext<TOptions>): TState;
 }

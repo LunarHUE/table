@@ -46,6 +46,9 @@ export const stableStringify = (value: unknown): string => encode(value, "") ?? 
 
 const isSameValue = (a: unknown, b: unknown): boolean => Object.is(a, b) || stableStringify(a) === stableStringify(b);
 
+/** Each effect asks features to reset at least as much as the ones below it, so the highest covers a change of several slices. */
+const effectRank: Readonly<Record<RowsEffect, number>> = { none: 0, view: 1, order: 2, matching: 3 };
+
 /** What `createTableStore` and `updateOptions` take. */
 export interface TableStoreOptions<TDef extends AnyTableDef> {
   /** The owners of the feature state the app keeps, by feature name. */
@@ -250,7 +253,9 @@ function run(def: AnyTableDef, options: Options) {
   /**
    * Answers an owner that changed its slices itself, such as the URL on a
    * back button, as the table answers its own write of them: a new filter
-   * clears "all matching" and goes back to the first page. A slice counts as
+   * clears "all matching" and goes back to the first page, and a new sort
+   * only goes back to the first page. When several slices change at once, the
+   * strongest effect wins. A slice counts as
    * changed only when its normalized value reads differently, so an owner
    * that hands over a fresh but equal object, or adds only entries that
    * `normalize` drops, changes nothing.
@@ -260,7 +265,7 @@ function run(def: AnyTableDef, options: Options) {
     let source = "";
     for (const { feature, prev, next } of changes) {
       const own = def.resolvedFeatures.byName.get(feature)?.def.state?.rowsEffect ?? "view";
-      if (own === "none" || effect === "matching" || (own === "view" && effect === "view")) continue;
+      if (effectRank[own] <= effectRank[effect]) continue;
       if (isSameValue(normalizeOwned(feature, prev), normalizeOwned(feature, next))) continue;
       effect = own;
       source = feature;

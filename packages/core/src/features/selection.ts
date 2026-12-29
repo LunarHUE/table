@@ -14,9 +14,11 @@ import { defineFeature, part, type FeatureApiContext, type FeaturePart, type Fea
 export type SelectionMode = "single" | "multi";
 
 /**
- * When a write that changes the matching rows, such as a new filter, clears
- * the selection. `"all-only"` clears only "all matching", whose meaning the
- * write changed. `"always"` clears any selection. `"never"` keeps it.
+ * What happens to the selection when a change to the table's state changes
+ * which rows match, as a new filter does. `"all-only"` clears only "all
+ * matching", which would now mean other rows. `"always"` clears any
+ * selection. `"never"` keeps it. A new sort or page leaves the same rows
+ * matching, so it keeps the selection under every policy.
  */
 export type SelectionResetPolicy = "all-only" | "always" | "never";
 
@@ -34,7 +36,10 @@ export type SelectionTarget =
 export interface SelectionOptions {
   /** Defaults to `"multi"`. */
   readonly mode?: SelectionMode;
-  /** Defaults to `"all-only"`. */
+  /**
+   * When a change to which rows match clears the selection. Sorting never
+   * clears it. Defaults to `"all-only"`.
+   */
   readonly resetOnRowsChange?: SelectionResetPolicy;
 }
 
@@ -187,8 +192,8 @@ const api = (ctx: FeatureApiContext<"selection", SelectionState, Options>): Sele
  * Row selection, by id or as every matching row except some. Writes don't
  * run the row pipeline, and the feature adds nothing to the server request;
  * send `computeSelectionSummary(...).target` with a bulk action instead. A
- * write that changes the matching rows clears the selection as
- * `resetOnRowsChange` says.
+ * write that changes which rows match clears the selection as
+ * `resetOnRowsChange` says. A write that only sorts them keeps it.
  */
 export const selection = /* @__PURE__ */ defineFeature({ name: "selection", state: stateSeam, api });
 

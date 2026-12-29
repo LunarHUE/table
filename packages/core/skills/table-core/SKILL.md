@@ -67,7 +67,8 @@ Every stateful feature slice is either **table-owned** (default) or **externally
 - `columnLayout.moveColumn(id, toIndex)` moves within the column's current pin zone (`toIndex` is the visible index); call `pin(id, zone)` first to move across zones.
 
 ### 6. Custom features (`defineFeature`)
-- Declare `rowsEffect` accurately (`"matching"` when the matching row set changes, `"view"` for ordering/slicing only, `"none"` for UI-only state) — pagination and selection rely on this to know when to reset.
+- Declare `rowsEffect` accurately (`"matching"` when the set of matching rows changes, `"order"` when the same rows change order, `"view"` for slicing only, `"none"` for UI-only state). `pagination()` goes back to page 0 on `"matching"` and `"order"`. `selection()` applies `resetOnRowsChange` on `"matching"` only, so sorting keeps an all-matching selection.
+- In `onRowsEffect`, check for both `"matching"` and `"order"` if the state holds a place in the rows, such as a page or scroll index. Check for `"matching"` alone if only the set of rows matters. `sorting()` and `remoteSorting()` declare `"order"`.
 - Don't name a feature with an `api` after a `TableStore` member such as `batch`, `flush` or `meta`; `createTableStore` throws `feature:reserved`.
 - Declare dependencies with `requires` so missing features fail fast with `feature:missing`.
 

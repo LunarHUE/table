@@ -15,6 +15,7 @@ import {
   type PaginationOptions,
   type PaginationState,
 } from "./pagination.js";
+import { remoteSorting } from "./sorting.js";
 
 const columns = defineTable<User>()({ getRowId: (row) => row.id, columns: (col) => [col.key("name", { sortable: true })] }).columns;
 
@@ -422,6 +423,20 @@ describe("cursor mode", () => {
     store.pagination.setPage(1);
     expect(store.getFeatureState("pagination")).toEqual({ pageIndex: 1, pageSize: 10, cursor: "abc" });
     store.filtering.setQuery("a");
+    expect(store.getFeatureState("pagination")).toEqual({ pageIndex: 0, pageSize: 10, cursor: null });
+  });
+
+  it("clears the cursor when the order changes", () => {
+    const store = createTableStore(
+      defineTable<User>()({
+        getRowId: (row) => row.id,
+        columns: (col) => [col.key("name", { sortable: true })],
+        features: [remoteSorting(), remotePagination({ mode: "cursor" })],
+      }),
+    );
+    store.pagination.setCursor("abc");
+    store.pagination.setPage(1);
+    store.sorting.toggle("name");
     expect(store.getFeatureState("pagination")).toEqual({ pageIndex: 0, pageSize: 10, cursor: null });
   });
 

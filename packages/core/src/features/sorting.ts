@@ -111,7 +111,8 @@ const state = (): FeatureStateSeam<SortingState, RemoteSortingOptions | undefine
   keyed: "column",
   keyedRead: getSortDir,
   // A new sort reorders every row, so features that hold a place in the rows, such as a page index, start over.
-  rowsEffect: "matching",
+  // The same rows still match, so an "all matching" selection stays.
+  rowsEffect: "order",
   normalize: (sort, columns, options) => {
     const sortable = new Set(columns.filter((column) => column.sortable === true).map((column) => column.id));
     const seen = new Set<string>();

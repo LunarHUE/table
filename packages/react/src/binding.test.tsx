@@ -143,7 +143,7 @@ function Pager({
 
 function StabilityApp({ onCommit }: { readonly onCommit: () => void }) {
   const [tick, setTick] = useState(0);
-  // Start on page 1 (pageIndex 0) so sorting's matching rowsEffect leaves pagination equal
+  // Start on page 1 (pageIndex 0) so sorting's rowsEffect leaves pagination equal
   const [search, setSearch] = useState<RawSearch>({ page: "1" });
   const { bind } = useTableBinding(usersTable, appTableUrl, {
     input: { ...search },

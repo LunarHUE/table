@@ -1,5 +1,26 @@
 import { expectTypeOf, it } from "vitest";
-import { defineFeature, type DataRow, type DetailRow, type RowLike } from "./index.js";
+import { defineFeature, type DataRow, type DetailRow, type RowLike, type RowsEffect } from "./index.js";
+
+it("lists every rows effect", () => {
+  expectTypeOf<RowsEffect>().toEqualTypeOf<"matching" | "order" | "view" | "none">();
+});
+
+it("takes the order effect in a feature's state, its writes and its answer", () => {
+  defineFeature({
+    name: "ranking",
+    state: {
+      initial: 0,
+      rowsEffect: "order",
+      onRowsEffect: (effect, state) => {
+        expectTypeOf(effect).toEqualTypeOf<RowsEffect>();
+        return effect === "order" ? 0 : state;
+      },
+    },
+    api: (ctx) => ({ rank: (by: number) => ctx.setState(by, { rowsEffect: "order" }) }),
+  });
+  // @ts-expect-error: no such effect
+  defineFeature({ name: "ranking", state: { initial: 0, rowsEffect: "sort" } });
+});
 
 const expand = (row: RowLike): RowLike => ({ ...row, canExpand: true, isExpanded: true });
 

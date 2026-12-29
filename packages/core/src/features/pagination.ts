@@ -94,7 +94,7 @@ const stateSeam: FeatureStateSeam<PaginationState, Options> = {
       ? s
       : { ...s, pageIndex: toIndex(s.pageIndex), pageSize: toSize(s.pageSize, startSize(options)) },
   onRowsEffect: (effect, s) => {
-    if (effect !== "matching") return s;
+    if (effect !== "matching" && effect !== "order") return s;
     const resetCursor = hasCursor(s);
     if (s.pageIndex === 0 && !resetCursor) return s;
     return resetCursor ? { ...s, pageIndex: 0, cursor: null } : { ...s, pageIndex: 0 };
