@@ -84,5 +84,6 @@ it("fits a generic table of fewer features", () => {
 
 it("types the pager meta", () => {
   expectTypeOf(computePaginationMeta({ pageIndex: 0, pageSize: 10 }, 0)).toEqualTypeOf<PaginationMeta>();
+  expectTypeOf<PaginationMeta["pageNumber"]>().toEqualTypeOf<number>();
   expectTypeOf<PaginationMeta["cursor"]>().toEqualTypeOf<string | null | undefined>();
 });
