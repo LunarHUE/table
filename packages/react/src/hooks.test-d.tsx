@@ -168,6 +168,7 @@ describe("a generic table component", () => {
   it("takes any definition and types the rows from it", () => {
     const users: readonly User[] = [];
     expectTypeOf(<DefTable def={userTable} data={users} options={[]} />).not.toBeAny();
+    expectTypeOf<SelectionCellApi["canSelect"]>().toEqualTypeOf<boolean>();
     // @ts-expect-error -- rows of another type.
     void (<DefTable def={userTable} data={[{ other: true }]} options={[]} />);
   });

@@ -10,8 +10,8 @@ export type { CellApi, FooterApi, HeaderApi, NoPartApi };
 /**
  * Attaches feature parts to a cell, header or footer component, for every
  * column it renders in. Only `selectable()` adds members:
- * `defineCell(SelectCell, selectable())` gives a cell `selected` and
- * `toggleSelected`, and a header `checked`, `indeterminate` and `toggle`.
+ * `defineCell(SelectCell, selectable())` gives a cell `selected`, `canSelect`
+ * and `toggleSelected`, and a header `checked`, `indeterminate` and `toggle`.
  * `<Footer>` reads no parts, and a custom feature's part adds nothing. Read a
  * custom feature's state with `useRowState` or `useCellState` instead.
  *

@@ -60,8 +60,8 @@ const noRows: readonly Row<unknown>[] = Object.freeze([]);
 /**
  * Renders one body cell: the column's `cell` component with a `CellApi`, or
  * the value as text when the column has none. When the column or the
- * component has a `selectable()` part, the cell gets `selected` and
- * `toggleSelected` too, and re-renders only when this row's selection
+ * component has a `selectable()` part, the cell gets `selected`, `canSelect`
+ * and `toggleSelected` too, and re-renders only when this row's selection
  * changes. Without one it subscribes to no selection state at all.
  */
 export function Cell<TRow>(props: CellProps<TRow>): ReactNode {
@@ -70,13 +70,17 @@ export function Cell<TRow>(props: CellProps<TRow>): ReactNode {
   const component = column.column.cell;
   const selection = findFeaturePart("selection", column.column.parts, component) === undefined ? undefined : selectionApi(table);
   const selected = useSource(selection ? keyedSource(store, "row", "selection", row.id) : noSource) === true;
+  const canSelect = selection !== undefined && selection.canSelect(row.original);
   const meta = useSource(metaSource(store));
   const value = column.column.getValue?.(row.original);
   const cell = useMemo(() => {
     const base = { value, row, column, table, meta };
     if (!selection) return base;
-    return { ...base, selected, toggleSelected: () => selection.toggle(row.id) };
-  }, [value, row, column, table, meta, selection, selected]);
+    const toggleSelected = () => {
+      if (canSelect) selection.toggle(row.id);
+    };
+    return { ...base, canSelect, selected: selected && canSelect, toggleSelected };
+  }, [value, row, column, table, meta, selection, canSelect, selected]);
   if (component === undefined || component === null) return plain(value);
   return createElement(asComponent<{ readonly cell: typeof cell }>(component), { cell });
 }

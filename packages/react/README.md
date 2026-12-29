@@ -254,6 +254,39 @@ renders again only for that row. Outside the row list,
 only when that changes. The options and commands are in the
 [`@lunarhue/table-core` README](https://github.com/LunarHUE/table/tree/main/packages/core#expand-rows).
 
+## Rows that can't be selected
+
+Give `selection` a `canSelect` predicate to keep locked or archived rows out
+of the selection:
+
+```tsx
+selection<Asset>({ canSelect: (asset) => !asset.locked });
+
+interface SelectCellProps {
+  readonly cell: CellApi<unknown, Asset, SelectionCellApi>;
+}
+
+const SelectCell = defineCell(function SelectCell({ cell }: SelectCellProps) {
+  return <input type="checkbox" disabled={!cell.canSelect} checked={cell.selected} onChange={cell.toggleSelected} />;
+}, selectable());
+```
+
+A blocked cell has `canSelect` and `selected` false, and its `toggleSelected`
+does nothing. `useSelectAll` and `useSelection` leave blocked rows out of their
+state, counts and `target`. For `"matching"` scope, pass the view's own `rows`
+list, not a filtered copy, so blocked rows on other pages are known.
+
+On a client table, "all matching" skips blocked rows on every page. On a
+remote table the browser can check only the rows it has loaded, so `target`
+stays `{ kind: "all", except }` and can cover blocked rows on other pages. The
+server must apply the same rule to every bulk action. `canSelect` is not a
+security check.
+
+The table state holds ids, not rows, so `table.selection.toggle(id)`,
+`table.selection.set(ids, selected)` and `useRowState` don't apply the
+predicate. Check `table.selection.canSelect(row.original)` first, and send
+`target` from `useSelection` with a bulk action, not the raw state.
+
 ## Share columns across views
 
 Keep accessors and sorting in a plain TypeScript module with `defineColumns`.
