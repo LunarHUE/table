@@ -187,15 +187,22 @@ export function createTableRows<TRow>(
   table: Table<TRow>,
   data: Accessor<readonly NoInfer<TRow>[]>,
   options?: RowsOptions,
-): Accessor<TableRowsView<TRow>> {
+): Accessor<TableRowsView<TRow>>;
+/** As above, for a component generic over the definition, `<TDef extends AnyTableDef>`. */
+export function createTableRows<TDef extends AnyTableDef>(
+  table: Table<RowOf<TDef>, readonly [], TDef>,
+  data: Accessor<readonly NoInfer<RowOf<TDef>>[]>,
+  options?: RowsOptions,
+): Accessor<TableRowsView<RowOf<TDef>>>;
+export function createTableRows(
+  table: AnyTable,
+  data: Accessor<readonly unknown[]>,
+  options?: RowsOptions,
+): Accessor<TableRowsView<unknown>> {
   const store = storeOf(table);
   const resolve = typeof options === "function" ? options : () => options;
-  // The store computes rows from the data it's given, which is `TRow[]`.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  const compute = () => store.computeRows(data(), withPageSize(store, resolve(), store.getFeatureState)) as TableRowsView<TRow>;
-  const computeServer = () =>
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    store.computeServerRows(data(), withPageSize(store, resolve(), store.getServerFeatureState)) as TableRowsView<TRow>;
+  const compute = () => store.computeRows(data(), withPageSize(store, resolve(), store.getFeatureState));
+  const computeServer = () => store.computeServerRows(data(), withPageSize(store, resolve(), store.getServerFeatureState));
   if (isServer) return computeServer;
   if (getOwner() === null) return compute;
   const [version, setVersion] = createSignal(0, { ownedWrite: true });

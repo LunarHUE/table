@@ -110,17 +110,21 @@ const withPageSize = (
  * size comes from the table's state unless `options.pageSize` gives one, so
  * `pageCount` is set.
  */
-export function useTableRows<TRow>(table: Table<TRow>, data: RowsOf<TRow>, options?: TableRowsOptions): TableRowsView<TRow> {
+export function useTableRows<TRow>(table: Table<TRow>, data: RowsOf<TRow>, options?: TableRowsOptions): TableRowsView<TRow>;
+/** As above, for a component generic over the definition, `<TDef extends AnyTableDef>`. */
+export function useTableRows<TDef extends AnyTableDef>(
+  table: Table<RowOf<TDef>, readonly [], TDef>,
+  data: RowsOf<RowOf<TDef>>,
+  options?: TableRowsOptions,
+): TableRowsView<RowOf<TDef>>;
+export function useTableRows(table: AnyTable, data: readonly unknown[], options?: TableRowsOptions): TableRowsView<unknown> {
   const store = storeOf(table);
   const subscribe = rowsSubscribe(store, options?.requestKey !== undefined);
-  const view = useSyncExternalStore(
+  return useSyncExternalStore(
     subscribe,
     () => store.computeRows(data, withPageSize(store, options, store.getFeatureState)),
     () => store.computeServerRows(data, withPageSize(store, options, store.getServerFeatureState)),
   );
-  // The store computes rows from the data it's given, which is `TRow[]`.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  return view as TableRowsView<TRow>;
 }
 
 /**

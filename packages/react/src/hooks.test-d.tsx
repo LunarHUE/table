@@ -18,6 +18,10 @@ import {
   useTable,
   useTableRequest,
   useTableRows,
+  useVisibleColumns,
+  type AnyColumnView,
+  type AnyTable,
+  type AnyTableDef,
   type CellApi,
   type FooterApi,
   type ColumnView,
@@ -25,11 +29,13 @@ import {
   type HeaderCell,
   type PaginationControls,
   type Row,
+  type RowOf,
   type SelectAllControls,
   type SelectionCellApi,
   type SelectionHeaderApi,
   type SelectionSummary,
   type SortDir,
+  type SortingApi,
   type Table,
   type TableRowsView,
   type TableStore,
@@ -48,6 +54,25 @@ function DataTable<TRow>({ table, data }: { readonly table: Table<TRow, readonly
   // @ts-expect-error -- the generic table isn't known to have selection.
   useSelectAll(table, view.rows);
   return null;
+}
+
+/** One wrapper for any definition, with the row type taken from it. */
+function DefTable<TDef extends AnyTableDef>({ def, data }: { readonly def: TDef; readonly data: readonly RowOf<TDef>[] }) {
+  const table = useTable(def);
+  const view = useTableRows(table, data, { totalCount: data.length });
+  expectTypeOf(view).toEqualTypeOf<TableRowsView<RowOf<TDef>>>();
+  // @ts-expect-error -- rows of another type.
+  useTableRows(table, [{ other: true }]);
+  return null;
+}
+
+/** A helper two tables of different rows share. */
+function SortButtons({ table, columns }: { readonly table: AnyTable & { readonly sorting: SortingApi }; readonly columns: readonly AnyColumnView[] }) {
+  return columns.map((column) => (
+    <button key={column.id} onClick={() => table.sorting.toggle(column.id)}>
+      {column.label}
+    </button>
+  ));
 }
 
 const SelectCell = ({ cell }: { readonly cell: CellApi<unknown, User, SelectionCellApi> }): ReactNode => String(cell.selected);
@@ -71,6 +96,29 @@ describe("a generic table component", () => {
     const table = useTable(userTable);
     expectTypeOf(DataTable<User>).parameter(0).toHaveProperty("table");
     void (<DataTable table={table} data={[]} />);
+  });
+
+  it("takes any definition and types the rows from it", () => {
+    const users: readonly User[] = [];
+    expectTypeOf(<DefTable def={userTable} data={users} />).not.toBeAny();
+    // @ts-expect-error -- rows of another type.
+    void (<DefTable def={userTable} data={[{ other: true }]} />);
+  });
+
+  it("shares a helper across tables of different rows", () => {
+    const users = useTable(userTable);
+    const orders = useTable(
+      defineTable<{ readonly total: number }>()({
+        getRowId: (order) => String(order.total),
+        columns: (col) => [col.key("total", { sortable: true })],
+        features: [sorting()],
+      }),
+    );
+    const userColumns = useVisibleColumns(users);
+    const orderColumns = useVisibleColumns(orders);
+    expectTypeOf(userColumns).not.toEqualTypeOf(orderColumns);
+    void (<SortButtons table={users} columns={userColumns} />);
+    void (<SortButtons table={orders} columns={orderColumns} />);
   });
 });
 

@@ -1,5 +1,5 @@
 import { expectTypeOf, it } from "vitest";
-import type { ColumnPipelineResult } from "./column-pipeline.js";
+import type { AnyColumnView, ColumnPipelineResult, ColumnView } from "./column-pipeline.js";
 import type { Table, TableOf } from "./define-table.js";
 import { filtering, makeDef, pagination, selection, sorting, type PageState, type User } from "./fixtures/table.js";
 import type { DataRow, DetailRow, Row, TableRowsView } from "./row-pipeline.js";
@@ -66,4 +66,15 @@ it("types bindings by slice", () => {
   store.updateOptions({ meta: { page: "users" } });
   expectTypeOf(selection.featureName).toEqualTypeOf<"selection">();
   expectTypeOf(filtering.featureName).toEqualTypeOf<"filtering">();
+});
+
+it("fits a column view of any rows into AnyColumnView", () => {
+  expectTypeOf<ColumnView<User>>().toExtend<AnyColumnView>();
+  expectTypeOf<ColumnView<{ readonly total: number }>>().toExtend<AnyColumnView>();
+  // `getValue` would get rows it can't read.
+  expectTypeOf<ColumnView<User>>().not.toExtend<ColumnView>();
+  const columns: readonly AnyColumnView[] = store.getColumns().visibleColumns;
+  expectTypeOf(columns[0]?.label).toEqualTypeOf<string | undefined>();
+  // @ts-expect-error: the row type isn't known
+  columns[0]?.column.getValue?.({ id: "a" });
 });
