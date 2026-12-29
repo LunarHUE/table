@@ -158,16 +158,16 @@ describe("createRowPipeline", () => {
   });
 
   it("groups and adds subtotals in one feature, before the page is cut", () => {
-    const totals = defineFeature({
+    const totals = defineFeature.forRow<User>()({
       name: "totals",
       rowStage: [
         {
           phase: "flatten",
-          run: (rows) => rows.flatMap((row) => [row, { ...row, kind: "detail" as const, id: `${row.id}:total`, parentId: row.id }]),
+          run: (rows) => rows.flatMap((row) => [row, { ...row, kind: "detail", id: `${row.id}:total`, parentId: row.id }]),
         },
         // `toSorted` is newer than the ES2020 lib, and the spread made a copy to sort.
         // oxlint-disable-next-line unicorn/no-array-sort
-        { phase: "sort", run: (rows) => [...rows].sort((a, b) => b.id.localeCompare(a.id)) },
+        { phase: "sort", run: (rows) => [...rows].sort((a, b) => b.original.name.localeCompare(a.original.name)) },
       ],
     })();
     const page = defineFeature({ name: "page", rowStage: { phase: "window", run: (rows) => rows.slice(0, 3) } })();
@@ -232,7 +232,7 @@ describe("createRowPipeline", () => {
       state: { initial: null },
       rowStage: {
         phase: "flatten",
-        run: (rows) => rows.flatMap((row): RowLike[] => [row, { ...row, kind: "detail" as const, id: `${row.id}:detail`, parentId: row.id }]),
+        run: (rows) => rows.flatMap((row): RowLike[] => [row, { ...row, kind: "detail", id: `${row.id}:detail`, parentId: row.id }]),
       },
     })();
     const page = defineFeature({ name: "page", state: { initial: null }, rowStage: { phase: "window", run: (rows) => rows.slice(0, 3) } })();

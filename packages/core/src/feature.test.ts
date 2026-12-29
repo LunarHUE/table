@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ROW_STAGE_PHASES, type ColumnInfo, type RowLike, type RowsEffectContext } from "./index.js";
 import {
   defineFeature,
+  defineGenericFeature,
   featureOf,
   hasFeature,
   part,
@@ -131,6 +132,42 @@ describe("defineFeature", () => {
     const feature = filtering({ initial: { name: "ada" } });
     expect(feature.def.state?.initial).toEqual({ name: "ada" });
     expect(resolveFeatures([feature]).featureNames.has(filtering.featureName)).toBe(true);
+  });
+});
+
+describe("defineFeature.forRow", () => {
+  it("makes the same kind of feature as defineFeature", () => {
+    const adults = defineFeature.forRow<{ readonly age: number }>()({
+      name: "adults",
+      state: { initial: 18 },
+      rowStage: { phase: "filter", run: (rows, { state }) => rows.filter((r) => r.original.age >= state) },
+    });
+    expect(adults.featureName).toBe("adults");
+    const resolved = resolveFeatures([adults()]);
+    const [stage] = rowStagesOf(resolved.byName.get("adults"));
+    const rows = [17, 18].map((age) => ({ ...row(String(age)), original: { age } }));
+    expect(stage?.run(rows, { state: 18, options: undefined, columns, getFeatureState: noRequirements }).map((r) => r.id)).toEqual(["18"]);
+  });
+});
+
+describe("defineGenericFeature", () => {
+  it("names the factory without calling it, for requires, part and hasFeature", () => {
+    let calls = 0;
+    const create = <T>(options: { readonly value: (row: T) => number }) => {
+      calls++;
+      return defineFeature({ name: "threshold", state: { initial: options } })();
+    };
+    const threshold = defineGenericFeature("threshold", create);
+    expect(threshold).toBe(create);
+    expect(threshold.featureName).toBe("threshold");
+    expect(part(threshold, 1).feature).toBe("threshold");
+    expect(calls).toBe(0);
+
+    const chart = defineFeature({ name: "chart", requires: () => [threshold] });
+    expect(() => resolveFeatures([chart()])).toThrow(problem("feature:missing", "threshold chart"));
+    const resolved = resolveFeatures([chart(), threshold({ value: (n: number) => n })]);
+    expect(names(resolved.ordered)).toEqual(["threshold", "chart"]);
+    expect(hasFeature(resolved, threshold)).toBe(true);
   });
 });
 

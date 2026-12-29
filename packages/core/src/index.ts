@@ -69,6 +69,7 @@ export {
 } from "./contract.js";
 export {
   defineFeature,
+  defineGenericFeature,
   featureOf,
   hasFeature,
   part,
@@ -77,6 +78,7 @@ export {
   type AnyFeature,
   type AnyFeatureFactory,
   type AnyFeaturePart,
+  type DefineFeatureForRow,
   type Feature,
   type FeatureApiContext,
   type FeatureApiMap,
