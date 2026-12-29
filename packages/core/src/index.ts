@@ -181,6 +181,7 @@ export {
   pagination,
   remotePagination,
   stepPage,
+  type PagePosition,
   type PaginationApi,
   type PaginationMeta,
   type PaginationMode,
@@ -188,6 +189,15 @@ export {
   type PaginationRequest,
   type PaginationState,
 } from "./features/pagination.js";
+export {
+  computeCursorMeta,
+  cursorHistoryKey,
+  matchingFeatures,
+  stepCursor,
+  type CursorPaginationMeta,
+  type CursorStore,
+  type PageCursors,
+} from "./features/cursor-pagination.js";
 export {
   getSortDir,
   getSortIndex,
