@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { describe, expectTypeOf, it } from "vitest";
 import {
   defineCell,
@@ -9,11 +9,13 @@ import {
   featureOf,
   hasFeature,
   pagination,
+  pinStyle,
   selectable,
   selection,
   sorting,
   useCursorPagination,
   useFeatureState,
+  useHeaderGroups,
   useIsFiltered,
   usePagination,
   useSelectAll,
@@ -32,6 +34,7 @@ import {
   type ColumnView,
   type HeaderApi,
   type HeaderCell,
+  type HeaderGroup,
   type CursorPaginationControls,
   type NoPartApi,
   type PaginationControls,
@@ -153,6 +156,14 @@ describe("the data-aware hooks", () => {
     expectTypeOf(useSelection(table, view)).toEqualTypeOf<SelectionSummary>();
     // @ts-expect-error -- rows of another type.
     useTableRows(table, [{ other: true }]);
+  });
+
+  it("types header groups, and pinStyle as a style", () => {
+    const table = useTable(userTable);
+    expectTypeOf(useHeaderGroups(table, { splitZones: true })).toEqualTypeOf<readonly HeaderGroup<User>[]>();
+    // @ts-expect-error -- splitZones is a boolean.
+    useHeaderGroups(table, { splitZones: "yes" });
+    expectTypeOf(pinStyle).returns.toExtend<CSSProperties>();
   });
 
   it("types feature state and the request by the definition", () => {
