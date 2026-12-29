@@ -16,6 +16,7 @@ import {
   defineColumns,
   defineRenderers,
   defineTable,
+  featureOf,
   hasFeature,
   pagination,
   remotePagination,
@@ -143,11 +144,21 @@ function SortButtons(props: { readonly table: AnyTable & { readonly sorting: Sor
   return <For each={props.columns}>{(column) => <button onClick={() => props.table.sorting.toggle(column.id)}>{column.label}</button>}</For>;
 }
 
+declare const cellTable: CellApi<Date, User>["table"];
+declare const headerTable: HeaderApi["table"];
+declare const footerTable: FooterApi<number, User>["table"];
+
 describe("slot components", () => {
   it("types the cell and header APIs", () => {
     expectTypeOf(SelectCell).toEqualTypeOf<(props: { readonly cell: CellApi<unknown, unknown, SelectionCellApi> }) => SolidElement>();
     expectTypeOf(DateCell).toBeFunction();
     expectTypeOf(SelectHeader).toBeFunction();
+  });
+
+  it("types feature APIs read from a slot's table", () => {
+    expectTypeOf(featureOf(cellTable, remoteSorting)).toEqualTypeOf<SortingApi>();
+    expectTypeOf(featureOf(headerTable, remoteSorting)).toEqualTypeOf<SortingApi>();
+    expectTypeOf(featureOf(footerTable, remoteSorting)).toEqualTypeOf<SortingApi>();
   });
 
   it("compiles a generic DataTable over any rows", () => {

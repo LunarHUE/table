@@ -2,6 +2,7 @@ import { expectTypeOf, it } from "vitest";
 import type { ColumnInfo, JsonObject } from "./contract.js";
 import {
   defineFeature,
+  featureOf,
   hasFeature,
   part,
   resolveFeatures,
@@ -196,4 +197,15 @@ it("narrows a table handle", () => {
     // @ts-expect-error visibility has no API
     void table.visibility;
   }
+});
+
+it("types a feature's API from its factory", () => {
+  expectTypeOf(featureOf(table, sorting)).toEqualTypeOf<{ sortBy: (id: string) => void; clear: () => void }>();
+  expectTypeOf(featureOf(table, remoteFiltering).set).parameter(0).toEqualTypeOf<JsonObject>();
+  // @ts-expect-error visibility has no API
+  featureOf(table, visibility);
+  // @ts-expect-error a name doesn't carry the API's type
+  featureOf(table, "sorting");
+  // @ts-expect-error a table knows its features
+  featureOf({}, sorting);
 });

@@ -2,13 +2,17 @@ import { describe, expect, it } from "vitest";
 import { ROW_STAGE_PHASES, type ColumnInfo, type RowLike, type RowsEffectContext } from "./index.js";
 import {
   defineFeature,
+  featureOf,
   hasFeature,
   part,
   resolveFeatures,
   type AnyFeature,
   type AnyFeatureFactory,
 } from "./feature.js";
+import { defineTable } from "./define-table.js";
+import { remoteSorting as builtInRemoteSorting, sorting as builtInSorting } from "./features/sorting.js";
 import { problem } from "./problem.js";
+import { createTableStore } from "./store.js";
 
 const row = (id: string): RowLike => ({ kind: "data", id, index: 0, depth: 0, parentId: null, original: id });
 const columns: readonly ColumnInfo[] = [{ id: "name" }, { id: "age" }];
@@ -207,6 +211,43 @@ describe("hasFeature", () => {
     expect(hasFeature(table, "sorting")).toBe(true);
     expect(hasFeature(table, paging)).toBe(false);
     expect(hasFeature(table, "pagination")).toBe(false);
+  });
+});
+
+const density = defineFeature({
+  name: "density",
+  state: { initial: "cozy", rowsEffect: "none" },
+  api: (ctx) => ({ set: (next: string) => ctx.setState(next) }),
+});
+
+const makeStore = () =>
+  createTableStore(
+    defineTable<{ readonly id: string }>()({
+      getRowId: (item) => item.id,
+      columns: (col) => [col.key("id", { sortable: true })],
+      features: [builtInSorting(), density()],
+    }),
+  );
+
+describe("featureOf", () => {
+  it("returns the API of a built-in feature, under either factory", () => {
+    const store = makeStore();
+    expect(featureOf(store, builtInSorting)).toBe(store.sorting);
+    expect(featureOf(store, builtInRemoteSorting)).toBe(store.sorting);
+    featureOf(store, builtInSorting).toggle("id");
+    expect(store.getFeatureState("sorting")).toEqual([{ id: "id", desc: false }]);
+  });
+
+  it("returns the API of a custom feature", () => {
+    const store = makeStore();
+    featureOf(store, density).set("compact");
+    expect(store.getFeatureState("density")).toBe("compact");
+  });
+
+  it("throws feature:missing with the feature's name when the table lacks it", () => {
+    const table = resolveFeatures([builtInSorting()]);
+    expect(() => featureOf(table, density)).toThrow(problem("feature:missing", "density"));
+    expect(() => featureOf(table, defineFeature({ name: "grouping", api: () => ({}) }))).toThrow(problem("feature:missing", "grouping"));
   });
 });
 

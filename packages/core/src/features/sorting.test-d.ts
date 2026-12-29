@@ -1,6 +1,6 @@
 import { expectTypeOf, it } from "vitest";
 import { defineTable, type RequestOf, type SortableColumnIdOf, type StateOf, type Table, type TableOf } from "../define-table.js";
-import { hasFeature, type FeatureHost } from "../feature.js";
+import { featureOf, hasFeature, type FeatureHost } from "../feature.js";
 import { createTableStore } from "../store.js";
 import {
   remoteSorting,
@@ -84,6 +84,12 @@ it("narrows with hasFeature", () => {
   if (!hasFeature(host, sorting) || !hasFeature(remote, remoteSorting)) throw new Error("sorting is installed");
   expectTypeOf(host.sorting).toEqualTypeOf<SortingApi>();
   expectTypeOf(remote.sorting).toEqualTypeOf<SortingApi>();
+});
+
+it("gives the API with featureOf for either factory", () => {
+  const host: FeatureHost = createTableStore(usersTable);
+  expectTypeOf(featureOf(host, sorting)).toEqualTypeOf<SortingApi>();
+  expectTypeOf(featureOf(host, remoteSorting)).toEqualTypeOf<SortingApi>();
 });
 
 it("fits a generic table of either sorting feature", () => {

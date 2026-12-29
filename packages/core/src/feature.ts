@@ -408,6 +408,7 @@ export function hasFeature<T extends FeatureHost>(
 /**
  * Whether `table` has a feature. Given the factory, it narrows the table to
  * have the feature's API under its name. Given a name, the API is `unknown`.
+ * When the component can't work without the feature, use `featureOf`.
  */
 export function hasFeature<T extends FeatureHost, F extends AnyFeatureFactory>(
   table: T,
@@ -416,4 +417,26 @@ export function hasFeature<T extends FeatureHost, F extends AnyFeatureFactory>(
 export function hasFeature<T extends FeatureHost, N extends string>(table: T, name: N): table is T & { readonly [K in N]: unknown };
 export function hasFeature(table: FeatureHost, feature: FeatureFactoryLike | string): boolean {
   return table.featureNames.has(typeof feature === "string" ? feature : feature.featureName);
+}
+
+/** Unmet by any factory, so passing one whose feature has no API is a type error that says why. */
+interface NoFeatureApi {
+  readonly "~noApi": "This feature has no API.";
+}
+
+/**
+ * The API of a feature the component can't work without:
+ * `featureOf(props.header.table, sorting).toggle(id)`. Throws
+ * `feature:missing` when the table lacks the feature. When the feature is
+ * optional, check for it with `hasFeature` instead.
+ */
+export function featureOf<F extends AnyFeatureFactory>(
+  table: FeatureHost,
+  feature: F & ([FeatureApiOf<ReturnType<F>>] extends [never] ? NoFeatureApi : unknown),
+): FeatureApiOf<ReturnType<F>> {
+  const name = feature.featureName;
+  if (!hasFeature(table, name)) throw new Error(problem("feature:missing", name));
+  // The store puts each feature's API under its name.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  return table[name] as FeatureApiOf<ReturnType<F>>;
 }

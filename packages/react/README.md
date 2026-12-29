@@ -92,6 +92,28 @@ one request and one URL change.
   with `canPrev` false. `pager.first` still works. If you leave cursors out of the
   URL, leave the page index out too, so every link starts at the first page.
 
+## Call feature commands from slot components
+
+The `table` a cell, header or footer gets doesn't know which features the
+table has. `featureOf` returns a feature's typed API, and throws
+`feature:missing` when the table lacks the feature:
+
+```tsx
+interface SortHeaderProps {
+  readonly header: HeaderApi
+}
+
+function SortHeader({ header }: SortHeaderProps) {
+  const sorter = featureOf(header.table, sorting)
+  return <button onClick={() => sorter.toggle(header.header.id)}>{header.header.label}</button>
+}
+```
+
+It takes built-in features and the ones you make with `defineFeature`. When a
+feature is optional, check for it with `hasFeature(table, sorting)`, which
+narrows `table` to have `table.sorting`, and leave the control out when it
+returns false.
+
 ## Share columns across views
 
 Keep accessors and sorting in a plain TypeScript module with `defineColumns`.
