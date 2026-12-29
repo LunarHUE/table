@@ -239,7 +239,7 @@ export function useSelection(table: SelectableTable, view: SelectionView): Selec
 
 const startingFilters = new WeakMap<Store, unknown>();
 
-/** The filters the table started with, which `filtering.reset()` goes back to. */
+/** The definition's starting filters, which `filtering.reset()` goes back to. */
 const startOf = (store: Store): unknown =>
   cached(startingFilters, store, () => {
     const given: Readonly<Record<string, unknown>> = store.def.initialState;
@@ -252,8 +252,8 @@ const startOf = (store: Store): unknown =>
 const isObject = (value: unknown): value is object => typeof value === "object" && value !== null;
 
 /**
- * Whether the filters differ from those the table started with, as
- * `isFiltered` judges. `false` for a table without filtering, so a generic
+ * Whether the filters differ from the definition's starting filters, which
+ * `filtering.reset()` goes back to, as `isFiltered` judges. `false` for a table without filtering, so a generic
  * toolbar can call it on any table.
  */
 export function useIsFiltered(table: AnyTable): boolean {

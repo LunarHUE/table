@@ -28,6 +28,7 @@ import {
   useColumnState,
   useFeatureState,
   useHeaderGroups,
+  useIsFiltered,
   usePagination,
   useSelectAll,
   useSelection,
@@ -447,6 +448,8 @@ function Controlled() {
   );
 }
 
+const statusText = () => screen.getByRole("status").textContent;
+
 describe("useTable", () => {
   interface OptionsProps {
     readonly omit: readonly string[] | undefined;
@@ -469,6 +472,50 @@ describe("useTable", () => {
       </DataTable>
     );
   }
+
+  describe("with initialState", () => {
+    interface SeededProps {
+      readonly sort: Sorting;
+      readonly bound?: Sorting;
+    }
+
+    function Seeded({ sort, bound }: SeededProps) {
+      const table = useTable(userTable, {
+        initialState: { sorting: sort, filtering: { ...userTable.initialState.filtering, q: "a" } },
+        ...(bound ? { bind: { sorting: { kind: "controlled", state: bound, onStateChange: () => {} } } } : {}),
+      });
+      const sorted = useFeatureState(table, "sorting");
+      const filters = useFeatureState(table, "filtering");
+      const filtered = useIsFiltered(table);
+      return (
+        <>
+          <output>{`${sorted.map((entry) => `${entry.id} ${entry.desc ? "desc" : "asc"}`).join()} q=${filters.q} ${String(filtered)}`}</output>
+          <button type="button" onClick={() => table.filtering.reset()}>
+            reset
+          </button>
+        </>
+      );
+    }
+
+    it("reads it once, and reset() goes back to the definition's defaults", async () => {
+      const user = userEvent.setup();
+      const view = render(<Seeded sort={[{ id: "name", desc: true }]} />);
+      expect(statusText()).toBe("name desc q=a true");
+      view.rerender(<Seeded sort={[{ id: "name", desc: false }]} />);
+      expect(statusText()).toBe("name desc q=a true");
+      await user.click(screen.getByRole("button", { name: "reset" }));
+      expect(statusText()).toBe("name desc q= false");
+    });
+
+    it("loses to bind", () => {
+      render(<Seeded sort={[{ id: "name", desc: true }]} bound={[{ id: "name", desc: false }]} />);
+      expect(statusText()).toBe("name asc q=a true");
+    });
+
+    it("renders on the server", () => {
+      expect(renderToString(<Seeded sort={[{ id: "name", desc: true }]} />)).toContain("name desc q=a true");
+    });
+  });
 
   it("returns the same table across state and option updates", async () => {
     const user = userEvent.setup();
