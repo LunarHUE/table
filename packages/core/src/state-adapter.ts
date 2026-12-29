@@ -194,7 +194,10 @@ const mergeFeature = (base: unknown, override: unknown, undefinedRemoves: boolea
  * and feature defaults, merges partial plain-object feature values, runs
  * every feature's `normalize`, and computes the matching `request` and
  * `requestKey`. A filter given as `undefined` is removed, and one left out
- * keeps its default. It doesn't know a store's `omitColumns`, so its request
+ * keeps its default. `null` or malformed state never throws: a malformed
+ * field, or a whole malformed slice, counts as empty, and malformed filters
+ * go back to the table's starting ones. Development warns with the slice and
+ * the field. It doesn't know a store's `omitColumns`, so its request
  * keeps sorts by those columns. Pure and RSC-safe — creates no store.
  */
 export function resolveTableState<TDef extends AnyTableDef>(
@@ -219,7 +222,7 @@ export function resolveTableState<TDef extends AnyTableDef>(
       base = typeof seam.initial === "function" ? (seam.initial as InitialState<unknown, unknown>)(feature.options) : seam.initial;
     }
     const fix = seam.normalize;
-    const normalizedBase = fix ? fix(base, def.columns, feature.options) : base;
+    const normalizedBase = fix ? fix(base, def.columns, feature.options, given[feature.name]) : base;
     const override = overrides?.[feature.name];
     if (override === undefined) {
       state[feature.name] = normalizedBase;
@@ -227,7 +230,7 @@ export function resolveTableState<TDef extends AnyTableDef>(
       // `filtering.unset` promises to remove a filter, so an owner that reads one back as `undefined` must not get the
       // default again. Other states, such as pagination, have required fields that need their default.
       const merged = mergeFeature(normalizedBase, override, feature.name === "filtering");
-      state[feature.name] = fix ? fix(merged, def.columns, feature.options) : merged;
+      state[feature.name] = fix ? fix(merged, def.columns, feature.options, given[feature.name]) : merged;
     }
   }
 

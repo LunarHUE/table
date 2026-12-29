@@ -201,18 +201,22 @@ function run(def: AnyTableDef, options: Options) {
   const columnFeatures = features.filter((feature) => feature.def.columnStage);
   const requestFeatures = features.filter((feature) => feature.def.request);
 
+  // The app's `initialState`, by feature name. It wins over the feature's own `initial`.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  const given = def.initialState as Values;
+
   /** Runs the feature's `normalize`, if it has one, on `raw`. */
   const fix = (name: string, raw: unknown): unknown => {
     const feature = def.resolvedFeatures.byName.get(name);
     const seam = feature?.def.state;
-    return seam?.normalize ? seam.normalize(raw, def.columns, feature?.options) : raw;
+    return seam?.normalize ? seam.normalize(raw, def.columns, feature?.options, given[name]) : raw;
   };
 
   /** Each slice's `normalize`, keeping the last result so a value fixed once stays the same object across server and client. */
   const fixers = new Map<string, (side: Side, deps: readonly unknown[]) => unknown>();
   for (const { name, options: featureOptions, def: seams } of features) {
     const runFix = seams.state?.normalize;
-    if (runFix) fixers.set(name, memo(([raw]) => runFix(raw, def.columns, featureOptions)));
+    if (runFix) fixers.set(name, memo(([raw]) => runFix(raw, def.columns, featureOptions, given[name])));
   }
   const normalize = (name: string, raw: unknown, side: Side = "client"): unknown => {
     const runFix = fixers.get(name);
@@ -236,9 +240,6 @@ function run(def: AnyTableDef, options: Options) {
    */
   const outgoing = (name: string, next: unknown, prev: unknown): unknown => (Object.is(next, prev) ? prev : fix(name, next));
 
-  // The app's `initialState` wins over the feature's own `initial`.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  const given = def.initialState as Values;
   const initial: Record<string, unknown> = {};
   for (const feature of features) {
     const seam = feature.def.state;
