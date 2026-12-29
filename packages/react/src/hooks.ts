@@ -34,6 +34,7 @@ import {
 const useCommitEffect = typeof document === "undefined" ? useEffect : useLayoutEffect;
 
 const noColumns: readonly string[] = Object.freeze([]);
+const noBindings = Object.freeze({});
 const noMeta: Readonly<Record<string, unknown>> = Object.freeze({});
 
 /** True when two meta objects have the same keys with the same values. */
@@ -71,13 +72,13 @@ export function useTable<TDef extends AnyTableDef>(def: TDef, options?: TableSto
   const [table, setTable] = useState(() => createTableStore(def, options));
   if (table.def !== def) setTable(createTableStore(def, options));
   const store = storeOf(table);
-  const bind = options?.bind;
+  // `updateOptions` skips a missing `bind`, which would leave a controlled
+  // slice frozen on its last state. Empty bindings make it throw instead.
+  const bind = options?.bind ?? noBindings;
   const omitColumns = options?.omitColumns ?? noColumns;
   const meta = options?.meta ?? noMeta;
   useCommitEffect(() => {
-    // The bindings are typed for this table's state, which the store takes untyped.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    sync(store, bind === undefined ? { omitColumns } : { bind: bind as object, omitColumns }, meta);
+    sync(store, { bind, omitColumns }, meta);
   }, [store, bind, omitColumns, meta]);
   return table;
 }

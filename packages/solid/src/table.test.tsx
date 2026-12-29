@@ -1,5 +1,5 @@
-import { createRenderEffect, createRoot, createSignal, flush, For, type Element as SolidElement } from "solid-js";
-import { describe, expect, it } from "vitest";
+import { createRenderEffect, createRoot, createSignal, Errored, flush, For, type Element as SolidElement } from "solid-js";
+import { describe, expect, it, vi } from "vitest";
 import {
   Cell,
   createCellState,
@@ -453,6 +453,49 @@ describe("reactive options", () => {
       setRole("viewer");
       flush();
       expect(frames).toEqual(["a1 from,salary admin false false", "v1 from viewer desc true"]);
+    });
+
+    it.each([
+      ["leaves `bind` out", {}],
+      ["sets `bind` to undefined", { bind: undefined }],
+      ["is undefined", undefined],
+    ])("throws when a controlled slice's next options %s", async (_, dropped) => {
+      const def = defineTable<Pay>()({ getRowId: (row) => row.id, columns: (col) => [col.key("from")], features: [selection()] });
+      // Solid also logs the error, from `createTable`'s effect, and an unexpected log fails the test.
+      const logged: unknown[] = [];
+      vi.spyOn(console, "error").mockImplementation((error: unknown) => void logged.push(error));
+      const [bound, setBound] = createSignal(true);
+      const Bound = () => {
+        const table = createTable(def, () =>
+          bound()
+            ? { bind: { selection: { kind: "controlled", state: { mode: "ids" as const, ids: [] }, onStateChange: () => {} } } }
+            : dropped,
+        );
+        const selected = createRowState(table, "a1", selection);
+        return <p>{String(selected())}</p>;
+      };
+      const { host } = mount(() => (
+        <Errored fallback={(error) => <p>{String(error())}</p>}>
+          <Bound />
+        </Errored>
+      ));
+      expect(texts(host, "p")).toEqual(["false"]);
+      setBound(false);
+      await settle();
+      expect(texts(host, "p")).toEqual([expect.stringContaining('Slice "selection" changed owner')]);
+      expect(logged.map(String)).toEqual([expect.stringContaining('Slice "selection" changed owner')]);
+    });
+
+    it("takes options without `bind` when no slice is controlled", () => {
+      const def = defineTable<Pay>()({ getRowId: (row) => row.id, columns: (col) => [col.key("from")], features: [selection()] });
+      const [page, setPage] = createSignal("a");
+      const table = createRoot(() => createTable(def, () => ({ meta: { page: page() } })));
+      flush();
+      table.selection.toggle("a1");
+      setPage("b");
+      flush();
+      expect(table.meta).toEqual({ page: "b" });
+      expect(table.getState().selection).toEqual({ mode: "ids", ids: ["a1"] });
     });
 
     it("still wakes the store's own listeners", () => {
