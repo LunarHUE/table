@@ -69,6 +69,10 @@ const appUrl = defineStateAdapter({
   },
 });
 
+type IsKnown = (id: string) => boolean;
+const byName: IsKnown = (id) => id === "name";
+const byNothing: IsKnown = (id) => id === "";
+
 // A binding whose `input` follows `onWrite` only when `mirror` is set.
 const setupRouterBinding = (mirror: boolean) =>
   createRoot((dispose) => {
@@ -200,6 +204,35 @@ describe("createTableBinding", () => {
       expect(picked().mode).toBe("all");
       expect(writes).toEqual([]);
 
+      dispose();
+    });
+  });
+
+  describe("with a function-typed extra", () => {
+    const knownSort = defineStateAdapter({
+      features: ["sorting"] as const,
+      parse: (raw: string, isKnown: IsKnown) => ({ sorting: isKnown(raw) ? [{ id: raw, desc: false }] : [] }),
+      serialize: (state) => state.sorting?.[0]?.id ?? "",
+    });
+
+    it("passes the function to parse instead of calling it", () => {
+      createRoot((dispose) => {
+        const { state } = createTableBinding(usersTable, knownSort, { input: "name", onWrite: () => {}, extra: byName });
+        expect(state().sorting).toEqual([{ id: "name", desc: false }]);
+        dispose();
+      });
+    });
+
+    it("still reads the function through an accessor and follows its changes", () => {
+      const [known, setKnown] = createSignal<{ readonly check: IsKnown }>({ check: byNothing });
+      const { dispose, state } = createRoot((disposeRoot) => ({
+        dispose: disposeRoot,
+        ...createTableBinding(usersTable, knownSort, { input: "name", onWrite: () => {}, extra: () => known().check }),
+      }));
+      expect(state().sorting).toEqual([]);
+      setKnown({ check: byName });
+      flush();
+      expect(state().sorting).toEqual([{ id: "name", desc: false }]);
       dispose();
     });
   });
