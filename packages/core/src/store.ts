@@ -14,7 +14,7 @@ import type {
   Table,
   WithColumnIds,
 } from "./define-table.js";
-import type { AnyFeature, FeatureStateOf, WriteOptions } from "./feature.js";
+import type { AnyFeature, AnyFeatureFactory, FeatureFactoryLike, FeatureKeyedOf, FeatureStateOf, WriteOptions } from "./feature.js";
 import { startingState } from "./starting-state.js";
 import { problem } from "./problem.js";
 import { createRowPipeline, sameList, type RowPipelineDef, type TableRowsOptions, type TableRowsView } from "./row-pipeline.js";
@@ -27,6 +27,8 @@ declare const process: { readonly env: { readonly NODE_ENV?: string } };
 // makes the feature APIs, and derives columns, rows and the server request
 // from the state. It subscribes to nothing until something subscribes to
 // it, and lets go of every owner when the last listener leaves.
+
+const nameOf = (feature: string | FeatureFactoryLike): string => (typeof feature === "string" ? feature : feature.featureName);
 
 const hasToJSON = (value: unknown): value is { toJSON(key: string): unknown } =>
   typeof value === "object" && value !== null && "toJSON" in value && typeof value.toJSON === "function";
@@ -135,9 +137,12 @@ export interface TableStoreMethods<TDef extends AnyTableDef> {
    * The part of a keyed feature's state for one key: a row id, a column id
    * or a `cellKey`. Throws `feature:unkeyed` for a feature that isn't keyed,
    * and `feature:unknown` for a name the table has no feature for. The other
-   * keyed reads and subscriptions throw the same.
+   * keyed reads and subscriptions throw the same. Given the feature's factory,
+   * it has the type `keyedRead` returns. Given a name, it is `unknown`.
    */
+  getKeyedState<F extends AnyFeatureFactory>(this: void, feature: F, key: string): FeatureKeyedOf<ReturnType<F>>;
   getKeyedState(this: void, feature: string, key: string): unknown;
+  getServerKeyedState<F extends AnyFeatureFactory>(this: void, feature: F, key: string): FeatureKeyedOf<ReturnType<F>>;
   getServerKeyedState(this: void, feature: string, key: string): unknown;
   /** Calls `listener` when the part for `key` changes, and not for other keys. */
   subscribeKeyed(this: void, feature: string, key: string, listener: () => void): () => void;
@@ -538,8 +543,11 @@ function run(def: AnyTableDef, options: Options) {
     getServerFeatureState: (name: string) => readServer(known(name)),
     subscribeFeature: (name: string, listener: () => void) => coordinator.subscribe(known(name), listener),
     subscribeState: (listener: () => void) => watch(statefulNames, client.state, listener),
-    getKeyedState: (name: string, key: string) => keyedOf(name).store.get(key),
-    getServerKeyedState: (name: string, key: string) => keyedOf(name).read(readServer(name), key),
+    getKeyedState: (feature: string | FeatureFactoryLike, key: string) => keyedOf(nameOf(feature)).store.get(key),
+    getServerKeyedState: (feature: string | FeatureFactoryLike, key: string) => {
+      const name = nameOf(feature);
+      return keyedOf(name).read(readServer(name), key);
+    },
     subscribeKeyed,
     subscribeRow: (name: string, rowId: string, listener: () => void) => subscribeKeyed(name, rowId, listener),
     subscribeColumn: (name: string, columnId: string, listener: () => void) => subscribeKeyed(name, columnId, listener),

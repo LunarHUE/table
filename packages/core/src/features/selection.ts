@@ -163,7 +163,7 @@ const malformedField = (state: unknown): "mode" | "ids" | "except" | undefined =
   return Array.isArray(saved[list]) ? undefined : list;
 };
 
-const stateSeam: FeatureStateSeam<SelectionState, Options> = {
+const stateSeam: FeatureStateSeam<SelectionState, Options, boolean> = {
   initial: empty,
   keyed: "row",
   keyedRead: isRowSelected,
