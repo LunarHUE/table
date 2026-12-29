@@ -73,6 +73,18 @@ Commands that take no arguments, such as `pager.next`,
 - `pager.setPage`, `pager.setPageSize` and `pager.setCursor` take an argument,
   as in `onClick={() => pager.setPage(0)}`.
 
+`defineCell` returns the same component, and its parts apply in every column
+that uses it. A second call on that component replaces the parts everywhere.
+To give columns different parts, wrap the component in a new function for each
+call, or set `parts` on the column:
+
+```tsx
+type Props = ComponentProps<typeof SelectAllHeader>;
+
+const PageHeader = defineCell((props: Props) => <SelectAllHeader {...props} />, selectable({ scope: "page" }));
+const MatchingHeader = defineCell((props: Props) => <SelectAllHeader {...props} />, selectable({ scope: "matching" }));
+```
+
 `createTable` takes its options, or an accessor of them, and passes changes
 to `omitColumns`, `meta` and controlled feature bindings to the table. On the
 server every primitive reads the table's server snapshot and subscribes to
