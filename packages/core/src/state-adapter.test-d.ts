@@ -5,7 +5,7 @@ import { remoteFiltering } from "./features/filtering.js";
 import { remotePagination, type PaginationState } from "./features/pagination.js";
 import { selection } from "./features/selection.js";
 import { remoteSorting, type SortEntry } from "./features/sorting.js";
-import { defineStateAdapter, resolveTableState } from "./state-adapter.js";
+import { defineStateAdapter, resolveTableState, type AdapterParseResult, type PartialTableState } from "./state-adapter.js";
 
 interface User {
   readonly id: string;
@@ -113,4 +113,58 @@ it("requires extra argument when parse declares a required second parameter", ()
   expectTypeOf(resolved.state).toEqualTypeOf<UsersState>();
   // @ts-expect-error: missing required extra argument
   strict.resolve(usersTable, "name");
+});
+
+interface OptionalFilters {
+  readonly q: string;
+  readonly role?: "admin" | "member";
+}
+
+const optionalTable = defineTable<User>()({
+  getRowId: (u) => u.id,
+  columns: (col) => [col.key("name", { sortable: true })],
+  features: [
+    remoteSorting(),
+    remoteFiltering<OptionalFilters>({ initial: { q: "" } }),
+    remotePagination({ sizes: [20, 50], mode: "cursor" }),
+  ],
+});
+
+declare const cursor: string | undefined;
+declare const pageIndex: number | undefined;
+declare const role: "admin" | "member" | undefined;
+
+it("takes undefined in resolveTableState for a slice, a field or an optional filter", () => {
+  const resolved = resolveTableState(optionalTable, {
+    sorting: undefined,
+    pagination: { pageIndex, pageSize: undefined, cursor },
+    filtering: { role },
+  });
+  expectTypeOf(resolved.state).toEqualTypeOf<StateOf<typeof optionalTable>>();
+  resolveTableState(optionalTable, { pagination: undefined, filtering: undefined });
+  // @ts-expect-error: `undefined` is allowed, other types still aren't
+  resolveTableState(optionalTable, { pagination: { pageIndex: "1" } });
+});
+
+it("takes undefined from an adapter's parse for a slice or a field", () => {
+  const adapter = defineStateAdapter({
+    features: ["sorting", "pagination", "filtering"] as const,
+    parse: (raw: { readonly sort?: string; readonly page?: string }) => ({
+      sorting: raw.sort === undefined ? undefined : [{ id: raw.sort, desc: false }],
+      pagination: { pageIndex: raw.page === undefined ? undefined : Number(raw.page), pageSize: undefined },
+      filtering: undefined,
+    }),
+    serialize: () => "",
+  });
+  expectTypeOf(adapter.resolve(optionalTable, {}).state).toEqualTypeOf<StateOf<typeof optionalTable>>();
+});
+
+it("rejects undefined for a required filter, which would remove it", () => {
+  // Without `exactOptionalPropertyTypes`, every optional field takes `undefined`.
+  type Inexact = { a: undefined } extends { a?: string } ? true : false;
+  type RemovesRequired = { filtering: { q: undefined } };
+  expectTypeOf<RemovesRequired extends PartialTableState<typeof optionalTable> ? true : false>().toEqualTypeOf<Inexact>();
+  type Parsed = AdapterParseResult<readonly ["filtering"], { readonly filtering: OptionalFilters }>;
+  expectTypeOf<RemovesRequired extends Parsed ? true : false>().toEqualTypeOf<Inexact>();
+  expectTypeOf<{ filtering: { role: undefined } }>().toExtend<Parsed>();
 });

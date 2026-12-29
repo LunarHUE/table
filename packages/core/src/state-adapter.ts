@@ -1,5 +1,6 @@
 import type { AnyTableDef, FeaturesOf, RequestOf, StateOf } from "./define-table.js";
 import type { FeatureStateOf, InitialState } from "./feature.js";
+import type { OptionalFilterKeys } from "./features/filtering.js";
 import type { PaginationState } from "./features/pagination.js";
 import type { SelectionState } from "./features/selection.js";
 import type { SortEntry } from "./features/sorting.js";
@@ -28,21 +29,34 @@ export type LooseColumnIds<T> = T extends string
 /**
  * Input shape accepted for one feature's state before normalization:
  * unbranded column ids, and partial plain objects (such as `{ pageIndex: 1 }`
- * without `pageSize`, which inherits the table's default).
+ * without `pageSize`, which inherits the table's default). A field given as
+ * `undefined` counts as left out.
  */
 export type LooseFeatureInput<T> = T extends readonly unknown[]
   ? LooseColumnIds<T>
   : T extends { readonly mode: string }
     ? LooseColumnIds<T>
     : T extends object
-      ? Partial<LooseColumnIds<T>>
+      ? { readonly [K in keyof T]?: LooseColumnIds<T[K]> | undefined }
       : T;
 
-/** Partial feature state accepted by `resolveTableState` for a table definition. */
+/**
+ * `LooseFeatureInput` for the feature named `TName`. An `undefined` filter is
+ * removed instead of going back to its default, so only optional filters take it.
+ */
+type LooseInputFor<TName, T> = TName extends "filtering"
+  ? T extends readonly unknown[] | { readonly mode: string }
+    ? LooseFeatureInput<T>
+    : T extends object
+      ? { readonly [K in keyof T]?: K extends OptionalFilterKeys<T> ? LooseColumnIds<T[K]> | undefined : LooseColumnIds<T[K]> }
+      : T
+  : LooseFeatureInput<T>;
+
+/** Partial feature state accepted by `resolveTableState` for a table definition. `undefined` keeps the table's default. */
 export type PartialTableState<TDef extends AnyTableDef> = {
-  readonly [F in FeaturesOf<TDef>[number] as [FeatureStateOf<F>] extends [never] ? never : F["name"]]?: LooseFeatureInput<
-    FeatureStateOf<F>
-  >;
+  readonly [F in FeaturesOf<TDef>[number] as [FeatureStateOf<F>] extends [never] ? never : F["name"]]?:
+    | LooseInputFor<F["name"], FeatureStateOf<F>>
+    | undefined;
 };
 
 /** Built-in feature state shapes (with unbranded column ids) used to auto-type shared adapters. */
@@ -78,7 +92,7 @@ export type AdapterParseResult<
   TFeatures extends readonly string[],
   TCustom extends Readonly<Record<string, unknown>> = NoCustomFeatures,
 > = {
-  readonly [K in TFeatures[number]]?: LooseFeatureInput<StateForName<K, TCustom>>;
+  readonly [K in TFeatures[number]]?: LooseInputFor<K, StateForName<K, TCustom>> | undefined;
 };
 
 /** Extra argument tuple for `adapter.resolve`, optional when `TExtra` allows `undefined` or is unused. */
