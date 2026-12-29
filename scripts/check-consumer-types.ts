@@ -166,6 +166,7 @@ import {
   Cell,
   Footer,
   Header,
+  columnLayout,
   createHeaderGroups,
   createPagination,
   createTable,
@@ -186,6 +187,7 @@ import {
   type SelectionCellApi,
   type SelectionHeaderApi,
 } from "@lunarhue/table-solid";
+import { createColumnResize } from "@lunarhue/table-solid/a11y";
 import { createSignal } from "solid-js";
 
 export interface User {
@@ -212,7 +214,7 @@ export const usersTable = defineTable<User>()({
     col.key("name", { label: "Name", sortable: true }),
     col.key("score", { label: "Score", sortable: true, footer: ScoreFooter }),
   ],
-  features: [sorting(), pagination({ sizes: [10, 25] }), selection()],
+  features: [sorting(), pagination({ sizes: [10, 25] }), selection(), columnLayout()],
 });
 
 export const presented = defineRenderers(usersTable.columns)({
@@ -234,7 +236,8 @@ export function setupUsers(data: () => readonly User[]) {
   const groups = createHeaderGroups(table);
   const columns = createVisibleColumns(table);
   const pager = createPagination(table, view);
-  return { table, view, groups, columns, pager, state, page, Cell, Header, Footer };
+  const resize = createColumnResize(table, { min: 60 });
+  return { table, view, resize, groups, columns, pager, state, page, Cell, Header, Footer };
 }
 `;
 
