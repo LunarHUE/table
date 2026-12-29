@@ -89,8 +89,8 @@ const fresh = (cursors: PageCursors | undefined, requestKey: string): PageCursor
 
 /**
  * Names the list of pages the cursors belong to: the page size and the state
- * of each feature that changes which rows match, such as filtering and
- * sorting. A new key means every earlier cursor is void.
+ * of each feature that changes which rows match or their order, such as
+ * filtering and sorting. A new key means every earlier cursor is void.
  */
 export function cursorHistoryKey(def: AnyTableDef, pageSize: number, read: (name: string) => unknown): string {
   return stableStringify([pageSize, ...matchingFeatures(def).map(read)]);
@@ -98,7 +98,9 @@ export function cursorHistoryKey(def: AnyTableDef, pageSize: number, read: (name
 
 /** The names of the features whose state `cursorHistoryKey` reads. */
 export function matchingFeatures(def: AnyTableDef): readonly string[] {
-  return def.resolvedFeatures.ordered.filter((feature) => feature.def.state?.rowsEffect === "matching").map((feature) => feature.name);
+  return def.resolvedFeatures.ordered
+    .filter((feature) => feature.def.state?.rowsEffect === "matching" || feature.def.state?.rowsEffect === "order")
+    .map((feature) => feature.name);
 }
 
 /**
