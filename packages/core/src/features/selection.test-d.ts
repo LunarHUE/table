@@ -38,6 +38,18 @@ it("takes optional options", () => {
   selection({ resetOnRowsChange: "sometimes" });
 });
 
+it("types the row canSelect gets", () => {
+  selection<User>({ canSelect: (row) => row.name !== "" });
+  selection({ canSelect: (row) => (expectTypeOf(row).toEqualTypeOf<unknown>(), true) });
+  // @ts-expect-error: rows have no such field
+  selection<User>({ canSelect: (row) => row.locked });
+  // @ts-expect-error: canSelect returns a boolean
+  selection<User>({ canSelect: (row) => row.name });
+  const typed = defineTable<User>()({ getRowId: (row) => row.id, columns, features: [selection<User>({ canSelect: () => true })] });
+  expectTypeOf(createTableStore(typed).selection).toEqualTypeOf<SelectionApi>();
+  expectTypeOf<SelectionCellApi["canSelect"]>().toEqualTypeOf<boolean>();
+});
+
 it("brands the selectable part", () => {
   expectTypeOf(selectable()).toEqualTypeOf<FeaturePart<"selection", SelectableConfig, SelectionCellApi>>();
   selectable({ scope: "matching" });

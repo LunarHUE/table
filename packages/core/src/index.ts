@@ -261,6 +261,9 @@ export {
 export {
   computeSelectAllState,
   computeSelectionSummary,
+  selectAllStateOf,
+  toggleSelectAll,
+  unselectableRowIds,
   isRowSelected,
   isSelected,
   selectable,

@@ -1,6 +1,7 @@
 import type { RowIdContext } from "./column.js";
 import { ROW_STAGE_PHASES, type ColumnInfo, type RowLike } from "./contract.js";
 import { rowStagesOf, type AnyFeature, type ResolvedFeatures } from "./feature.js";
+import type { SelectionOptions } from "./features/selection.js";
 import { problem } from "./problem.js";
 
 // The row pipeline turns the app's data into the rows a table shows. Data
@@ -137,6 +138,20 @@ export type RowPipeline<TRow> = (
 export const sameList = (a: readonly unknown[], b: readonly unknown[] | undefined): boolean =>
   b !== undefined && a.length === b.length && a.every((value, i) => Object.is(value, b[i]));
 
+/** The matching rows that `selection({ canSelect })` turns down. */
+export interface UnselectableMatches {
+  readonly ids: readonly string[];
+  /** How many rows match, or undefined when a server pages them and only some are here. */
+  readonly totalCount: number | undefined;
+}
+
+/**
+ * The matching rows a table's `canSelect` turns down, by the `rows` list of
+ * its view. A select-all checkbox gets only the rows shown, and needs those
+ * on other pages too. Tables without `canSelect` add nothing here.
+ */
+export const unselectableMatches = /* @__PURE__ */ new WeakMap<readonly Row<unknown>[], UnselectableMatches>();
+
 interface Stage {
   readonly name: string;
   readonly phase: number;
@@ -179,6 +194,9 @@ export function createRowPipeline<TRow>(def: RowPipelineDef<TRow>, defaultRead: 
   };
   const pagesRemotely = isRemote("pagination");
   const hasAllRows = !pagesRemotely && !isRemote("filtering");
+  // The built-in feature of this name takes `SelectionOptions`.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  const canSelect = (def.resolvedFeatures.byName.get("selection")?.options as SelectionOptions | undefined)?.canSelect;
   // Phase by phase, in resolved feature order within a phase, then in the order a feature lists its stages.
   const stages: Stage[] = [];
   ROW_STAGE_PHASES.forEach((phase, index) => {
@@ -201,6 +219,7 @@ export function createRowPipeline<TRow>(def: RowPipelineDef<TRow>, defaultRead: 
   let lastMatching: readonly RowLike[] | undefined;
   let matchingRowIds: readonly string[] = Object.freeze([]);
   let orderedRows: readonly Row<TRow>[] | undefined;
+  let unselectable: readonly string[] = Object.freeze([]);
   let lastOutput: readonly RowLike[] | undefined;
   let rows: readonly Row<TRow>[] = [];
   let rowsByKey = new Map<string, Row<TRow>>();
@@ -293,15 +312,26 @@ export function createRowPipeline<TRow>(def: RowPipelineDef<TRow>, defaultRead: 
     }
     matching ??= output;
 
+    let selectableChanged = false;
     if (matching !== lastMatching) {
-      lastMatching = matching;
+      if (canSelect) {
+        const turnedDown = dataIds(matching.filter((row) => row.kind === "data" && !canSelect(row.original)));
+        selectableChanged = !sameList(turnedDown, unselectable);
+        if (selectableChanged) unselectable = Object.freeze(turnedDown);
+      }
       const next = dataIds(matching);
       // Refetched rows with the same ids keep the old list, so the view can stay the same object.
-      if (!sameList(next, matchingRowIds)) matchingRowIds = Object.freeze(next);
+      if (!sameList(next, matchingRowIds)) {
+        // The count goes with the turned-down ids, so a change to it needs a new list too.
+        selectableChanged ||= canSelect !== undefined && next.length !== matchingRowIds.length;
+        matchingRowIds = Object.freeze(next);
+      }
       if (hasAllRows) {
         const ordered = toOrdered(matching);
         if (!sameList(ordered, orderedRows)) orderedRows = ordered;
       }
+      // Set last, so that a `canSelect` that throws runs again on the next call.
+      lastMatching = matching;
     }
     const matchingCount = matchingRowIds.length;
 
@@ -310,6 +340,14 @@ export function createRowPipeline<TRow>(def: RowPipelineDef<TRow>, defaultRead: 
       rowsByKey = new Map(next.map((row) => [keyOf(row), row]));
       lastOutput = output;
       if (!sameList(next, rows)) rows = Object.freeze(next);
+    }
+    if (canSelect) {
+      // A row on another page was locked or unlocked. A new list tells a
+      // select-all memoized on `rows`.
+      if (selectableChanged && unselectableMatches.has(rows)) rows = Object.freeze([...rows]);
+      if (!unselectableMatches.has(rows)) {
+        unselectableMatches.set(rows, { ids: unselectable, totalCount: pagesRemotely ? undefined : matchingCount });
+      }
     }
 
     const totalCount = options?.totalCount ?? matchingCount;

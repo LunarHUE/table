@@ -6,14 +6,17 @@ import { filtering, sorting, stageRuns, users, type User } from "../fixtures/tab
 import { problem } from "../problem.js";
 import { resolveTableState } from "../state-adapter.js";
 import { createTableStore } from "../store.js";
-import { pagination, type PaginationState } from "./pagination.js";
+import { pagination, remotePagination, type PaginationState } from "./pagination.js";
 import {
   computeSelectAllState,
   computeSelectionSummary,
   isRowSelected,
   isSelected,
   selectable,
+  selectAllStateOf,
   selection,
+  toggleSelectAll,
+  unselectableRowIds,
   type SelectionOptions,
   type SelectionState,
 } from "./selection.js";
@@ -715,5 +718,134 @@ describe("computeSelectionSummary", () => {
   it("gives JSON-safe targets", () => {
     const { target } = computeSelectionSummary(all("b"), []);
     expect(JSON.parse(JSON.stringify(target))).toEqual(target);
+  });
+});
+
+interface Asset {
+  readonly id: string;
+  readonly locked: boolean;
+}
+const asset = (id: string, locked = false): Asset => ({ id, locked });
+
+const assets = [asset("a"), asset("b", true), asset("c"), asset("d", true)];
+const makeStore = (pageSize: number, options?: SelectionOptions<Asset>) => {
+  const store = createTableStore(
+    defineTable<Asset>()({
+      getRowId: (row) => row.id,
+      columns: (col) => [col.key("id")],
+      features: [pagination({ sizes: [pageSize] }), selection<Asset>({ canSelect: (row) => !row.locked, ...options })],
+    }),
+  );
+  const state = () => store.getFeatureState("selection");
+  return {
+    store,
+    state,
+    box: (data: readonly Asset[], scope: "page" | "matching") => selectAllStateOf(store.selection, state(), store.computeRows(data).rows, scope),
+    toggle: (data: readonly Asset[], scope: "page" | "matching") =>
+      toggleSelectAll(store.selection, state(), store.computeRows(data).rows, scope),
+    summary: (data: readonly Asset[]) => {
+      const { rows, totalCount, matchingRowIds } = store.computeRows(data);
+      const shown = rows.map((row) => row.id);
+      return computeSelectionSummary(state(), shown, totalCount, matchingRowIds, unselectableRowIds(store.selection, rows));
+    },
+  };
+};
+
+describe("canSelect", () => {
+  it("allows every row without the option", () => {
+    const { selection: api } = make();
+    expect(api.canSelect(users[0])).toBe(true);
+    expect(makeStore(2).store.selection.canSelect(asset("x", true))).toBe(false);
+  });
+
+  it("skips turned-down rows in page scope", () => {
+    const { state, box, toggle } = makeStore(10);
+    toggle(assets, "page");
+    expect(state()).toEqual(ids("a", "c"));
+    expect(box(assets, "page")).toEqual({ checked: true, indeterminate: false });
+    toggle(assets, "page");
+    expect(state()).toEqual(ids());
+  });
+
+  it("leaves out turned-down rows on every page of a client table in matching scope", () => {
+    const { store, box, toggle, summary } = makeStore(2);
+    toggle(assets, "matching");
+    expect(box(assets, "matching")).toEqual({ checked: true, indeterminate: false });
+    expect(summary(assets)).toEqual({
+      count: 2,
+      visibleCount: 1,
+      ids: [],
+      except: ["b", "d"],
+      target: { kind: "all", except: ["b", "d"] },
+    });
+    store.selection.toggle("c");
+    expect(box(assets, "matching")).toEqual({ checked: false, indeterminate: true });
+    store.selection.toggle("a");
+    expect(box(assets, "matching")).toEqual({ checked: false, indeterminate: false });
+    toggle(assets, "matching");
+    toggle(assets, "matching");
+    expect(summary(assets).count).toBe(0);
+  });
+
+  it("stays off and selects nothing when every row is turned down", () => {
+    const { store, state, box, toggle } = makeStore(2);
+    const locked = [asset("a", true), asset("b", true), asset("c", true)];
+    toggle(locked, "page");
+    toggle(locked, "matching");
+    expect(state()).toEqual(ids());
+    store.selection.selectAllMatching();
+    expect(box(locked, "page")).toEqual({ checked: false, indeterminate: false });
+    expect(box(locked, "matching")).toEqual({ checked: false, indeterminate: false });
+  });
+
+  it("drops a listed row from the summary once it is locked", () => {
+    const { store, summary, box } = makeStore(2);
+    store.selection.set(["a", "c"], true);
+    const locked = [asset("a"), asset("c", true)];
+    expect(summary(locked)).toMatchObject({ count: 1, visibleCount: 1, target: { kind: "ids", ids: ["a"] } });
+    expect(box(locked, "page")).toEqual({ checked: true, indeterminate: false });
+  });
+
+  it("gives a new rows list when a row on another page is locked", () => {
+    const { store } = makeStore(1);
+    const [a, , c] = assets;
+    if (!a || !c) throw new Error("missing fixtures");
+    const before = store.computeRows([a, c]).rows;
+    const after = store.computeRows([a, asset("c", true)]).rows;
+    expect(after).not.toBe(before);
+    expect(after[0]).toBe(before[0]);
+    expect(unselectableRowIds(store.selection, before)).toEqual([]);
+    expect(unselectableRowIds(store.selection, after)).toEqual(["c"]);
+  });
+
+  it("knows only the given rows for a list the table didn't make", () => {
+    const { store } = makeStore(2);
+    const { rows } = store.computeRows(assets);
+    expect(unselectableRowIds(store.selection, rows)).toEqual(["b", "d"]);
+    expect(unselectableRowIds(store.selection, [...rows])).toEqual(["b"]);
+  });
+
+  it("picks the only selectable row of a page in single mode", () => {
+    const { state, toggle } = makeStore(2, { mode: "single" });
+    toggle(assets, "page");
+    expect(state()).toEqual(ids("a"));
+  });
+
+  it("knows only the loaded rows of a remote table", () => {
+    const store = createTableStore(
+      defineTable<Asset>()({
+        getRowId: (row) => row.id,
+        columns: (col) => [col.key("id")],
+        features: [remotePagination({ sizes: [2] }), selection<Asset>({ canSelect: (row) => !row.locked })],
+      }),
+    );
+    const box = (data: readonly Asset[]) =>
+      selectAllStateOf(store.selection, store.getFeatureState("selection"), store.computeRows(data).rows, "matching");
+    const first = [asset("a", true), asset("b", true)];
+    // Other pages may have rows to select, though none here can be.
+    toggleSelectAll(store.selection, store.getFeatureState("selection"), store.computeRows(first).rows, "matching");
+    expect(store.getFeatureState("selection")).toEqual(all());
+    expect(box(first)).toEqual({ checked: true, indeterminate: false });
+    expect(box([asset("c"), asset("d")])).toEqual({ checked: true, indeterminate: false });
   });
 });
