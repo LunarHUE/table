@@ -160,6 +160,8 @@ function run(def: AnyTableDef, options: Options) {
   };
   const normalize = normalizer();
   const normalizeServer = normalizer();
+  // Comparing an owner's old and new values in the cache `read` uses would push out the value it holds, and `read` would then return a new object for the same state.
+  const normalizeOwned = normalizer();
 
   // The app's `initialState` wins over the feature's own `initial`.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
@@ -196,8 +198,9 @@ function run(def: AnyTableDef, options: Options) {
    * Answers an owner that changed its slices itself, such as the URL on a
    * back button, as the table answers its own write of them: a new filter
    * clears "all matching" and goes back to the first page. A slice counts as
-   * changed only when its value reads differently, so an owner that hands
-   * over a fresh but equal object changes nothing.
+   * changed only when its normalized value reads differently, so an owner
+   * that hands over a fresh but equal object, or adds only entries that
+   * `normalize` drops, changes nothing.
    */
   const onOwnerChange = (changes: readonly OwnerChange<Values>[]): Record<string, unknown> | undefined => {
     let effect: RowsEffect = "none";
@@ -205,7 +208,7 @@ function run(def: AnyTableDef, options: Options) {
     for (const { feature, prev, next } of changes) {
       const own = def.resolvedFeatures.byName.get(feature)?.def.state?.rowsEffect ?? "view";
       if (own === "none" || effect === "matching" || (own === "view" && effect === "view")) continue;
-      if (stableStringify(prev) === stableStringify(next)) continue;
+      if (stableStringify(normalizeOwned(feature, prev)) === stableStringify(normalizeOwned(feature, next))) continue;
       effect = own;
       source = feature;
     }
