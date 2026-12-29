@@ -17,6 +17,7 @@ export type Code =
   | "feature:missing"
   | "feature:unknown"
   | "feature:unkeyed"
+  | "feature:uncalled"
   | "column:duplicate"
   | "column:unknown"
   | "row:duplicate-id"
@@ -44,6 +45,8 @@ export function problem(code: Code, value = ""): string {
       },
       "feature:unknown": (name) => `No feature is named "${name}".`,
       "feature:unkeyed": (name) => `Feature "${name}" has no per-row or per-column state.`,
+      "feature:uncalled": (name) =>
+        `Expected a feature instance, received a function (did you forget to call ${name ? `${name}()` : "it"}?).`,
       "column:duplicate": (id) => `Two columns have the id "${id}". Give each column its own id.`,
       "column:unknown": (id) => `No column has the id "${id}".`,
       "row:duplicate-id": (id) => `Two rows have the id "${id}". Return a unique id from \`getRowId\`.`,

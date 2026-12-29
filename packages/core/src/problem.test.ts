@@ -12,6 +12,7 @@ const codes: readonly Code[] = [
   "feature:missing",
   "feature:unknown",
   "feature:unkeyed",
+  "feature:uncalled",
   "column:duplicate",
   "column:unknown",
   "row:duplicate-id",
@@ -41,6 +42,14 @@ it("says an installed feature has no keyed state", () => {
   expect(problem("feature:unkeyed", "pagination")).toBe(
     '@lunarhue/table-core: Feature "pagination" has no per-row or per-column state. https://table.lunarhue.dev/errors#core:feature:unkeyed',
   );
+});
+
+it("names the feature factory to call, when it has a name", () => {
+  vi.stubEnv("NODE_ENV", "development");
+  expect(problem("feature:uncalled", "sorting")).toBe(
+    "@lunarhue/table-core: Expected a feature instance, received a function (did you forget to call sorting()?). https://table.lunarhue.dev/errors#core:feature:uncalled",
+  );
+  expect(problem("feature:uncalled")).toContain("received a function (did you forget to call it?).");
 });
 
 it("has a sentence and a link for every code", () => {
