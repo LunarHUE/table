@@ -94,6 +94,8 @@ Every stateful feature slice is either **table-owned** (default) or **externally
 - `feature:missing`: A feature, a column part (`selectable()`) or a part attached with `defineCell` requires a feature not in `features`, or `featureOf` asked for one.
 - `feature:cycle`: Circular `requires` between custom features.
 - `feature:unknown` / `column:unknown`: Referenced a feature name or column id not in `def`.
+- `feature:unkeyed`: Called `getKeyedState`, `subscribeKeyed`, `subscribeRow`, `subscribeColumn` or `subscribeCell` for an installed feature with no per-row or per-column state, such as `pagination`. Use `getFeatureState` or `subscribeFeature`.
+- `feature:uncalled`: `features` holds a factory, not a feature. Write `features: [sorting()]`, not `features: [sorting]`. For a remote factory, call the one you passed: the message gives the feature's name, so it says `sorting()` for `remoteSorting`.
 - `column:duplicate`: Two columns share an `id`.
 - `row:duplicate-id`: `getRowId` returned a duplicate id.
 - `bind:owner`: A slice changed between table-owned and bound after store creation.
