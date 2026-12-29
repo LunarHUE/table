@@ -155,3 +155,20 @@ computeHeaderGroups(visibleColumns, store.def.columns.map((column) => column.id)
 The adapters take the same option in `createHeaderGroups` and `useHeaderGroups`.
 A split group shows its label once per zone, and a screen reader reads it each
 time, so it's off by default.
+
+## Test for leaked subscriptions
+
+`getSubscriptionCounts(table)` returns how many listeners a table has now, so a
+test can check that a component removed all of its own:
+
+```ts
+unmount();
+expect(getSubscriptionCounts(table).total).toBe(0);
+```
+
+It also returns `feature`, `keyed` (row, column and cell state) and `column`
+(`subscribeColumns`). `total` adds `subscribeState` and `subscribeRequest` to
+those three.
+
+Use it in tests and debugging only. A table made with `NODE_ENV` set to
+`production` counts nothing, and the helper throws `store:uncounted` for it.
