@@ -11,6 +11,7 @@ const docs = "https://table.lunarhue.dev/errors#core:";
 /** Every error and warning core raises, as the errors page lists it. */
 export type Code =
   | "feature:duplicate"
+  | "feature:reserved"
   | "feature:cycle"
   | "feature:missing"
   | "feature:unknown"
@@ -32,6 +33,7 @@ export function problem(code: Code, value = ""): string {
   if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
     const sentences: Record<Code, (value: string) => string> = {
       "feature:duplicate": (name) => `Two features are named "${name}".`,
+      "feature:reserved": (name) => `A feature with an API can't be named "${name}", since the table has a member with that name. Rename it.`,
       "feature:cycle": (name) => `Feature "${name}" is part of a \`requires\` cycle.`,
       "feature:missing": (names) => {
         const [name, by] = names.split(" ");

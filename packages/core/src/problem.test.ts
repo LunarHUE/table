@@ -7,6 +7,7 @@ afterEach(() => {
 
 const codes: readonly Code[] = [
   "feature:duplicate",
+  "feature:reserved",
   "feature:cycle",
   "feature:missing",
   "feature:unknown",

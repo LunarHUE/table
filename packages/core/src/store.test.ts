@@ -63,6 +63,34 @@ describe("createTableStore", () => {
     expect(store.getFeatureState("sorting")).toEqual([{ id: "name", desc: true }]);
   });
 
+  describe("a feature named after a store member", () => {
+    const bare = defineTable<User>()({ getRowId: (row) => row.id, columns: (col) => [col.key("name")], features: [] });
+    const members = Object.keys(createTableStore(bare));
+
+    it.each(members)("throws for an API named %s", (name) => {
+      const feature = defineFeature({ name, api: () => ({ archive: () => "archived" }) });
+      const custom = defineTable<User>()({ getRowId: (row) => row.id, columns: (col) => [col.key("name")], features: [feature()] });
+      expect(() => createTableStore(custom)).toThrow(problem("feature:reserved", name));
+    });
+
+    it("allows the name when the feature has no API to lose", () => {
+      const batch = defineFeature({ name: "batch", state: { initial: 1 } });
+      const custom = defineTable<User>()({ getRowId: (row) => row.id, columns: (col) => [col.key("name")], features: [batch()] });
+      const store = createTableStore(custom);
+      expect(store.getFeatureState("batch")).toBe(1);
+      expect(store.batch(() => "ran")).toBe("ran");
+    });
+
+    it("keeps meta live beside a feature's API", () => {
+      const bulk = defineFeature({ name: "bulk", api: () => ({ archive: () => "archived" }) });
+      const custom = defineTable<User>()({ getRowId: (row) => row.id, columns: (col) => [col.key("name")], features: [bulk()] });
+      const store = createTableStore(custom, { meta: { owner: "admin" } });
+      store.updateOptions({ meta: { owner: "guest" } });
+      expect(store.meta).toEqual({ owner: "guest" });
+      expect(store.bulk.archive()).toBe("archived");
+    });
+  });
+
   it("starts each slice from initialState, then the feature's initial", () => {
     const withState = defineTable<User>()({
       getRowId: (row) => row.id,

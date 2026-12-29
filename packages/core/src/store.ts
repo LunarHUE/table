@@ -122,6 +122,8 @@ const memo = <T>(deps: () => readonly unknown[], compute: (deps: readonly unknow
 /**
  * Makes the store for a table definition. Creating it calls each feature's
  * `api` and `normalize`, and nothing that reaches an owner of bound state.
+ * Throws `feature:reserved` when a feature with an API has the name of a
+ * store member, such as `batch`.
  */
 export function createTableStore<TDef extends AnyTableDef>(def: TDef, options?: TableStoreOptions<TDef>): TableStore<TDef> {
   // The store works on state by feature name with values left unknown. The
@@ -389,8 +391,7 @@ function run(def: AnyTableDef, options: Options) {
   );
   const requestKey = () => client.request().key;
 
-  return Object.freeze({
-    ...apis,
+  const members = {
     def,
     featureNames: def.resolvedFeatures.featureNames,
     get meta() {
@@ -440,5 +441,11 @@ function run(def: AnyTableDef, options: Options) {
     },
     flush: coordinator.flush,
     batch: coordinator.batch,
-  });
+  };
+  const reserved = new Set(Object.keys(members));
+  for (const name of Object.keys(apis)) {
+    if (reserved.has(name)) throw new Error(problem("feature:reserved", name));
+  }
+  // The APIs go onto the members, since spreading the members would read `meta` once and freeze that value.
+  return Object.freeze(Object.assign(members, apis));
 }
