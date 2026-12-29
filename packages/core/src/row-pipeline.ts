@@ -176,8 +176,8 @@ export function createRowPipeline<TRow>(def: RowPipelineDef<TRow>, readSlice: (n
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion
       result = row as Row<TRow>;
     } else {
-      const canExpand = "canExpand" in row && row.canExpand === true;
-      const isExpanded = "isExpanded" in row && row.isExpanded === true;
+      const canExpand = row.canExpand === true;
+      const isExpanded = row.isExpanded === true;
       // Stages pass originals through, so an original is still a `TRow`.
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion
       const original = row.original as TRow;

@@ -185,7 +185,7 @@ describe("createRowPipeline", () => {
         run: (rows, ctx) =>
           rows.flatMap((row): RowLike[] => {
             if (!ctx.state.includes(row.id)) return [row];
-            const open = { ...row, canExpand: true, isExpanded: true };
+            const open: RowLike = { ...row, canExpand: true, isExpanded: true };
             return [open, { kind: "detail", id: `${row.id}:detail`, index: row.index, depth: 1, parentId: row.id, original: row.original }];
           }),
       },

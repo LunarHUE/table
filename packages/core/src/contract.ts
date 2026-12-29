@@ -78,5 +78,9 @@ export interface RowLike<TRow = unknown> {
   readonly depth: number;
   /** The id of the row above this one in a tree, or null at the top. */
   readonly parentId: string | null;
+  /** Whether a data row has something to expand. Left out means no, and a detail row never does. */
+  readonly canExpand?: boolean;
+  /** Whether a data row is expanded. Left out means no, and a detail row never is. */
+  readonly isExpanded?: boolean;
   readonly original: TRow;
 }
