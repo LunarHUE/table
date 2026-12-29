@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ControlledBinding, ExternalGroupBinding, ExternalBinding } from "./bindings.js";
 import { defineTable, type StateOf } from "./define-table.js";
 import { defineFeature } from "./feature.js";
-import { makeDef, seen, stageRuns, users, type PageState, type User } from "./fixtures/table.js";
+import { makeDef, seen, sorting, stageRuns, users, type PageState, type User } from "./fixtures/table.js";
 import { problem } from "./problem.js";
 import { createTableStore, stableStringify } from "./store.js";
 
@@ -372,6 +372,56 @@ describe("createTableStore", () => {
       // Writes start from the healed value.
       store.visibility.hide("email");
       expect(hidden.binding.set).toHaveBeenCalledWith(["age", "email"]);
+    });
+
+    it("sends normalized values to every kind of owner", () => {
+      const single = external<readonly string[]>([]);
+      createTableStore(def, { bind: { visibility: single.binding } }).visibility.hide("ghost");
+      expect(single.binding.set).toHaveBeenLastCalledWith([]);
+
+      const shared = external({ visibility: ["age"] as readonly string[] });
+      const group = { kind: "group" as const, ...shared.binding };
+      createTableStore(def, { bind: { visibility: group } }).visibility.hide("ghost");
+      expect(shared.binding.set).toHaveBeenLastCalledWith({ visibility: ["age"] });
+
+      const onStateChange = vi.fn<(updater: (prev: readonly string[]) => readonly string[]) => void>();
+      createTableStore(def, { bind: { visibility: { kind: "controlled", state: [], onStateChange } } }).visibility.hide("ghost");
+      // A queued update the store can't see goes through the same check.
+      expect(onStateChange.mock.calls[0]?.[0](["age"])).toEqual(["age"]);
+
+      const onGroupChange = vi.fn<(updater: (prev: { readonly visibility: readonly string[] }) => { readonly visibility: readonly string[] }) => void>();
+      const controlledGroup = { kind: "controlled-group" as const, state: { visibility: [] }, onStateChange: onGroupChange };
+      createTableStore(def, { bind: { visibility: controlledGroup } }).visibility.hide("ghost");
+      expect(onGroupChange.mock.calls[0]?.[0]({ visibility: ["age"] })).toEqual({ visibility: ["age"] });
+    });
+
+    it("keeps the healed value's identity when a controlled owner ignores a write", () => {
+      const state = ["ghost", "age"];
+      const store = createTableStore(def, {
+        bind: { visibility: { kind: "controlled", state, onStateChange: (updater) => void updater(state) } },
+      });
+      const healed = store.getFeatureState("visibility");
+      store.visibility.hide("email");
+      expect(store.getFeatureState("visibility")).toBe(healed);
+    });
+
+    it("normalizes what onRowsEffect returns before an owner gets it", () => {
+      const clamped = defineFeature({
+        name: "clamped",
+        state: {
+          initial: 1,
+          normalize: (value) => Math.max(0, value),
+          onRowsEffect: () => -1,
+        },
+      });
+      const withClamped = defineTable<User>()({
+        getRowId: (row) => row.id,
+        columns: def.columns,
+        features: [sorting(), clamped()],
+      });
+      const owner = external(1);
+      createTableStore(withClamped, { bind: { clamped: owner.binding } }).sorting.sortBy("name");
+      expect(owner.binding.set.mock.calls).toEqual([[0]]);
     });
   });
 

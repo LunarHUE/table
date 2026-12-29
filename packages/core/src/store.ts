@@ -146,16 +146,20 @@ function run(def: AnyTableDef, options: Options) {
   const columnFeatures = features.filter((feature) => feature.def.columnStage);
   const requestFeatures = features.filter((feature) => feature.def.request);
 
+  /** Runs the feature's `normalize`, if it has one, on `raw`. */
+  const fix = (name: string, raw: unknown): unknown => {
+    const feature = def.resolvedFeatures.byName.get(name);
+    const seam = feature?.def.state;
+    return seam?.normalize ? seam.normalize(raw, def.columns, feature?.options) : raw;
+  };
+
   /** Applies `normalize` to raw slice values, keeping the last result per slice so a value fixed once stays the same object. */
   const normalizer = () => {
     const cache = new Map<string, readonly [raw: unknown, value: unknown]>();
     return (name: string, raw: unknown): unknown => {
-      const feature = def.resolvedFeatures.byName.get(name);
-      const fix = feature?.def.state?.normalize;
-      if (!fix) return raw;
       const hit = cache.get(name);
       if (hit && Object.is(hit[0], raw)) return hit[1];
-      const value = fix(raw, def.columns, feature.options);
+      const value = fix(name, raw);
       cache.set(name, [raw, value]);
       return value;
     };
@@ -164,6 +168,13 @@ function run(def: AnyTableDef, options: Options) {
   const normalizeServer = normalizer();
   // Comparing an owner's old and new values in the cache `read` uses would push out the value it holds, and `read` would then return a new object for the same state.
   const normalizeOwned = normalizer();
+
+  /**
+   * The value to write after `prev`, normalized so an owner never stores ids
+   * the table would drop on read. It skips the read cache: a controlled owner
+   * may reject the write, and the next read must still return the same object.
+   */
+  const outgoing = (name: string, next: unknown, prev: unknown): unknown => (Object.is(next, prev) ? prev : fix(name, next));
 
   // The app's `initialState` wins over the feature's own `initial`.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
@@ -192,7 +203,10 @@ function run(def: AnyTableDef, options: Options) {
       if (!react || other.name === source) continue;
       const own = patch[other.name];
       const ctx = { options: other.options, columns: baseColumns(), source };
-      patch[other.name] = (prev: unknown) => react(effect, own === undefined ? normalize(other.name, prev) : resolve(own, prev), ctx);
+      patch[other.name] = (prev: unknown) => {
+        const base = own === undefined ? normalize(other.name, prev) : resolve(own, prev);
+        return outgoing(other.name, react(effect, base, ctx), base);
+      };
     }
   };
 
@@ -289,10 +303,11 @@ function run(def: AnyTableDef, options: Options) {
     let changed = false;
     for (const name of Object.keys(updates)) {
       const updater = updates[name];
-      patch[name] = (prev: unknown) => resolve(updater, normalize(name, prev));
+      const apply = (prev: unknown) => outgoing(name, resolve(updater, prev), prev);
+      patch[name] = (prev: unknown) => apply(normalize(name, prev));
       if (effect === "none" || changed) continue;
       const now = read(name);
-      changed = !Object.is(resolve(updater, now), now);
+      changed = !Object.is(apply(now), now);
     }
     // Only the answer is skipped. A controlled owner may hold queued updates
     // `read` can't see, so the write itself must still reach it.
