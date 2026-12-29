@@ -1,5 +1,61 @@
 # @lunarhue/table-core
 
+## 0.1.3
+
+### Patch Changes
+
+- [#200](https://github.com/LunarHUE/table/pull/200) [`dcbd083`](https://github.com/LunarHUE/table/commit/dcbd083bc5c7b9a0c9cf6e1e64bcbac94a6f0d90) Thanks [@tristendillon](https://github.com/tristendillon)! - Table writes now drop duplicate, unknown and unsortable column ids before they reach a state adapter's `serialize` or a bound state owner. URLs and saved state no longer pick up entries the table ignores.
+
+- [#197](https://github.com/LunarHUE/table/pull/197) [`1c7b89e`](https://github.com/LunarHUE/table/commit/1c7b89e8935445be1e9e0562ca2cfad0a4110a8e) Thanks [@tristendillon](https://github.com/tristendillon)! - `defineTable` now throws `feature:missing` when a cell, header or footer component has a part from `defineCell`, such as `selectable()`, and the table lacks its feature. Before, the component rendered without the part's members, and clicks could do nothing.
+
+- [#206](https://github.com/LunarHUE/table/pull/206) [`242d18b`](https://github.com/LunarHUE/table/commit/242d18bfba492b616a1035baae4b9822a382870b) Thanks [@tristendillon](https://github.com/tristendillon)! - A `createFilterDraft` draft on a controlled or bound table now keeps filter changes made earlier in the same event handler. Before, committing the draft put the old values back.
+
+- [#190](https://github.com/LunarHUE/table/pull/190) [`fb81bf1`](https://github.com/LunarHUE/table/commit/fb81bf18665e799e03fbf3906cce916745d7e841) Thanks [@tristendillon](https://github.com/tristendillon)! - The table now keeps the page and the all-matching selection when a state owner passes a sort list that differs only by entries the table drops, such as a duplicate or unknown column id. Before, that went back to the first page and cleared the selection, though the sort was the same.
+
+- [#218](https://github.com/LunarHUE/table/pull/218) [`a566f2f`](https://github.com/LunarHUE/table/commit/a566f2fad8cd58ef2e0f412620224228e68781a7) Thanks [@tristendillon](https://github.com/tristendillon)! - The `ExternalBinding` docs no longer suggest a Solid signal. A Solid 2 signal keeps its old value until Solid flushes, so use a `ControlledBinding` for one.
+
+- [#204](https://github.com/LunarHUE/table/pull/204) [`a5bf44e`](https://github.com/LunarHUE/table/commit/a5bf44e53726c8a45f8fa9a6d4c29924438b4a48) Thanks [@tristendillon](https://github.com/tristendillon)! - Adding or removing a slice's external binding in `bind` after the table is made now throws `bind:owner`. The table used to ignore the change without an error, so a new store was never connected and a removed one kept receiving writes.
+
+- [#216](https://github.com/LunarHUE/table/pull/216) [`b8f1f9b`](https://github.com/LunarHUE/table/commit/b8f1f9b50db111573380f0d522cb19fa7a4d770a) Thanks [@tristendillon](https://github.com/tristendillon)! - The docs for `part()`, `FeaturePart` and `defineCell` now say that only `selectable()` adds members to `cell` and `header`. To show a custom feature's state in a cell, use `useRowState` or `useCellState` in React, and `createRowState` or `createCellState` in Solid.
+
+- [#202](https://github.com/LunarHUE/table/pull/202) [`484b3b1`](https://github.com/LunarHUE/table/commit/484b3b198ef34bf6535dfa0c0ca674575967c182) Thanks [@tristendillon](https://github.com/tristendillon)! - `resolveTableState` and `adapter.resolve` now merge objects without a prototype, such as the output of `querystring.parse`, with a feature's defaults. Before, they dropped the default filters and page size, and threw a `TypeError` on a partial `columnLayout`.
+
+- [#192](https://github.com/LunarHUE/table/pull/192) [`498bb21`](https://github.com/LunarHUE/table/commit/498bb216fc0c95d30e5c202a1f0822d44df89d60) Thanks [@tristendillon](https://github.com/tristendillon)! - Creating a table with a custom feature whose API would be hidden by a table member of the same name, such as `batch`, `flush` or `meta`, now throws `feature:reserved` and names the feature. Before, the table was created and calls to the feature's API failed with a `TypeError`.
+
+- [#195](https://github.com/LunarHUE/table/pull/195) [`85096c9`](https://github.com/LunarHUE/table/commit/85096c9a01e87ca96eddbb7c63cf1370bfd26334) Thanks [@tristendillon](https://github.com/tristendillon)! - A custom feature without `state`, `api` or `request` no longer adds an `undefined` key to the table's types when `exactOptionalPropertyTypes` is off. `table.getFeatureState()` with the name of a feature that has no state is now a type error, where before it compiled and threw.
+
+- [#189](https://github.com/LunarHUE/table/pull/189) [`eb763e8`](https://github.com/LunarHUE/table/commit/eb763e87ec064818cd706bb63810f72653161545) Thanks [@tristendillon](https://github.com/tristendillon)! - `resolveTableState` and a state adapter's `resolve` now ignore a `__proto__` key inside a feature's state, such as one from `JSON.parse`. Before, its values could act as filters that didn't show up in the state's own keys or the request key.
+
+- [#203](https://github.com/LunarHUE/table/pull/203) [`390ed8c`](https://github.com/LunarHUE/table/commit/390ed8c2a05bdaf46d05c45a6ec94ab1c1465507) Thanks [@tristendillon](https://github.com/tristendillon)! - Changing only a `Date` in a filter now updates `getRequest()` and `getRequestKey()`, resets the page when the filter's owner makes the change, and reaches tables bound with `createTableBinding` or `useTableBinding`. Request keys now hold the date's ISO string where they used to hold `{}`.
+
+- [#205](https://github.com/LunarHUE/table/pull/205) [`4cd1425`](https://github.com/LunarHUE/table/commit/4cd14255605c254f2ec38f672c92da4615f97b08) Thanks [@tristendillon](https://github.com/tristendillon)! - Setting a controlled filter and then the page or an all-matching selection in one handler now keeps all of them. The table used to go back to the first page and clear the selection when the new filter value came back through `bind`.
+
+- [#201](https://github.com/LunarHUE/table/pull/201) [`c998798`](https://github.com/LunarHUE/table/commit/c9987981c47d01cad9b7ed80026a92dece6165f9) Thanks [@tristendillon](https://github.com/tristendillon)! - A row, column or cell that starts listening to keyed state inside `table.batch()` now updates when the batch puts that state back to where it started. Before, a row selected and deselected in one batch could keep showing as selected in React and Solid until the next selection change.
+
+- [#194](https://github.com/LunarHUE/table/pull/194) [`1a4ae12`](https://github.com/LunarHUE/table/commit/1a4ae126ef833e3789c770ad87d5656cdc92cf17) Thanks [@tristendillon](https://github.com/tristendillon)! - `createFilterDraft(table).isDirty()` is now `false` when the draft matches the table's filters, such as after the user reverts an edit. It compares with the filtering feature's `isEqual`, so an Apply button bound to it turns off when there is nothing to commit.
+
+- [#207](https://github.com/LunarHUE/table/pull/207) [`1f28a2d`](https://github.com/LunarHUE/table/commit/1f28a2df915766a3fa0efc20b61712e1aa454a4e) Thanks [@tristendillon](https://github.com/tristendillon)! - `useTableRows` and `createTableRows` now render rows from a binding's `getServerSnapshot` on the server and while hydrating, so a `get` that reads `localStorage` no longer crashes a server render and rows no longer end up in the wrong order after hydration. A store used without an adapter gets the same rows from the new `computeServerRows`.
+
+- [#220](https://github.com/LunarHUE/table/pull/220) [`b14d639`](https://github.com/LunarHUE/table/commit/b14d639e6a35a80d7bb46a8a12d7c11d9aca2abc) Thanks [@tristendillon](https://github.com/tristendillon)! - Hydrating a Solid table whose server and client state match no longer runs `createTableRequest` effects twice or replaces the header and body cells of default `<For>` loops. In core, each `getServer*` getter for the state, columns and request now returns the same object as its client getter while both read the same values.
+
+- [#212](https://github.com/LunarHUE/table/pull/212) [`23d6518`](https://github.com/LunarHUE/table/commit/23d65183fbb1fca86a775597363ebfba9920d02c) Thanks [@tristendillon](https://github.com/tristendillon)! - The docs for the `isEqual` option of `filtering` and `remoteFiltering` now say that only arrays and plain objects compare by value. A new `Date`, `Map`, `Set` or class instance counts as a change even when it holds the same value, unless you pass your own `isEqual`.
+
+- [#213](https://github.com/LunarHUE/table/pull/213) [`77ea536`](https://github.com/LunarHUE/table/commit/77ea536e2bfa9b343e6713f9bedbb56c166bc48d) Thanks [@tristendillon](https://github.com/tristendillon)! - The docs for `defineCell` in Solid and `attachParts` in core now say that a second call on the same component replaces its parts in every column that uses it. They also show how to give columns different parts.
+
+- [#211](https://github.com/LunarHUE/table/pull/211) [`a44ff6c`](https://github.com/LunarHUE/table/commit/a44ff6cb89e33113e83e767744cb71e134bdd0a7) Thanks [@tristendillon](https://github.com/tristendillon)! - The docs for `withProps` and `defineCell` now say that `withProps` returns a component without the original's attached parts. Call `defineCell` last, or put `parts` on the column.
+
+- [#198](https://github.com/LunarHUE/table/pull/198) [`52356c3`](https://github.com/LunarHUE/table/commit/52356c3e5a46e4e536c447e9f9bd8221cb4ef9e5) Thanks [@tristendillon](https://github.com/tristendillon)! - `filtering.unset()` on a table bound through `defineStateAdapter` now removes a filter that has a default, when the adapter's `parse` returns that filter as `undefined`. Leave the filter out of what `parse` returns to keep the default.
+
+- [#191](https://github.com/LunarHUE/table/pull/191) [`699c2d6`](https://github.com/LunarHUE/table/commit/699c2d604b38580d6eebef134ce4487328720b62) Thanks [@tristendillon](https://github.com/tristendillon)! - `getKeyedState` now returns the current state of a subscribed row, column or cell inside `batch()` and inside `subscribeFeature` listeners. Before, it could return the value from before the write.
+
+- [#214](https://github.com/LunarHUE/table/pull/214) [`50acc9c`](https://github.com/LunarHUE/table/commit/50acc9c2d0aa095f436c6635bcccd587a0e47703) Thanks [@tristendillon](https://github.com/tristendillon)! - The docs for the `isEqual` option of `filtering` and `remoteFiltering` now say that only the table's own filter writes use it. When a bound owner changes the filters itself, the table compares them by their JSON content.
+
+- [#199](https://github.com/LunarHUE/table/pull/199) [`cc66dc4`](https://github.com/LunarHUE/table/commit/cc66dc47b807f8975035a5ee1b3758ea1a05bc80) Thanks [@tristendillon](https://github.com/tristendillon)! - `RowLike` now declares optional `canExpand` and `isExpanded` flags, so a typed row stage helper can read and set them without a type error.
+
+- [#217](https://github.com/LunarHUE/table/pull/217) [`5230d1c`](https://github.com/LunarHUE/table/commit/5230d1cc5bfd360409d8e94200ebb7d2129a3268) Thanks [@tristendillon](https://github.com/tristendillon)! - The docs for `createFilterDraft` and `FilterDraft.commit` now say that the first edit copies every filter and `commit()` replaces them all. A filter changed outside the draft after its first edit goes back to the draft's value on `commit()`.
+
+- [#215](https://github.com/LunarHUE/table/pull/215) [`bca3b43`](https://github.com/LunarHUE/table/commit/bca3b43ef9504afb6f743a09882275f71f344b94) Thanks [@tristendillon](https://github.com/tristendillon)! - The docs for `sizes` in `pagination()` and `remotePagination()` no longer promise URL validation. The list fills page-size pickers and its first entry is the starting size, so a URL adapter should check `sizes.includes(...)` itself.
+
 ## 0.1.2
 
 ### Patch Changes
