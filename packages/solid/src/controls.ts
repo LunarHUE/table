@@ -57,7 +57,7 @@ export interface PaginationControls extends PaginationMeta {
   readonly reset: PaginationApi["reset"];
 }
 
-const metaKeys = ["pageIndex", "pageSize", "pageCount", "totalCount", "canPrev", "canNext", "sizes", "cursor"] as const;
+const metaKeys = ["pageIndex", "pageNumber", "pageSize", "pageCount", "totalCount", "canPrev", "canNext", "sizes", "cursor"] as const;
 
 /**
  * A pager for `view`. Each number is a getter over one memo, so reading
@@ -65,6 +65,8 @@ const metaKeys = ["pageIndex", "pageSize", "pageCount", "totalCount", "canPrev",
  * destructuring them is fine; destructuring a number reads it once. With
  * client `pagination()`, a page past the last one reads as the last page,
  * which is what the rows show, and `prev` and `next` step from there.
+ * Display `pager.pageNumber`, which counts from 1 and is 0 when nothing
+ * matches. `setPage` takes the 0-based `pageIndex`.
  */
 export function createPagination(table: PaginationTable, view: Accessor<TableRowsView<unknown>>): PaginationControls {
   const api = table.pagination;

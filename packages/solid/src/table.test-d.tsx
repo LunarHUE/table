@@ -89,6 +89,7 @@ describe("table primitives", () => {
     const pager = createPagination(table, view);
     expectTypeOf(pager).toEqualTypeOf<PaginationControls>();
     expectTypeOf(pager.next).toEqualTypeOf<() => void>();
+    expectTypeOf(pager.pageNumber).toEqualTypeOf<number>();
     expectTypeOf(pager.pageCount).toEqualTypeOf<number>();
     const all = createSelectAll(table, () => view().rows, { scope: "matching" });
     expectTypeOf(all).toEqualTypeOf<Accessor<SelectAllControls>>();
