@@ -28,6 +28,37 @@ export interface DetailRow<TRow> extends RowLike<TRow> {
 /** A row as the table shows it. Check `kind` to tell the two apart. */
 export type Row<TRow> = DataRow<TRow> | DetailRow<TRow>;
 
+/** What `createRow` takes: the row's id and data, and any field that differs from a plain top-level row. */
+export interface CreateRowOptions<TRow> {
+  /** Must differ from the ids of the table's own rows, since row state such as selection is kept by id. */
+  readonly id: string;
+  readonly original: TRow;
+  /** Defaults to 0. */
+  readonly index?: number;
+  /** Defaults to 0. */
+  readonly depth?: number;
+  /** Defaults to null. */
+  readonly parentId?: string | null;
+  /** Defaults to false. */
+  readonly canExpand?: boolean;
+  /** Defaults to false. */
+  readonly isExpanded?: boolean;
+}
+
+/**
+ * Makes a row for data outside the table's rows, such as a pinned summary or
+ * a record on another page, to render with `<Cell>`:
+ * `createRow({ id: "total", original: totals })`.
+ *
+ * The table doesn't know the row: it isn't counted, sorted or paged. Each
+ * call makes a new object, so keep the result while its data is the same if
+ * a memoized component takes it.
+ */
+export function createRow<TRow>(options: CreateRowOptions<TRow>): DataRow<TRow> {
+  const { id, original, index = 0, depth = 0, parentId = null, canExpand = false, isExpanded = false } = options;
+  return Object.freeze({ kind: "data", id, index, depth, parentId, canExpand, isExpanded, original });
+}
+
 /** What the app knows about its data besides the rows, as when a server pages them. */
 export interface TableRowsOptions {
   /** How many rows match on the server. Defaults to the rows that matched here. */

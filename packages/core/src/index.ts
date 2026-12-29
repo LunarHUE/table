@@ -139,7 +139,9 @@ export {
   type WithColumnIds,
 } from "./define-table.js";
 export {
+  createRow,
   createRowPipeline,
+  type CreateRowOptions,
   type DataRow,
   type DetailRow,
   type Row,

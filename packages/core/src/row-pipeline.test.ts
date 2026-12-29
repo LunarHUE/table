@@ -3,7 +3,7 @@ import type { ColumnInfo, RowLike, RowStagePhase } from "./contract.js";
 import { defineTable } from "./define-table.js";
 import { defineFeature, type AnyFeature } from "./feature.js";
 import { problem } from "./problem.js";
-import { createRowPipeline, type Row } from "./row-pipeline.js";
+import { createRow, createRowPipeline, type Row } from "./row-pipeline.js";
 
 interface User {
   readonly id: string;
@@ -206,5 +206,22 @@ describe("createRowPipeline", () => {
     state.set("expand", ["b"]);
     const again = compute(users, columns).rows;
     expect(again).toBe(rows);
+  });
+});
+
+describe("createRow", () => {
+  const user: User = { id: "z", name: "Zed" };
+
+  it("makes a frozen top-level data row, like the pipeline's own", () => {
+    const row = createRow({ id: "z", original: user });
+    expect(row).toEqual(setup([]).compute([user], columns).rows[0]);
+    expect(Object.isFrozen(row)).toBe(true);
+    expect(row.original).toBe(user);
+    expect(Object.isFrozen(user)).toBe(false);
+  });
+
+  it("takes the fields that differ", () => {
+    const fields = { id: "total", index: 3, depth: 1, parentId: "a", canExpand: true, isExpanded: true };
+    expect(createRow({ ...fields, original: user })).toEqual({ kind: "data", ...fields, original: user });
   });
 });
