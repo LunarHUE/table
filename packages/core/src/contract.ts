@@ -56,6 +56,8 @@ export interface ColumnInfo {
   /** The id of the group the column's header sits under. */
   readonly group?: string;
   readonly sortable?: boolean;
+  /** Compares two of the column's values in ascending order. A method, so columns of any value type fit. */
+  compare?(this: void, a: unknown, b: unknown): number;
   readonly meta?: Readonly<Record<string, unknown>>;
   /** The feature parts attached to the column. */
   readonly parts?: readonly AnyFeaturePart[];

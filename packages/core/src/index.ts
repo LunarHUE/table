@@ -117,11 +117,13 @@ export {
   type AnyColumn,
   type Column,
   type ColumnBuilder,
+  type ColumnCompare,
   type ColumnMeta,
   type ColumnOptions,
   type NeedsTableMeta,
   type RowIdContext,
   type TableMeta,
+  type ValueColumnOptions,
   type WithTableMeta,
 } from "./column.js";
 export {
