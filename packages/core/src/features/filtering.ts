@@ -183,6 +183,10 @@ function edits<TFilters extends object>(apply: (fn: (prev: TFilters) => TFilters
   };
 }
 
+// A draft gets only the table's API, and `isEqual` is an option rather than
+// something apps call, so it is kept here instead of on the public type.
+const equality = new WeakMap<object, (a: never, b: never) => boolean>();
+
 function filteringApi<TFilters extends object>(
   ctx: { readonly initial: TFilters; getState(this: void): TFilters; setState(this: void, next: StateUpdater<TFilters>): void },
   options: FilteringBaseOptions<TFilters> | undefined,
@@ -212,12 +216,14 @@ function filteringApi<TFilters extends object>(
   // `cleared` keeps the starting filters' keys and value types.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   const empty = () => options?.empty ?? (cleared(ctx.initial as Values) as TFilters);
-  return {
+  const api: FilteringApi<TFilters> = {
     ...edits(apply),
     get: ctx.getState,
     clear: () => apply(empty),
     reset: () => apply(() => ctx.initial),
   };
+  equality.set(api, isEqual);
+  return api;
 }
 
 const startOf = <TFilters extends object>(options: FilteringBaseOptions<TFilters> | undefined): TFilters =>
@@ -288,9 +294,9 @@ remoteFiltering.featureName = "filtering" as const;
 
 /** Filter edits held back from the table until `commit`, for a filter UI the user hasn't finished. */
 export interface FilterDraft<TFilters extends object> extends FilterEdits<TFilters> {
-  /** The draft while it has edits, and the table's filters otherwise. */
+  /** The draft from its first edit until `commit` or `discard`, and the table's filters otherwise. */
   get(this: void): TFilters;
-  /** Whether the draft has edits the table doesn't. */
+  /** Whether the draft differs from the table's filters now, by the feature's `isEqual`. */
   isDirty(this: void): boolean;
   /** Calls `listener` after each draft edit, commit and discard. Returns the unsubscribe. */
   subscribe(this: void, listener: () => void): () => void;
@@ -309,6 +315,9 @@ export function createFilterDraft<TFilters extends object>(table: {
   readonly filtering: FilteringApi<TFilters>;
 }): FilterDraft<TFilters> {
   const api = table.filtering;
+  // `filteringApi` stored this API's own `isEqual`, which takes its filters.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  const isEqual = (equality.get(api) ?? sameValue) as (a: TFilters, b: TFilters) => boolean;
   const listeners = new Set<() => void>();
   let draft: { readonly value: TFilters } | undefined;
   const notify = () => listeners.forEach((listener) => listener());
@@ -325,7 +334,9 @@ export function createFilterDraft<TFilters extends object>(table: {
       notify();
     }),
     get,
-    isDirty: () => draft !== undefined,
+    // An edit equal to the table's filters stays in the draft, since a loose
+    // `isEqual` can hide text the user is still typing.
+    isDirty: () => draft !== undefined && !isEqual(api.get(), draft.value),
     subscribe: (listener) => {
       listeners.add(listener);
       return () => {
