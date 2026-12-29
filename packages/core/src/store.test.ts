@@ -236,7 +236,21 @@ describe("createTableStore", () => {
       store.edits.edit("b", "name", "Bea");
       expect([cellA.mock.calls.length, cellB.mock.calls.length]).toEqual([0, 1]);
 
-      expect(() => store.subscribeRow("sorting", "a", vi.fn<() => void>())).toThrow(problem("feature:unknown", "sorting"));
+    });
+
+    it("tells an installed feature without keyed state from one the table lacks", () => {
+      const store = createTableStore(def);
+      const listener = vi.fn<() => void>();
+      const calls = (name: string) => [
+        () => store.getKeyedState(name, "a"),
+        () => store.getServerKeyedState(name, "a"),
+        () => store.subscribeKeyed(name, "a", listener),
+        () => store.subscribeRow(name, "a", listener),
+        () => store.subscribeColumn(name, "name", listener),
+        () => store.subscribeCell(name, "a", "name", listener),
+      ];
+      for (const call of calls("pagination")) expect(call).toThrow(problem("feature:unkeyed", "pagination"));
+      for (const call of calls("nope")) expect(call).toThrow(problem("feature:unknown", "nope"));
     });
 
     it("reads a subscribed key's current state inside a batch", () => {

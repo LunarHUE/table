@@ -91,7 +91,9 @@ export interface TableStoreMethods<TDef extends AnyTableDef> {
   subscribeState(this: void, listener: () => void): () => void;
   /**
    * The part of a keyed feature's state for one key: a row id, a column id
-   * or a `cellKey`. Throws `feature:unknown` for a feature that isn't keyed.
+   * or a `cellKey`. Throws `feature:unkeyed` for a feature that isn't keyed,
+   * and `feature:unknown` for a name the table has no feature for. The other
+   * keyed reads and subscriptions throw the same.
    */
   getKeyedState(this: void, feature: string, key: string): unknown;
   getServerKeyedState(this: void, feature: string, key: string): unknown;
@@ -418,7 +420,7 @@ function run(def: AnyTableDef, options: Options) {
   }
   const keyedOf = (name: string) => {
     const entry = keyed.get(name);
-    if (!entry) throw new Error(problem("feature:unknown", name));
+    if (!entry) throw new Error(problem(def.resolvedFeatures.featureNames.has(name) ? "feature:unkeyed" : "feature:unknown", name));
     return entry;
   };
   const subscribeKeyed = (name: string, key: string, listener: () => void) => {

@@ -11,6 +11,7 @@ const codes: readonly Code[] = [
   "feature:cycle",
   "feature:missing",
   "feature:unknown",
+  "feature:unkeyed",
   "column:duplicate",
   "column:unknown",
   "row:duplicate-id",
@@ -33,6 +34,13 @@ it("names who requires a missing feature", () => {
     'Add sorting() to this table\'s features: feature "grouping" requires it.',
   );
   expect(problem("feature:missing", "sorting")).toContain("the table uses it");
+});
+
+it("says an installed feature has no keyed state", () => {
+  vi.stubEnv("NODE_ENV", "development");
+  expect(problem("feature:unkeyed", "pagination")).toBe(
+    '@lunarhue/table-core: Feature "pagination" has no per-row or per-column state. https://table.lunarhue.dev/errors#core:feature:unkeyed',
+  );
 });
 
 it("has a sentence and a link for every code", () => {

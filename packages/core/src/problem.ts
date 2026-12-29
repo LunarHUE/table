@@ -16,6 +16,7 @@ export type Code =
   | "feature:cycle"
   | "feature:missing"
   | "feature:unknown"
+  | "feature:unkeyed"
   | "column:duplicate"
   | "column:unknown"
   | "row:duplicate-id"
@@ -42,6 +43,7 @@ export function problem(code: Code, value = ""): string {
         return `Add ${name}() to this table's features: ${by ? `feature "${by}" requires it` : "the table uses it"}.`;
       },
       "feature:unknown": (name) => `No feature is named "${name}".`,
+      "feature:unkeyed": (name) => `Feature "${name}" has no per-row or per-column state.`,
       "column:duplicate": (id) => `Two columns have the id "${id}". Give each column its own id.`,
       "column:unknown": (id) => `No column has the id "${id}".`,
       "row:duplicate-id": (id) => `Two rows have the id "${id}". Return a unique id from \`getRowId\`.`,
