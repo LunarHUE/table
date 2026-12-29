@@ -283,6 +283,28 @@ describe("defineStateAdapter", () => {
     expect(out).toEqual({ sort: "name.desc", page: "2", size: "50", q: "ada" });
   });
 
+  it("passes extra to serialize so a conversion made in parse can be undone", () => {
+    const priceUrl = defineStateAdapter({
+      features: ["filtering"] as const,
+      parse: (raw: string, rate: number) => ({ filtering: { min: Number(raw) * rate } }),
+      serialize: (state, _defaults, rate) => String(Number(state.filtering?.["min"]) / rate),
+    });
+
+    expect(priceUrl.parse("20", 4).filtering).toEqual({ min: 80 });
+    expect(priceUrl.serialize({ filtering: { min: 80 } }, {}, 4)).toBe("20");
+  });
+
+  it("gives serialize undefined when an optional extra is left out", () => {
+    const pageUrl = defineStateAdapter({
+      features: ["pagination"] as const,
+      parse: (raw: string, prefix?: string) => ({ pagination: { pageIndex: Number(raw.slice(prefix?.length ?? 0)) } }),
+      serialize: (state, _defaults, prefix) => `${prefix ?? "none:"}${state.pagination?.pageIndex ?? 0}`,
+    });
+    const state = { pagination: { pageIndex: 2, pageSize: 20 } };
+    expect(pageUrl.serialize(state, {})).toBe("none:2");
+    expect(pageUrl.serialize(state, {}, "p")).toBe("p2");
+  });
+
   it("ignores keys returned by parse that are not declared in adapter.features", () => {
     const onlySort = defineStateAdapter({
       features: ["sorting"] as const,
