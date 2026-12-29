@@ -21,6 +21,7 @@ import {
   visibility,
   type TableStore,
 } from "./index.js";
+import { get, mount, settle } from "./test/dom.js";
 
 interface User {
   readonly id: string;
@@ -133,6 +134,27 @@ const datedUrl = defineStateAdapter({
   parse: (from: string) => ({ filtering: { from: new Date(from) } }),
   serialize: (state) => (state.filtering?.from instanceof Date ? state.filtering.from.toISOString() : ""),
 });
+
+/** Types `text` at the caret as a browser does: the input changes first, then the event fires. */
+const type = async (input: HTMLInputElement, text: string) => {
+  input.setRangeText(text, input.selectionStart ?? 0, input.selectionEnd ?? 0, "end");
+  input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  await settle();
+};
+
+/** The input's text after each key, with `|` at the caret, starting from `a|c`. */
+const typeXY = async (host: HTMLElement) => {
+  const input = get(host, "input", HTMLInputElement);
+  expect(input.value).toBe("ac");
+  input.setSelectionRange(1, 1);
+  const frames: string[] = [];
+  for (const key of ["X", "Y"]) {
+    await type(input, key);
+    const caret = input.selectionStart ?? 0;
+    frames.push(`${input.value.slice(0, caret)}|${input.value.slice(caret)}`);
+  }
+  return { input, frames };
+};
 
 describe("createTableBinding", () => {
   it.each(invalidWrites)("serializes normalized state after %s", (_label, write, feature, expected) => {
@@ -504,6 +526,60 @@ describe("createTableBinding", () => {
       table.sorting.set("name", "asc");
       expect(writes).toEqual(["q=ada", "sort=name.asc&q=ada"]);
       dispose();
+    });
+  });
+
+  describe("typing in the middle of a filter input whose template has another changing attribute", () => {
+    type Query = Readonly<Record<string, string | undefined>>;
+
+    it("keeps the text and caret when the attribute reads the bound source", async () => {
+      const { host } = mount(() => {
+        const [search, setSearch] = createSignal<Query>({ q: "ac" });
+        const { bind } = createTableBinding(usersTable, appUrl, { input: search, onWrite: (sp) => setSearch(Object.fromEntries(sp)) });
+        const table = createTable(usersTable, () => ({ bind: bind() }));
+        const filters = createFeatureState(table, "filtering");
+        return <input data-other={search().q} value={filters().q} onInput={(event) => table.filtering.set("q", event.currentTarget.value)} />;
+      });
+      const { input, frames } = await typeXY(host);
+      expect(frames).toEqual(["aX|c", "aXY|c"]);
+      expect(input.dataset["other"]).toBe("aXYc");
+    });
+
+    it("keeps the text and caret when the attribute reads a local signal set in onInput", async () => {
+      const { host } = mount(() => {
+        const [search, setSearch] = createSignal<Query>({ q: "ac" });
+        const [typed, setTyped] = createSignal("ac");
+        const { bind } = createTableBinding(usersTable, appUrl, { input: search, onWrite: (sp) => setSearch(Object.fromEntries(sp)) });
+        const table = createTable(usersTable, () => ({ bind: bind() }));
+        const filters = createFeatureState(table, "filtering");
+        return (
+          <input
+            data-other={typed()}
+            value={filters().q}
+            onInput={(event) => {
+              setTyped(event.currentTarget.value);
+              table.filtering.set("q", event.currentTarget.value);
+            }}
+          />
+        );
+      });
+      const { input, frames } = await typeXY(host);
+      expect(frames).toEqual(["aX|c", "aXY|c"]);
+      expect(input.dataset["other"]).toBe("aXYc");
+    });
+
+    it("keeps the text and caret with a hand-written controlled binding", async () => {
+      const { host } = mount(() => {
+        const [filter, setFilter] = createSignal({ q: "ac" });
+        const table = createTable(usersTable, () => ({
+          bind: { filtering: { kind: "controlled", state: filter(), onStateChange: (update) => void setFilter(update) } },
+        }));
+        const filters = createFeatureState(table, "filtering");
+        return <input data-other={filter().q} value={filters().q} onInput={(event) => table.filtering.set("q", event.currentTarget.value)} />;
+      });
+      const { input, frames } = await typeXY(host);
+      expect(frames).toEqual(["aX|c", "aXY|c"]);
+      expect(input.dataset["other"]).toBe("aXYc");
     });
   });
 });
