@@ -192,6 +192,7 @@ export {
   type TableStoreOptions,
   type TableStoreUpdate,
 } from "./store.js";
+export { getSubscriptionCounts, type SubscriptionCounts } from "./subscription-counts.js";
 export {
   clampPageIndex,
   computePaginationMeta,
