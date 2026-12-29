@@ -8,6 +8,7 @@ import {
   type FeatureBindings,
   type StateCoordinator,
   type StateUpdater,
+  type TransactionOptions,
 } from "./bindings.js";
 
 interface State {
@@ -75,4 +76,16 @@ it("lets one group own several slices", () => {
   };
   // @ts-expect-error the group's filter is a number
   createStateCoordinator({ initial, bindings: { filter: wrong } });
+});
+
+it("types a transaction's result and options, and gives owners the options", () => {
+  const table = createStateCoordinator({ initial });
+  expectTypeOf(table.transaction(() => 1)).toEqualTypeOf<number>();
+  table.transaction(() => {}, { replace: true });
+  // @ts-expect-error replace is a boolean
+  table.transaction(() => {}, { replace: "yes" });
+  // @ts-expect-error no such option
+  table.transaction(() => {}, { push: true });
+  expectTypeOf<ExternalBinding<string>["set"]>().parameter(1).toEqualTypeOf<TransactionOptions | undefined>();
+  expectTypeOf<ControlledBinding<string>["onStateChange"]>().parameter(1).toEqualTypeOf<TransactionOptions | undefined>();
 });

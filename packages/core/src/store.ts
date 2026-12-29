@@ -1,4 +1,4 @@
-import { createStateCoordinator, type FeatureBinding, type GroupBinding, type OwnerChange } from "./bindings.js";
+import { createStateCoordinator, type FeatureBinding, type GroupBinding, type OwnerChange, type TransactionOptions } from "./bindings.js";
 import { cellKey, createCell, createCells, createKeyedCells, type KeyedStore } from "./cells.js";
 import { computeColumns, type ColumnPipelineResult, type ColumnStep } from "./column-pipeline.js";
 import type { ColumnInfo, RowsEffect } from "./contract.js";
@@ -181,8 +181,39 @@ export interface TableStoreMethods<TDef extends AnyTableDef> {
   updateOptions(this: void, next: TableStoreUpdate<TDef>): void;
   /** Runs the listeners that changes queued. */
   flush(this: void): void;
-  /** Runs `fn` and holds listeners until it returns. */
+  /**
+   * Runs `fn` and holds listeners until it returns. Every command in it still
+   * calls the owner of the state it writes, so two commands can add two
+   * history entries. Use `transaction` to give each owner one call. An error
+   * in `fn` undoes no earlier write.
+   */
   batch<T>(this: void, fn: () => T): T;
+  /**
+   * Runs `fn` as `batch` does, and also holds the writes to state the app
+   * owns. When `fn` ends, each owner gets its writes in at most one call, and
+   * features bound as one group share it:
+   *
+   * ```ts
+   * table.transaction(() => {
+   *   table.pagination.setCursor(cursor);
+   *   table.pagination.setPage(page);
+   * }, { replace: true });
+   * ```
+   *
+   * The owner gets `options` as the second argument of `set`,
+   * `onStateChange` or `onWrite`. Without `options` it gets no second argument.
+   *
+   * - Commands run in order, so call `setPage` after a filter or sort, which
+   *   go back to the first page.
+   * - In `fn`, the table reads table-owned and external state with the writes
+   *   made so far. Controlled state keeps its old value until its owner
+   *   changes it, as in `batch`. An external store you read directly has
+   *   nothing new yet.
+   * - An error in `fn` undoes nothing. The owners get the writes made before it.
+   * - A transaction inside another joins it, and the outer one's `options` count.
+   * - `fn` must be synchronous. Writes after an `await` go out one by one.
+   */
+  transaction<T>(this: void, fn: () => T, options?: TransactionOptions): T;
 }
 
 /** A running table: the table type, with state, subscriptions and derived views. */
@@ -228,8 +259,8 @@ const memo = <T>(compute: (deps: readonly unknown[]) => T): ((side: Side, deps: 
  * Makes the store for a table definition. Creating it calls each feature's
  * `api` and `normalize`, and nothing that reaches an owner of bound state.
  * Throws `feature:reserved` when a feature with an API has the name of a
- * store member, such as `batch`, and `feature:unknown` for an `initialState`
- * key that names no feature.
+ * store member, such as `batch` or `transaction`, and `feature:unknown` for an
+ * `initialState` key that names no feature.
  */
 export function createTableStore<TDef extends AnyTableDef>(def: TDef, ...[options]: TableOptionsArgs<TDef>): TableStore<TDef> {
   // The store works on state by feature name with values left unknown. The
@@ -589,6 +620,7 @@ function run(def: AnyTableDef, options: Options) {
     },
     flush: coordinator.flush,
     batch: coordinator.batch,
+    transaction: coordinator.transaction,
   };
   const reserved = new Set(Object.keys(members));
   for (const name of Object.keys(apis)) {
