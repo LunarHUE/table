@@ -99,3 +99,5 @@ The package is compiled and tested with React Compiler (`zero "use no memo"`). D
 
 ### 7. URL / external state binding
 Use `useTableBinding(def, adapter, { input, onWrite })` and pass `{ bind }` into `useTable(def, { bind })`. If the adapter takes `extra`, add it to the options, and both `parse` and `serialize` get it. Keep the bound feature set constant for the lifetime of the table (`bind:owner`).
+
+Each command calls `onWrite`, inside `table.batch` too. To make one URL change from several, use `table.transaction(() => { ... }, { replace: true })`. `onWrite(output, options)` gets the options, so choose `router.replace` or `router.push` there. Bound state reads as its old value inside the callback, so pass an updater to build on an earlier command.

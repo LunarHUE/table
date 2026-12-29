@@ -127,6 +127,8 @@ The table reads the option once, when it is made, and ignores later changes.
 default, not to the state you passed here. To start from partial
 state, pass the `state` that `resolveTableState(def, partial)` returns.
 
+`store.transaction(fn, { replace: true })` runs several commands and gives each owner of bound state one write for all of them, with the options as the second argument. `store.batch(fn)` only holds listeners, so each command in it still writes to its owner. Neither undoes earlier writes when `fn` throws.
+
 ## Omitted columns
 
 `omitColumns` takes columns off the table, as for a user's role. `sorting()`

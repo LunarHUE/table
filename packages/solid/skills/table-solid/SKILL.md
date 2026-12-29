@@ -179,6 +179,8 @@ createTableBinding(def, adapter, {
 - Set it back to the router's search params when the latest navigation fails or is cancelled, and on Back, Forward or a link.
 - Ignore the results of superseded navigations, so an older one can't overwrite a newer write.
 
+Each command calls `onWrite`, inside `table.batch` too. To make one URL change from several, use `table.transaction(() => { ... }, { replace: true })`. `onWrite(output, options)` gets the options to pass to your router. Bound state reads as its old value inside the callback, so pass an updater to build on an earlier command.
+
 ### 8. Fetch remote rows in an async memo, not an effect
 Key the fetch on `createTableRequestKey(table)`, which changes only when a value in the request does. Solid drops superseded answers, so don't add stale guards, revision counters or loading flags.
 

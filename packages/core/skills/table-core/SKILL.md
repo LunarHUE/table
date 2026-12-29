@@ -69,6 +69,7 @@ Every stateful feature slice is either **table-owned** (default) or **externally
 - When binding multiple slices to one external store (like URL query params), use `defineStateAdapter` + `useTableBinding` / `createTableBinding` (or `bindGroup`) rather than separate per-slice bindings. Grouped bindings coalesce cross-feature side effects (e.g. changing a filter resets `pageIndex` to `0`) into **one** atomic write / history entry.
 - Type your filters, or a custom feature's state, with `defineStateAdapter<{ readonly filtering: UsersFilters }>()({ features, parse, serialize })`. Name only those slices; the call infers the rest. Without it, `state.filtering` is `Record<string, unknown>`. Don't cast it on each read. The types don't validate input, so `parse` still has to.
 - The one-call form takes custom slices only as its fifth type parameter: `defineStateAdapter<readonly ["filtering"], string, string, undefined, { readonly filtering: UsersFilters }>(config)`. The order is `TFeatures`, `TInput`, `TOutput`, `TExtra`, `TCustom`. Prefer the curried form.
+- To send several commands to an owner in one write, wrap them in `table.transaction(fn, { replace })`. `batch(fn)` only holds listeners, so each command in it still calls the owner. The options arrive as the second argument of `set`, `onStateChange` or `onWrite`. Call `setPage` last, since filters and sorts reset the page. Neither method rolls back when `fn` throws, and `fn` must be synchronous.
 - On the server (RSC / route loader), reuse the same adapter with `resolveTableState(def, adapter.parse(input))` to get normalized `{ state, request }`. It takes no `omitColumns`, so filter omitted columns out of `request.sorting` before fetching, and build the key from the result with `stableStringify`.
 - When `parse(input, extra)` converts with outside context (currency, units, tenant defaults), convert back with the same value in `serialize(state, defaults, extra)`. `useTableBinding` and `createTableBinding` pass their `extra` option to both. If you call `adapter.serialize` yourself, pass `extra` as the third argument.
 - `sizes` in `pagination()` and `remotePagination()` only fills page-size pickers and sets the starting size (`sizes[0]`). Nothing checks `pageSize` against it, `resolveTableState` included, so call `sizes.includes(size)` in the adapter's `parse` before you accept a size from a URL.
@@ -93,7 +94,7 @@ Every stateful feature slice is either **table-owned** (default) or **externally
 ### 6. Custom features (`defineFeature`)
 - Declare `rowsEffect` accurately (`"matching"` when the set of matching rows changes, `"order"` when the same rows change order, `"view"` for slicing only, `"none"` for UI-only state). `pagination()` goes back to page 0 on `"matching"` and `"order"`. `selection()` applies `resetOnRowsChange` on `"matching"` only, so sorting keeps an all-matching selection.
 - In `onRowsEffect`, check for both `"matching"` and `"order"` if the state holds a place in the rows, such as a page or scroll index. Check for `"matching"` alone if only the set of rows matters. `sorting()` and `remoteSorting()` declare `"order"`.
-- Don't name a feature with an `api` after a `TableStore` member such as `batch`, `flush` or `meta`; `createTableStore` throws `feature:reserved`.
+- Don't name a feature with an `api` after a `TableStore` member such as `batch`, `transaction`, `flush` or `meta`; `createTableStore` throws `feature:reserved`.
 - Declare dependencies with `requires` so missing features fail fast with `feature:missing`.
 - `rowStage` takes one stage or a list. Stages run by phase (`filter`, `sort`, `flatten`, `window`, `decorate`), so keep coupled steps such as grouping and subtotals in one feature.
 - Use `defineFeature.forRow<User>()({ ... })` to type `row.original` in row stages instead of casting it.
@@ -122,7 +123,7 @@ Every stateful feature slice is either **table-owned** (default) or **externally
 ## Error codes (`@lunarhue/table-core: <code>`)
 
 - `feature:duplicate`: Two features with the same name (often installing both client and remote variants).
-- `feature:reserved`: A custom feature with an `api` has the name of a table store member (`batch`, `flush`, `meta`, `getState`, ...). Rename the feature.
+- `feature:reserved`: A custom feature with an `api` has the name of a table store member (`batch`, `transaction`, `flush`, `meta`, `getState`, ...). Rename the feature.
 - `feature:missing`: A feature, a column part (`selectable()`) or a part attached with `defineCell` requires a feature not in `features`, or `featureOf` asked for one.
 - `feature:cycle`: Circular `requires` between custom features.
 - `feature:unknown` / `column:unknown`: Referenced a feature name or column id not in `def`.
