@@ -97,7 +97,7 @@ export type AdapterParseResult<
   readonly [K in TFeatures[number]]?: LooseInputFor<K, StateForName<K, TCustom>> | undefined;
 };
 
-/** Extra argument tuple for `adapter.resolve`, optional when `TExtra` allows `undefined` or is unused. */
+/** Extra argument tuple for `adapter.parse`, `adapter.serialize` and `adapter.resolve`, optional when `TExtra` allows `undefined` or is unused. */
 export type AdapterExtraArgs<TExtra> = [TExtra] extends [void]
   ? []
   : [unknown] extends [TExtra]
@@ -131,11 +131,15 @@ export interface StateAdapterConfig<
    * table's default, or return it as `undefined` to remove it.
    */
   parse(this: void, input: TInput, extra: TExtra): AdapterParseResult<TFeatures, TCustom>;
-  /** Turns normalized feature state back into the app's target format (such as `URLSearchParams` or a router search object). */
+  /**
+   * Turns normalized feature state back into the app's target format (such as `URLSearchParams` or a router search
+   * object). `extra` is the same context `parse` takes, so a conversion made there can be undone here.
+   */
   serialize(
     this: void,
     state: AdapterFeatureState<TFeatures, TCustom>,
     defaults: AdapterFeatureState<TFeatures, TCustom>,
+    extra: TExtra,
   ): TOutput;
 }
 
@@ -153,6 +157,7 @@ export interface StateAdapter<
     this: void,
     state: AdapterFeatureState<TFeatures, TCustom>,
     defaults: AdapterFeatureState<TFeatures, TCustom>,
+    ...extra: AdapterExtraArgs<TExtra>
   ): TOutput;
   /** Parses `input` and normalizes it against `def`, returning `{ state, request, requestKey }`. */
   resolve<TDef extends AnyTableDef>(
@@ -272,6 +277,15 @@ const createStateAdapter = <
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     config.parse(input, extra[0] as TExtra);
 
+  const serialize = (
+    state: AdapterFeatureState<TFeatures, TCustom>,
+    defaults: AdapterFeatureState<TFeatures, TCustom>,
+    ...extra: AdapterExtraArgs<TExtra>
+  ) =>
+    // `extra[0]` is `TExtra` when supplied and `undefined` otherwise.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    config.serialize(state, defaults, extra[0] as TExtra);
+
   const resolve = <TDef extends AnyTableDef>(
     def: TDef,
     input: TInput,
@@ -293,7 +307,7 @@ const createStateAdapter = <
   return Object.freeze({
     features,
     parse,
-    serialize: config.serialize,
+    serialize,
     resolve,
   });
 };
@@ -311,7 +325,9 @@ export type DefineStateAdapterWith<TCustom extends Readonly<Record<string, unkno
 /**
  * Defines a reusable, framework-free state adapter for your app's own URL or
  * persistence conventions. Core types `state` and `defaults` from `features`
- * and leaves parsing and serialization to your app.
+ * and leaves parsing and serialization to your app. `parse` and `serialize`
+ * both take `extra` last, for context such as a currency or a unit that the
+ * conversion depends on.
  *
  * Built-in features are typed for you, except that `filtering` is a
  * `Record<string, unknown>`. To type your filters, or a custom feature's

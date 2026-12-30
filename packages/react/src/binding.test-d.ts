@@ -56,3 +56,25 @@ it("enforces required extra option when adapter.parse requires a second paramete
   // @ts-expect-error: `extra` is required by `strict`
   useTableBinding(usersTable, strict, { input: "", onWrite: () => {} });
 });
+
+it("types the extra that serialize receives as the adapter's own", () => {
+  const adapter = defineStateAdapter({
+    features: ["sorting"] as const,
+    parse: (_raw: string, _prefix: string) => ({}),
+    serialize(_state, _defaults, prefix) {
+      expectTypeOf(prefix).toEqualTypeOf<string>();
+      return prefix.length;
+    },
+  });
+
+  const result = useTableBinding(usersTable, adapter, {
+    input: "",
+    extra: "u_",
+    onWrite(output) {
+      expectTypeOf(output).toEqualTypeOf<number>();
+    },
+  });
+  expectTypeOf(result).toEqualTypeOf<TableBindingResult<typeof usersTable>>();
+  // @ts-expect-error: `extra` has the type the adapter declares
+  useTableBinding(usersTable, adapter, { input: "", extra: 1, onWrite: () => {} });
+});

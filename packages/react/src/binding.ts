@@ -85,7 +85,8 @@ class BindingController<TOutput> {
   private baseKey: string;
   private defaults: Values;
   private onWrite: (output: TOutput) => void;
-  private serialize: (state: Values, defaults: Values) => TOutput;
+  private serialize: (state: Values, defaults: Values, extra: unknown) => TOutput;
+  private extra: unknown;
   private transition: boolean;
   private startTransition: (fn: () => void) => void;
   private readonly setPending: (next: PendingState) => void;
@@ -95,7 +96,8 @@ class BindingController<TOutput> {
     baseKey: string,
     defaults: Values,
     onWrite: (output: TOutput) => void,
-    serialize: (state: Values, defaults: Values) => TOutput,
+    serialize: (state: Values, defaults: Values, extra: unknown) => TOutput,
+    extra: unknown,
     transition: boolean,
     startTransition: (fn: () => void) => void,
     setPending: (next: PendingState) => void,
@@ -105,6 +107,7 @@ class BindingController<TOutput> {
     this.defaults = defaults;
     this.onWrite = onWrite;
     this.serialize = serialize;
+    this.extra = extra;
     this.transition = transition;
     this.startTransition = startTransition;
     this.setPending = setPending;
@@ -115,7 +118,8 @@ class BindingController<TOutput> {
     baseKey: string,
     defaults: Values,
     onWrite: (output: TOutput) => void,
-    serialize: (state: Values, defaults: Values) => TOutput,
+    serialize: (state: Values, defaults: Values, extra: unknown) => TOutput,
+    extra: unknown,
     transition: boolean,
     startTransition: (fn: () => void) => void,
   ): void {
@@ -124,6 +128,7 @@ class BindingController<TOutput> {
     this.defaults = defaults;
     this.onWrite = onWrite;
     this.serialize = serialize;
+    this.extra = extra;
     this.transition = transition;
     this.startTransition = startTransition;
   }
@@ -134,7 +139,7 @@ class BindingController<TOutput> {
     // Update synchronously so multiple commands in one handler compose cleanly.
     this.state = next;
     if (this.transition) this.setPending({ baseKey: this.baseKey, state: next });
-    const output = this.serialize(next, this.defaults);
+    const output = this.serialize(next, this.defaults, this.extra);
     if (this.transition) this.startTransition(() => this.onWrite(output));
     else this.onWrite(output);
   };
@@ -144,6 +149,8 @@ class BindingController<TOutput> {
  * Binds the features an adapter manages (intersected with the stateful
  * features installed on `def`) to an external React source such as Next.js
  * `useSearchParams` + `useRouter`, TanStack Router, or native `nuqs`.
+ * `adapter.parse` and `adapter.serialize` both get `extra`, and a write uses
+ * the value from the last committed render.
  */
 export function useTableBinding<
   TDef extends AnyTableDef,
@@ -202,16 +209,16 @@ export function useTableBinding<
   }
 
   const activeState = currentPending !== null && currentPending.baseKey === currentCommitted.key ? currentPending.state : currentCommitted.state;
-  // `next` and `defaults` hold the adapter's active features.
+  // `next` and `defaults` hold the adapter's active features, and `extra` is what `options` typed as `TExtra`.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  const serialize = adapter.serialize as (s: Values, d: Values) => TOutput;
+  const serialize = adapter.serialize as (s: Values, d: Values, e: unknown) => TOutput;
 
   const [controller] = useState(
-    () => new BindingController(activeState, currentCommitted.key, defaults, onWrite, serialize, transition, startTransition, setPending),
+    () => new BindingController(activeState, currentCommitted.key, defaults, onWrite, serialize, extra, transition, startTransition, setPending),
   );
   useCommitEffect(() => {
-    controller.sync(activeState, currentCommitted.key, defaults, onWrite, serialize, transition, startTransition);
-  }, [controller, activeState, currentCommitted.key, defaults, onWrite, serialize, transition, startTransition]);
+    controller.sync(activeState, currentCommitted.key, defaults, onWrite, serialize, extra, transition, startTransition);
+  }, [controller, activeState, currentCommitted.key, defaults, onWrite, serialize, extra, transition, startTransition]);
 
   const bind = useMemo(
     // `activeFeatures` is a subset of `def`'s stateful features, matching `FeatureBindings<StateOf<TDef>>`.

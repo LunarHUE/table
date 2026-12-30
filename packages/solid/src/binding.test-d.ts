@@ -36,3 +36,25 @@ it("requires an accessor around a function callable with no arguments", () => {
   // @ts-expect-error: would be called as an accessor at runtime
   createTableBinding(usersTable, adapter, { ...options, extra: defaultSort });
 });
+
+it("types the extra that serialize receives as the adapter's own", () => {
+  const adapter = defineStateAdapter({
+    features: ["sorting"] as const,
+    parse: (_raw: string, _prefix: string) => ({}),
+    serialize(_state, _defaults, prefix) {
+      expectTypeOf(prefix).toEqualTypeOf<string>();
+      return prefix.length;
+    },
+  });
+
+  const result = createTableBinding(usersTable, adapter, {
+    input: "",
+    extra: "u_",
+    onWrite(output) {
+      expectTypeOf(output).toEqualTypeOf<number>();
+    },
+  });
+  expectTypeOf(result).toEqualTypeOf<SolidTableBindingResult<typeof usersTable>>();
+  // @ts-expect-error: `extra` has the type the adapter declares
+  createTableBinding(usersTable, adapter, { input: "", extra: 1, onWrite: () => {} });
+});

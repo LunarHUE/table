@@ -122,6 +122,33 @@ it("requires extra argument when parse declares a required second parameter", ()
   strict.resolve(usersTable, "name");
 });
 
+it("types serialize's extra from parse and requires it when parse does", () => {
+  const strict = defineStateAdapter({
+    features: ["filtering"] as const,
+    parse: (raw: string, rate: number) => ({ filtering: { min: Number(raw) * rate } }),
+    serialize(state, _defaults, rate) {
+      expectTypeOf(rate).toEqualTypeOf<number>();
+      return String(Number(state.filtering?.["min"]) / rate);
+    },
+  });
+  expectTypeOf(strict.serialize({}, {}, 4)).toEqualTypeOf<string>();
+  // @ts-expect-error: missing required extra argument
+  strict.serialize({}, {});
+  // @ts-expect-error: extra has the type `parse` declares
+  strict.serialize({}, {}, "4");
+
+  const optional = defineStateAdapter({
+    features: ["sorting"] as const,
+    parse: (_raw: string, _prefix?: string) => ({}),
+    serialize(_state, _defaults, prefix) {
+      expectTypeOf(prefix).toEqualTypeOf<string | undefined>();
+      return "";
+    },
+  });
+  optional.serialize({}, {});
+  optional.serialize({}, {}, "u_");
+});
+
 interface OptionalFilters {
   readonly q: string;
   readonly role?: "admin" | "member";

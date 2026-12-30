@@ -96,4 +96,4 @@ The package is compiled and tested with React Compiler (`zero "use no memo"`). D
 - Use `selectInputProps` and `selectAllInputProps` (which wires the DOM `indeterminate` property via ref).
 
 ### 7. URL / external state binding
-Use `useTableBinding(def, adapter, { input, onWrite })` and pass `{ bind }` into `useTable(def, { bind })`. Keep the bound feature set constant for the lifetime of the table (`bind:owner`).
+Use `useTableBinding(def, adapter, { input, onWrite })` and pass `{ bind }` into `useTable(def, { bind })`. If the adapter takes `extra`, add it to the options, and both `parse` and `serialize` get it. Keep the bound feature set constant for the lifetime of the table (`bind:owner`).
