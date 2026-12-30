@@ -64,16 +64,30 @@ Cell components take one prop, `cell`, and read it without destructuring:
 and only to cells and headers. For a custom feature, read its state in the cell with
 `createRowState` or `createCellState`.
 
-Commands that take no arguments, such as `pager.next`,
+Commands that take no arguments, such as `pager.next`, `all.toggle`,
 `table.selection.clear` and `props.cell.toggleSelected`, can go straight into
-`onClick` or `onChange`. Wrap the others in a function:
+`onClick` or `onChange`. `pager.setPage`,
+`pager.setPageSize` and `pager.setCursor` take an argument, so wrap them in a
+function, as in `onClick={() => pager.setPage(0)}`.
 
-- `createSelectAll` returns an accessor, so call it inside the handler. With
-  `const all = createSelectAll(table, () => view().rows)`, write
-  `onChange={() => all().toggle()}`. Solid warns in development about
-  `onChange={all().toggle}`, which reads the accessor outside the handler.
-- `pager.setPage`, `pager.setPageSize` and `pager.setCursor` take an argument,
-  as in `onClick={() => pager.setPage(0)}`.
+`createSelectAll` and `createSelection` return objects of getters, as
+`createPagination` does:
+
+```tsx
+const all = createSelectAll(table, () => view().rows);
+const summary = createSelection(table, view);
+
+<input type="checkbox" checked={all.checked} onChange={all.toggle} />
+<span>{summary.count} selected</span>
+```
+
+Read the values without destructuring them, which would read them once.
+
+Before 0.2.0 both returned accessors. `all().checked` and `summary().count`
+still work, but the call is deprecated and a later minor release removes it. To
+migrate, drop the `()` and pass `all.toggle` to `onChange` directly. An
+accessor of your own that wraps one, such as `() => summary().count`, becomes
+`() => summary.count`.
 
 `defineCell` returns the same component, and its parts apply in every column
 that uses it. A second call on that component replaces the parts everywhere.

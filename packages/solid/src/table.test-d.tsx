@@ -56,6 +56,7 @@ import {
   type SelectionCellApi,
   type SelectionHeaderApi,
   type SelectionSummary,
+  type WithDeprecatedCall,
   type RequestOf,
   type RowOf,
   type SortDir,
@@ -137,9 +138,19 @@ describe("table primitives", () => {
     expectTypeOf(pager.pageNumber).toEqualTypeOf<number>();
     expectTypeOf(pager.pageCount).toEqualTypeOf<number>();
     const all = createSelectAll(table, () => view().rows, { scope: "matching" });
-    expectTypeOf(all).toEqualTypeOf<Accessor<SelectAllControls>>();
-    expectTypeOf(all().toggle).toEqualTypeOf<() => void>();
-    expectTypeOf(createSelection(table, view)).toEqualTypeOf<Accessor<SelectionSummary>>();
+    expectTypeOf(all).toEqualTypeOf<WithDeprecatedCall<SelectAllControls>>();
+    expectTypeOf(all).toExtend<SelectAllControls>();
+    expectTypeOf(all.checked).toEqualTypeOf<boolean>();
+    expectTypeOf(all.toggle).toEqualTypeOf<() => void>();
+    const summary = createSelection(table, view);
+    expectTypeOf(summary).toEqualTypeOf<WithDeprecatedCall<SelectionSummary>>();
+    expectTypeOf(summary).toExtend<SelectionSummary>();
+    expectTypeOf(summary.count).toEqualTypeOf<number | undefined>();
+    // @ts-expect-error The summary's members are read-only.
+    summary.count = 1;
+    // Code typed for the accessors of 0.1 still compiles.
+    expectTypeOf(all).toExtend<Accessor<SelectAllControls>>();
+    expectTypeOf(summary).toExtend<Accessor<SelectionSummary>>();
     const plain = createTable(defineTable<User>()({ getRowId: (user) => user.id, columns: (col) => [col.key("name")] }));
     // @ts-expect-error A pager needs pagination.
     createPagination(plain, view);

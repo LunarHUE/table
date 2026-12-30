@@ -42,7 +42,7 @@ export function UrlStatePage(props: PageProps) {
         <label>
           Search <input value={filters().q} onInput={(event) => table.filtering.set("q", event.currentTarget.value)} />
         </label>
-        <span data-testid="selected">{selectedText(summary().count)}</span>
+        <span data-testid="selected">{selectedText(summary.count)}</span>
       </div>
       <table data-testid={testIds.table}>
         <thead>

@@ -493,7 +493,7 @@ export function GeneralExample(props: ViewProps) {
   let selectPage: HTMLInputElement | undefined;
   // `indeterminate` is a DOM property with no attribute, so an effect sets it.
   createEffect(
-    () => page().indeterminate,
+    () => page.indeterminate,
     (indeterminate) => {
       if (selectPage) selectPage.indeterminate = indeterminate;
     },
@@ -506,19 +506,19 @@ export function GeneralExample(props: ViewProps) {
     <InvoiceActionsContext value={actions}>
       <section class="card">
         <Toolbar table={table} />
-        <Show when={summary().count !== 0}>
+        <Show when={summary.count !== 0}>
           <div class="bulk-bar" role="status">
             <span>
-              {summary().target.kind === "all"
-                ? `All ${String(view().matchingCount)} matching invoices${summary().except.length > 0 ? ` except ${String(summary().except.length)}` : ""}`
-                : `${String(summary().count)} selected`}
+              {summary.target.kind === "all"
+                ? `All ${String(view().matchingCount)} matching invoices${summary.except.length > 0 ? ` except ${String(summary.except.length)}` : ""}`
+                : `${String(summary.count)} selected`}
             </span>
-            <Show when={summary().target.kind === "ids" && page().checked && view().matchingCount > (summary().count ?? 0)}>
+            <Show when={summary.target.kind === "ids" && page.checked && view().matchingCount > (summary.count ?? 0)}>
               <button type="button" class="link" onClick={() => table.selection.selectAllMatching()}>
                 Select all {view().matchingCount} matching
               </button>
             </Show>
-            <code class="muted">{JSON.stringify(summary().target)}</code>
+            <code class="muted">{JSON.stringify(summary.target)}</code>
             <span class="spacer" />
             <button type="button" class="danger" onClick={deleteSelected}>
               Delete selected
@@ -541,9 +541,9 @@ export function GeneralExample(props: ViewProps) {
                         }}
                         type="checkbox"
                         aria-label="Select page"
-                        aria-checked={page().indeterminate ? "mixed" : page().checked ? "true" : "false"}
-                        checked={page().checked}
-                        onChange={() => page().toggle()}
+                        aria-checked={page.indeterminate ? "mixed" : page.checked ? "true" : "false"}
+                        checked={page.checked}
+                        onChange={page.toggle}
                       />
                     </th>
                     <For each={group().headers} keyed={(header) => header.id}>
