@@ -187,5 +187,5 @@ function SelectionCount(props: {
   readonly view: () => TableRowsView<unknown>;
 }) {
   const summary = createSelection(props.table, props.view);
-  return <output>{summary().count}</output>;
+  return <output>{summary.count}</output>;
 }

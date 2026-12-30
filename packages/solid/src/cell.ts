@@ -220,9 +220,8 @@ function headerApi(props: HeaderProps<unknown>, selectionPart: AnyFeaturePart | 
       if (!isSelectionTable(table)) return undefined;
       return createSelectAll(table, () => props.rows ?? noRows, options);
     });
-    const all = () => current()?.();
-    getters(api, { checked: () => all()?.checked ?? false, indeterminate: () => all()?.indeterminate ?? false });
-    Object.defineProperty(api, "toggle", { enumerable: true, value: () => untrack(all)?.toggle() });
+    getters(api, { checked: () => current()?.checked ?? false, indeterminate: () => current()?.indeterminate ?? false });
+    Object.defineProperty(api, "toggle", { enumerable: true, value: () => untrack(current)?.toggle() });
   }
   // The getters above define every member of `HeaderApi`.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion

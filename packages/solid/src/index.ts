@@ -45,6 +45,7 @@ export {
   type SelectAllOptions,
   type SelectionTable,
   type SortingTable,
+  type WithDeprecatedCall,
 } from "./controls.js";
 export {
   Cell,

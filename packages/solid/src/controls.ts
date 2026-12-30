@@ -154,7 +154,30 @@ export function createCursorPagination(table: PaginationTable, cursors: Accessor
   return controls as CursorPaginationControls;
 }
 
-/** What `createSelectAll` gives: the checkbox's state, and the command that flips it. */
+/**
+ * `T`'s members, plus the call form that `createSelectAll` and
+ * `createSelection` had before 0.2.0.
+ */
+export type WithDeprecatedCall<T> = T & {
+  /**
+   * Reads every member at once.
+   *
+   * @deprecated Read the members directly, as in `all.checked`, not
+   * `all().checked`. A later minor release removes the call.
+   */
+  (): T;
+};
+
+/** An object whose `keys` are getters over `read`, and which still answers the deprecated call. */
+function gettersWithCall<T extends object>(read: Accessor<T>, keys: readonly (keyof T)[]): WithDeprecatedCall<T> {
+  const controls = () => read();
+  for (const key of keys) Object.defineProperty(controls, key, { enumerable: true, get: () => read()[key] });
+  // The callers list every member of `T` that they don't add themselves.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  return controls as WithDeprecatedCall<T>;
+}
+
+/** What `createSelectAll` returns: the checkbox's state as getters, and the command that flips it. */
 export interface SelectAllControls extends SelectAllState {
   /**
    * Selects every row in scope, or deselects them when all are selected. In
@@ -176,13 +199,20 @@ export interface SelectAllOptions {
   readonly totalCount?: Accessor<number | undefined>;
 }
 
+const selectAllKeys = ["checked", "indeterminate"] as const;
+
 const idsOf = (rows: readonly Row<unknown>[]): readonly string[] => rows.filter((row) => row.kind === "data").map((row) => row.id);
 
 /**
- * A select-all checkbox over `rows`, as an accessor. `toggle` is the same
- * function every time, and reads the selection when it's called. In
+ * A select-all checkbox over `rows`. `checked` and `indeterminate` are
+ * getters over one memo, so reading `all.checked` in JSX follows it, and
+ * destructuring it reads it once. `toggle` never changes and reads the
+ * selection when it's called, so `onChange={all.toggle}` works. In
  * `"matching"` scope it selects every matching row, loaded or not, and
  * clears the selection when that is what's selected.
+ *
+ * The call form from before 0.2.0, `all().checked`, still works but is
+ * deprecated.
  *
  * Rows that `selection({ canSelect })` turns down count for nothing here. In
  * `"matching"` scope, pass `view().rows` itself, not a copy, so that the
@@ -193,7 +223,7 @@ export function createSelectAll(
   table: SelectionTable,
   rows: Accessor<readonly Row<unknown>[]>,
   options?: SelectAllOptions,
-): Accessor<SelectAllControls> {
+): WithDeprecatedCall<SelectAllControls> {
   const api = table.selection;
   // The table has selection, whose state is `SelectionState`.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
@@ -206,26 +236,38 @@ export function createSelectAll(
     const current = storeOf(table).getFeatureState("selection") as SelectionState;
     untrack(() => toggleSelectAll(api, current, rows(), scope(), options?.totalCount?.()));
   };
-  return derived(() => ({ ...state(), toggle }));
+  const controls = gettersWithCall<SelectAllControls>(
+    derived(() => ({ ...state(), toggle })),
+    selectAllKeys,
+  );
+  // A plain member, not a getter: `onChange={all.toggle}` reads it in the component body, where reading a memo warns.
+  return Object.defineProperty(controls, "toggle", { enumerable: true, value: toggle });
 }
 
+const summaryKeys = ["count", "visibleCount", "ids", "except", "target"] as const;
+
 /**
- * What a selection bar shows for `view`, as an accessor: counts, ids, and the
- * target to send a bulk action. In "all matching" mode `count` is undefined
+ * What a selection bar shows for `view`: counts, ids, and the target to send
+ * a bulk action. Each is a getter over one memo, so reading `summary.count`
+ * in JSX follows it, and destructuring it reads it once. In "all matching" mode `count` is undefined
  * while a `remotePagination()` table has no `totalCount` from the app. Rows
  * that `selection({ canSelect })` turns down are left out, as far as the
  * browser has them. The server must check the rows on pages not loaded.
+ *
+ * The call form from before 0.2.0, `summary().count`, still works but is
+ * deprecated.
  */
-export function createSelection(table: SelectionTable, view: Accessor<TableRowsView<unknown>>): Accessor<SelectionSummary> {
+export function createSelection(table: SelectionTable, view: Accessor<TableRowsView<unknown>>): WithDeprecatedCall<SelectionSummary> {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   const selection = createFeatureState(table, "selection") as Accessor<SelectionState>;
-  return derived(() => {
+  const summary = derived(() => {
     const current = view();
     // The fallback total is the loaded page, and the target covers rows past it.
     const totalCount = current.isTotalKnown === false ? undefined : current.totalCount;
     const unselectable = unselectableRowIds(table.selection, current.rows);
     return computeSelectionSummary(selection(), idsOf(current.rows), totalCount, current.matchingRowIds, unselectable);
   });
+  return gettersWithCall(summary, summaryKeys);
 }
 
 /** What `createColumnSort` returns: how the column is sorted, as getters, and the command that sorts by it. */

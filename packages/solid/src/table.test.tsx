@@ -326,11 +326,11 @@ describe("primitives", () => {
       const view = createTableRows(table, () => people);
       return createSelectAll(table, () => view().rows, { scope: "matching" });
     });
-    all().toggle();
+    all.toggle();
     flush();
     expect(table.getFeatureState("selection")).toEqual({ mode: "all", except: [] });
-    expect(all().checked).toBe(true);
-    all().toggle();
+    expect(all.checked).toBe(true);
+    all.toggle();
     flush();
     expect(isSelected("u1")(table.getFeatureState("selection"))).toBe(false);
   });
@@ -345,18 +345,18 @@ describe("primitives", () => {
       return createSelectAll(table, () => view().rows, { scope });
     });
     const none = { mode: "ids", ids: [] };
-    const { toggle } = all();
+    const { toggle } = all;
     toggle();
     toggle();
     expect(table.getFeatureState("selection")).toEqual(none);
     toggle();
     flush();
-    expect(all().checked).toBe(true);
+    expect(all.checked).toBe(true);
     table.selection.clear();
     toggle();
     expect(table.getFeatureState("selection")).toEqual(selected);
     flush();
-    expect(all().checked).toBe(true);
+    expect(all.checked).toBe(true);
   });
 
   it("clears an all-matching selection while no rows show", () => {
@@ -366,14 +366,14 @@ describe("primitives", () => {
       const view = createTableRows(table, data);
       return createSelectAll(table, () => view().rows, { scope: "matching" });
     });
-    all().toggle();
+    all.toggle();
     setData([]);
     flush();
-    expect(all()).toMatchObject({ checked: true, indeterminate: false });
-    all().toggle();
+    expect(Object.assign({}, all)).toMatchObject({ checked: true, indeterminate: false });
+    all.toggle();
     flush();
     expect(table.getFeatureState("selection")).toEqual({ mode: "ids", ids: [] });
-    expect(all().checked).toBe(false);
+    expect(all.checked).toBe(false);
   });
 
   it("turns a matching select-all off once every matching row is deselected", async () => {
@@ -401,19 +401,19 @@ describe("primitives", () => {
     const box = get(host, "input.select-all", HTMLInputElement);
     box.click();
     await settle();
-    expect(all()).toMatchObject({ checked: true, indeterminate: false });
+    expect(Object.assign({}, all)).toMatchObject({ checked: true, indeterminate: false });
     expect(box.checked).toBe(true);
 
     people.forEach((user) => table.selection.toggle(user.id));
     await settle();
-    expect(all()).toMatchObject({ checked: false, indeterminate: false });
+    expect(Object.assign({}, all)).toMatchObject({ checked: false, indeterminate: false });
     expect(box.checked).toBe(false);
     expect(box.dataset["indeterminate"]).toBe("false");
 
     // More rows match now, and none of the new ones is deselected.
     setTotal(people.length + 1);
     await settle();
-    expect(all()).toMatchObject({ checked: false, indeterminate: true });
+    expect(Object.assign({}, all)).toMatchObject({ checked: false, indeterminate: true });
     expect(box.dataset["indeterminate"]).toBe("true");
   });
 
@@ -424,12 +424,12 @@ describe("primitives", () => {
       const view = createTableRows(table, () => people);
       return createSelectAll(table, () => view().rows);
     });
-    all().toggle();
+    all.toggle();
     flush();
     expect(table.getFeatureState("selection")).toEqual({ mode: "ids", ids: [] });
     table.selection.toggle("u1");
     flush();
-    all().toggle();
+    all.toggle();
     flush();
     expect(table.getFeatureState("selection")).toEqual({ mode: "ids", ids: ["u1"] });
   });
@@ -441,10 +441,10 @@ describe("primitives", () => {
       const view = createTableRows(table, () => people.slice(0, 1));
       return createSelectAll(table, () => view().rows);
     });
-    all().toggle();
+    all.toggle();
     flush();
-    expect(all().checked).toBe(true);
-    all().toggle();
+    expect(all.checked).toBe(true);
+    all.toggle();
     flush();
     expect(table.getFeatureState("selection")).toEqual({ mode: "ids", ids: [] });
   });
@@ -1178,20 +1178,20 @@ describe("createSelection with every matching row selected", () => {
     });
     table.selection.toggle("u1");
     flush();
-    expect(summary().count).toBe(1);
+    expect(summary.count).toBe(1);
     table.selection.selectAllMatching();
     flush();
-    expect(summary()).toMatchObject({ count: undefined, visibleCount: 2, target: { kind: "all", except: [] } });
+    expect(Object.assign({}, summary)).toMatchObject({ count: undefined, visibleCount: 2, target: { kind: "all", except: [] } });
     table.selection.toggle("u1");
     flush();
-    expect(summary()).toMatchObject({ count: undefined, visibleCount: 1, except: ["u1"] });
+    expect(Object.assign({}, summary)).toMatchObject({ count: undefined, visibleCount: 1, except: ["u1"] });
     // A total equal to the loaded page is still a real total.
     setTotal(2);
     flush();
-    expect(summary().count).toBe(1);
+    expect(summary.count).toBe(1);
     setTotal(500);
     flush();
-    expect(summary().count).toBe(499);
+    expect(summary.count).toBe(499);
   });
 
   it("counts the rows on a client pagination table", () => {
@@ -1204,7 +1204,7 @@ describe("createSelection with every matching row selected", () => {
     const summary = createRoot(() => createSelection(table, createTableRows(table, () => people)));
     table.selection.selectAllMatching();
     flush();
-    expect(summary()).toMatchObject({ count: 5, visibleCount: 2 });
+    expect(Object.assign({}, summary)).toMatchObject({ count: 5, visibleCount: 2 });
   });
 });
 
@@ -1216,10 +1216,10 @@ describe("createSelection when the data changes", () => {
     table.selection.selectAllMatching();
     table.selection.toggle("u5");
     flush();
-    expect(summary()).toMatchObject({ count: 4, visibleCount: 2 });
+    expect(Object.assign({}, summary)).toMatchObject({ count: 4, visibleCount: 2 });
     setData(people.slice(0, 4));
     flush();
-    expect(summary()).toMatchObject({ count: 4, visibleCount: 2 });
+    expect(Object.assign({}, summary)).toMatchObject({ count: 4, visibleCount: 2 });
   });
 
   it("counts every row on a remote page after an excluded row is deleted", () => {
@@ -1236,7 +1236,7 @@ describe("createSelection when the data changes", () => {
     flush();
     setData(people.slice(0, 2));
     flush();
-    expect(summary()).toMatchObject({ count: 2, visibleCount: 2 });
+    expect(Object.assign({}, summary)).toMatchObject({ count: 2, visibleCount: 2 });
   });
 });
 
@@ -1396,8 +1396,14 @@ describe("an external binding that reads a signal", () => {
     createVisibleColumns: (table) => createVisibleColumns(table),
     createAllColumns: (table) => createAllColumns(table),
     createIsFiltered: (table) => createIsFiltered(table),
-    createSelectAll: (table) => createSelectAll(table, () => []),
-    createSelection: (table) => createSelection(table, () => table.computeRows([])),
+    createSelectAll: (table) => {
+      const all = createSelectAll(table, () => []);
+      return () => all.checked;
+    },
+    createSelection: (table) => {
+      const summary = createSelection(table, () => table.computeRows([]));
+      return () => summary.count;
+    },
     createPagination: (table) => {
       const pager = createPagination(table, () => table.computeRows([]));
       return () => pager.pageIndex;
@@ -1529,16 +1535,16 @@ describe("selection with canSelect", () => {
       const view = createTableRows(made, data);
       return { table: made, all: createSelectAll(made, () => view().rows, { scope: "matching" }), summary: createSelection(made, view) };
     });
-    all().toggle();
+    all.toggle();
     flush();
-    expect(all()).toMatchObject({ checked: true, indeterminate: false });
-    expect(summary()).toMatchObject({ count: 2, visibleCount: 1, target: { kind: "all", except: ["b", "d"] } });
+    expect(Object.assign({}, all)).toMatchObject({ checked: true, indeterminate: false });
+    expect(Object.assign({}, summary)).toMatchObject({ count: 2, visibleCount: 1, target: { kind: "all", except: ["b", "d"] } });
     // The row that locks is on the second page.
     setData(start.map((row) => (row.id === "c" ? { ...row, locked: true } : row)));
     flush();
-    expect(all().checked).toBe(true);
-    expect(summary()).toMatchObject({ count: 1, except: ["b", "c", "d"] });
-    all().toggle();
+    expect(all.checked).toBe(true);
+    expect(Object.assign({}, summary)).toMatchObject({ count: 1, except: ["b", "c", "d"] });
+    all.toggle();
     flush();
     expect(table.getFeatureState("selection")).toEqual({ mode: "ids", ids: [] });
   });
