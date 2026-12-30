@@ -262,6 +262,11 @@ const feature = /* @__PURE__ */ defineFeature({ name: "selection", state: stateS
  * write that changes which rows match clears the selection as
  * `resetOnRowsChange` says. A write that only sorts them keeps it.
  *
+ * Taking a row out of `data` doesn't deselect it. Its id stays in the state,
+ * and in the summary's `count` and `target`, and the row is selected again if
+ * it comes back. After deleting rows, call `table.selection.retain` with the
+ * ids that still exist, or `clear`.
+ *
  * To keep some rows from being selected, name the row type and give
  * `canSelect`: `selection<Asset>({ canSelect: (asset) => !asset.locked })`.
  * Nothing checks that the table's rows are of that type.
