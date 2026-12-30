@@ -1,5 +1,6 @@
-import { defineFeature, part, type FeatureApiContext, type FeaturePart, type FeatureStateSeam } from "../feature.js";
+import { defineFeature, defineGenericFeature, part, type FeatureApiContext, type FeaturePart, type FeatureStateSeam } from "../feature.js";
 import { fieldsOf, warnMalformed } from "../malformed.js";
+import { unselectableMatches, type Row } from "../row-pipeline.js";
 
 // Selection is client state only: it never runs the row pipeline and never
 // goes in the server request. It is keyed by row, so toggling a row wakes the
@@ -33,8 +34,8 @@ export type SelectionTarget =
   | { readonly kind: "ids"; readonly ids: readonly string[] }
   | { readonly kind: "all"; readonly except: readonly string[] };
 
-/** What `selection` takes. */
-export interface SelectionOptions {
+/** What `selection` takes. `TRow` is the table's row type, for `canSelect`. */
+export interface SelectionOptions<TRow = unknown> {
   /** Defaults to `"multi"`. */
   readonly mode?: SelectionMode;
   /**
@@ -42,11 +43,30 @@ export interface SelectionOptions {
    * clears it. Defaults to `"all-only"`.
    */
   readonly resetOnRowsChange?: SelectionResetPolicy;
+  /**
+   * Whether a row can be selected: `(asset) => !asset.locked`. Defaults to
+   * every row. A row it turns down has `cell.canSelect` false and never
+   * reads as selected there, and select-all checkboxes and the selection
+   * summary leave it out. It must depend on the row alone, since the table
+   * keeps its answers until the row changes.
+   *
+   * It runs only on rows the browser has. On a remote table, "all matching"
+   * still covers rows on pages not loaded, so the server must apply the same
+   * rule to a bulk action. It is not a security check.
+   */
+  // A method, so its parameter compares both ways and options for any row fit the feature.
+  canSelect?(this: void, row: TRow): boolean;
 }
 
 /** The selection commands, under `table.selection`. */
 export interface SelectionApi {
   readonly mode: SelectionMode;
+  /**
+   * Whether the `canSelect` option allows a row, given its data:
+   * `table.selection.canSelect(row.original)`. True without the option. The
+   * commands below take ids, not rows, so they don't check it.
+   */
+  canSelect(this: void, row: unknown): boolean;
   /** Selects the row, or deselects it when it's selected. In single mode, selecting a row deselects the one before. */
   toggle(this: void, rowId: string): void;
   /** Selects or deselects the rows. In single mode, selecting keeps only the last id. */
@@ -67,7 +87,11 @@ export interface SelectionApi {
 
 /** What a selectable column's cell gets from its adapter. */
 export interface SelectionCellApi {
+  /** False when `selection({ canSelect })` turns the row down. Disable the checkbox then. */
+  readonly canSelect: boolean;
+  /** Whether the row is selected. Always false when `canSelect` is. */
   readonly selected: boolean;
+  /** Selects or deselects the row. Does nothing when `canSelect` is false. */
   readonly toggleSelected: () => void;
 }
 
@@ -190,11 +214,12 @@ const stateSeam: FeatureStateSeam<SelectionState, Options, boolean> = {
   },
 };
 
-const api = (ctx: FeatureApiContext<"selection", SelectionState, Options>): SelectionApi => {
+const makeApi = (ctx: FeatureApiContext<"selection", SelectionState, Options>): SelectionApi => {
   const mode = ctx.options?.mode ?? "multi";
   const single = mode === "single";
   return {
     mode,
+    canSelect: (row) => ctx.options?.canSelect?.(row) ?? true,
     toggle: (rowId) =>
       ctx.setState((prev) => {
         const on = isRowSelected(prev, rowId);
@@ -228,14 +253,22 @@ const api = (ctx: FeatureApiContext<"selection", SelectionState, Options>): Sele
   };
 };
 
+const feature = /* @__PURE__ */ defineFeature({ name: "selection", state: stateSeam, api: makeApi });
+
 /**
  * Row selection, by id or as every matching row except some. Writes don't
  * run the row pipeline, and the feature adds nothing to the server request;
  * send `computeSelectionSummary(...).target` with a bulk action instead. A
  * write that changes which rows match clears the selection as
  * `resetOnRowsChange` says. A write that only sorts them keeps it.
+ *
+ * To keep some rows from being selected, name the row type and give
+ * `canSelect`: `selection<Asset>({ canSelect: (asset) => !asset.locked })`.
+ * Nothing checks that the table's rows are of that type.
  */
-export const selection = /* @__PURE__ */ defineFeature({ name: "selection", state: stateSeam, api });
+export const selection = /* @__PURE__ */ defineGenericFeature("selection", <TRow = unknown>(options?: SelectionOptions<TRow>) =>
+  feature(options),
+);
 
 /**
  * A selection checkbox for a column: `defineColumn("select", { parts:
@@ -260,23 +293,33 @@ export interface SelectAllState {
  * other selection exists, whatever is in `visibleRowIds`. Pass `totalCount`,
  * how many rows match in all, so that deselecting every one of them reads as
  * off. Without it, "all matching" with exceptions is always indeterminate.
+ *
+ * `blockedRowIds` are the rows `canSelect` turns down, from
+ * `unselectableRowIds()`. They count as not selected, and as no exception to
+ * "all matching". For `"page"`, leave them out of `visibleRowIds`.
  */
 export function computeSelectAllState(
   state: SelectionState,
   visibleRowIds: readonly string[],
   scope: SelectionScope = "page",
   totalCount?: number,
+  blockedRowIds: readonly string[] = none,
 ): SelectAllState {
+  const current = setMany(state, blockedRowIds, false);
   if (scope === "matching") {
-    if (state.mode === "ids") return { checked: false, indeterminate: state.ids.length > 0 };
+    if (current.mode === "ids") return { checked: false, indeterminate: current.ids.length > 0 };
     // Ignores `visibleRowIds` for `checked`: it is empty while a page loads, and a
     // checkbox that then read as unchecked could not clear the selection.
     // Exceptions can outlive their rows, so enough of them to cover the total
     // proves nothing while a shown row is selected.
-    const noneLeft = totalCount !== undefined && state.except.length >= totalCount && countSelected(state, visibleRowIds) === 0;
-    return { checked: state.except.length === 0, indeterminate: state.except.length > 0 && !noneLeft };
+    const noneLeft = totalCount !== undefined && current.except.length >= totalCount && countSelected(current, visibleRowIds) === 0;
+    const blocked = new Set(blockedRowIds);
+    const hasExceptions = current.except.some((id) => !blocked.has(id));
+    // With every matching row turned down, nothing is selected.
+    const nothingSelectable = noneLeft && blocked.size > 0;
+    return { checked: !hasExceptions && !nothingSelectable, indeterminate: hasExceptions && !noneLeft };
   }
-  const count = countSelected(state, visibleRowIds);
+  const count = countSelected(current, visibleRowIds);
   const checked = count > 0 && count === visibleRowIds.length;
   return { checked, indeterminate: count > 0 && !checked };
 }
@@ -317,22 +360,90 @@ const countAllExcept = (state: SelectionState, rowIds: readonly string[], totalC
  * exception missing from them counts as a match on a page not loaded, so
  * `count` can be low until the app drops exceptions the server deleted, with
  * `table.selection.retain`.
+ *
+ * `blockedRowIds` are the rows `canSelect` turns down, from
+ * `unselectableRowIds()`. They come off the selection, so they are out of
+ * the counts and `ids`, and in `except`. `target` still can't name rows on
+ * pages a remote table hasn't loaded, so the server must check those.
  */
 export function computeSelectionSummary(
   state: SelectionState,
   visibleRowIds: readonly string[],
   totalCount?: number,
   matchingRowIds: readonly string[] = visibleRowIds,
+  blockedRowIds: readonly string[] = none,
 ): SelectionSummary {
-  const visibleCount = countSelected(state, visibleRowIds);
-  if (state.mode === "ids") {
-    return { count: state.ids.length, visibleCount, ids: state.ids, except: none, target: { kind: "ids", ids: state.ids } };
+  const current = setMany(state, blockedRowIds, false);
+  const visibleCount = countSelected(current, visibleRowIds);
+  if (current.mode === "ids") {
+    return { count: current.ids.length, visibleCount, ids: current.ids, except: none, target: { kind: "ids", ids: current.ids } };
   }
   return {
-    count: totalCount === undefined ? undefined : countAllExcept(state, matchingRowIds, totalCount),
+    count: totalCount === undefined ? undefined : countAllExcept(current, matchingRowIds, totalCount),
     visibleCount,
     ids: none,
-    except: state.except,
-    target: { kind: "all", except: state.except },
+    except: current.except,
+    target: { kind: "all", except: current.except },
   };
+}
+
+/** The ids of the data rows in `rows` that `canSelect` allows, or those it turns down. */
+const idsWhere = (api: SelectionApi, rows: readonly Row<unknown>[], allowed: boolean): readonly string[] =>
+  rows.filter((row) => row.kind === "data" && api.canSelect(row.original) === allowed).map((row) => row.id);
+
+/**
+ * The ids of the rows `canSelect` turns down. For `view.rows` as the table
+ * made it, they cover every matching row the browser has, on any page. For
+ * any other list, such as a filtered copy, they cover the rows in it.
+ */
+export function unselectableRowIds(api: SelectionApi, rows: readonly Row<unknown>[]): readonly string[] {
+  return unselectableMatches.get(rows)?.ids ?? idsWhere(api, rows, false);
+}
+
+/** How many rows match: `totalCount`, or the table's own count when it has `canSelect` and every matching row. */
+const totalOf = (rows: readonly Row<unknown>[], totalCount: number | undefined) => totalCount ?? unselectableMatches.get(rows)?.totalCount;
+
+/**
+ * A select-all checkbox over `rows`, a view's rows, as the adapters show it:
+ * `computeSelectAllState` without the rows `canSelect` turns down.
+ */
+export function selectAllStateOf(
+  api: SelectionApi,
+  state: SelectionState,
+  rows: readonly Row<unknown>[],
+  scope: SelectionScope,
+  totalCount?: number,
+): SelectAllState {
+  return computeSelectAllState(state, idsWhere(api, rows, true), scope, totalOf(rows, totalCount), unselectableRowIds(api, rows));
+}
+
+/**
+ * Flips the select-all checkbox `selectAllStateOf` describes. Pass the
+ * store's current state, which has the writes made earlier in the same
+ * handler. Does nothing when `canSelect` turns down every row in scope.
+ */
+export function toggleSelectAll(
+  api: SelectionApi,
+  state: SelectionState,
+  rows: readonly Row<unknown>[],
+  scope: SelectionScope,
+  totalCount?: number,
+): void {
+  const { checked } = selectAllStateOf(api, state, rows, scope, totalCount);
+  if (scope === "page") {
+    const ids = idsWhere(api, rows, true);
+    // Single mode would keep only the last id, replacing the user's row and never reaching `checked`.
+    if (!checked && api.mode === "single" && ids.length > 1) return;
+    api.set(ids, !checked);
+    return;
+  }
+  if (checked) {
+    api.clear();
+    return;
+  }
+  const blocked = unselectableRowIds(api, rows).length;
+  if (blocked > 0 && blocked >= (totalOf(rows, totalCount) ?? Infinity)) return;
+  // The state keeps "all matching" as it is. Writing the turned-down rows as
+  // exceptions would read as deselected rows once another page loads.
+  api.selectAllMatching();
 }

@@ -1,13 +1,15 @@
 import {
   computeCursorMeta,
   computePaginationMeta,
-  computeSelectAllState,
   computeSelectionSummary,
   cursorHistoryKey,
   isFiltered,
   rowStagesOf,
+  selectAllStateOf,
   stepCursor,
   stepPage,
+  toggleSelectAll,
+  unselectableRowIds,
   type CursorPaginationMeta,
   type PageCursors,
   type PaginationApi,
@@ -154,13 +156,18 @@ const dataIds = (rows: readonly Row<unknown>[]): readonly string[] => rows.filte
 /** The selection source when `enabled`, and `noSource` otherwise. */
 const selectionSource = (store: Store, enabled: boolean): Source<unknown> => (enabled ? featureSource(store, "selection") : noSource);
 
+/** The checkbox of a table without selection. */
+const off: SelectAllState = Object.freeze({ checked: false, indeterminate: false });
+
 /** What `useSelectAll` returns. */
 export interface SelectAllControls extends SelectAllState {
   /**
    * In `"page"` scope, selects every data row in `rows`, or deselects them
-   * when all are selected. In `"matching"` scope, selects every matching row,
-   * or clears the selection when all are selected. In single mode, does
-   * nothing unless `"page"` scope has exactly one data row. Ignores its arguments.
+   * when all are selected. Rows `canSelect` turns down are skipped. In
+   * `"matching"` scope, selects every matching row, or clears the selection
+   * when all are selected. In single mode, does
+   * nothing unless `"page"` scope has exactly one row that can be selected.
+   * Ignores its arguments.
    */
   readonly toggle: () => void;
 }
@@ -194,24 +201,23 @@ export function useSelectAllOf(
 ): SelectAllControls {
   const state = selectionOf(useSource(selectionSource(store, api !== undefined)));
   return useMemo(() => {
-    const ids = dataIds(rows);
-    const { checked, indeterminate } = computeSelectAllState(state, ids, scope, totalCount);
+    const { checked, indeterminate } = api ? selectAllStateOf(api, state, rows, scope, totalCount) : off;
     const toggle = () => {
       if (!api) return;
       // `state` is from the last render, so ask the store, which has the writes made earlier in the same handler.
-      const current = computeSelectAllState(selectionOf(store.getFeatureState("selection")), ids, scope, totalCount);
-      if (scope === "page") {
-        // Single mode would keep only the last id, replacing the user's row and never reaching `checked`.
-        if (!current.checked && api.mode === "single" && ids.length > 1) return;
-        api.set(ids, !current.checked);
-      } else if (current.checked) api.clear();
-      else api.selectAllMatching();
+      toggleSelectAll(api, selectionOf(store.getFeatureState("selection")), rows, scope, totalCount);
     };
     return { checked, indeterminate, toggle };
   }, [store, state, rows, scope, totalCount, api]);
 }
 
-/** The select-all checkbox over `rows`, the rows a view shows. */
+/**
+ * The select-all checkbox over `rows`, the rows a view shows. Rows that
+ * `selection({ canSelect })` turns down count for nothing here. In
+ * `"matching"` scope, pass `view.rows` itself, not a copy, so that the
+ * checkbox knows about those on other pages. A remote table knows only the
+ * rows it has loaded, so the server must check the rest.
+ */
 export function useSelectAll(table: SelectableTable, rows: readonly Row<unknown>[], options?: SelectAllOptions): SelectAllControls {
   return useSelectAllOf(storeOf(table), table.selection, rows, options?.scope ?? "page", options?.totalCount);
 }
@@ -227,14 +233,20 @@ export interface SelectionView extends CountsView {
  * What a selection bar shows and a bulk action sends: how many rows are
  * selected in all and on screen, and the target to send. In "all matching"
  * mode the count comes from `view.totalCount`, and is undefined while a
- * `remotePagination()` table has no `totalCount` from the app.
+ * `remotePagination()` table has no `totalCount` from the app. Rows that
+ * `selection({ canSelect })` turns down are left out, as far as the browser
+ * has them. The server must check the rows on pages not loaded.
  */
 export function useSelection(table: SelectableTable, view: SelectionView): SelectionSummary {
   const state = selectionOf(useSource(featureSource(storeOf(table), "selection")));
   const { rows, matchingRowIds } = view;
   // The fallback total is the loaded page, and the target covers rows past it.
   const totalCount = view.isTotalKnown === false ? undefined : view.totalCount;
-  return useMemo(() => computeSelectionSummary(state, dataIds(rows), totalCount, matchingRowIds), [state, rows, totalCount, matchingRowIds]);
+  const api = table.selection;
+  return useMemo(
+    () => computeSelectionSummary(state, dataIds(rows), totalCount, matchingRowIds, unselectableRowIds(api, rows)),
+    [state, rows, totalCount, matchingRowIds, api],
+  );
 }
 
 const startingFilters = new WeakMap<Store, unknown>();

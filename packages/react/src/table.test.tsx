@@ -1302,3 +1302,69 @@ describe("typed meta", () => {
     expect(screen.getByRole("button").textContent).toBe("Change");
   });
 });
+
+describe("selection with canSelect", () => {
+  interface Asset {
+    readonly id: string;
+    readonly locked: boolean;
+  }
+  interface LockCellProps {
+    readonly cell: CellApi<unknown, Asset, SelectionCellApi>;
+  }
+  function LockCell({ cell }: LockCellProps) {
+    return (
+      <button type="button" onClick={cell.toggleSelected}>
+        {`${cell.row.id} ${String(cell.canSelect)} ${String(cell.selected)}`}
+      </button>
+    );
+  }
+  const assetTable = defineTable<Asset>()({
+    getRowId: (row) => row.id,
+    columns: (col) => [col.custom("select", { parts: [selectable()], cell: LockCell, header: SelectAllHeader })],
+    features: [pagination({ sizes: [2] }), selection<Asset>({ canSelect: (row) => !row.locked })],
+  });
+  const start: readonly Asset[] = [
+    { id: "a", locked: false },
+    { id: "b", locked: true },
+    { id: "c", locked: false },
+    { id: "d", locked: true },
+  ];
+
+  it("gives cells canSelect, ignores toggles on blocked rows, and follows a row that locks", async () => {
+    const user = userEvent.setup();
+    const table = createTableStore(assetTable);
+    const { rerender } = render(<DataTable table={table} data={start} />);
+    expect(button("a true false")).toBeTruthy();
+    await user.click(button("b false false"));
+    expect(table.getFeatureState("selection")).toEqual({ mode: "ids", ids: [] });
+    const box = screen.getByRole<HTMLInputElement>("checkbox", { name: "select page" });
+    await user.click(box);
+    expect(table.getFeatureState("selection")).toEqual({ mode: "ids", ids: ["a"] });
+    expect(box.checked).toBe(true);
+    act(() => table.selection.selectAllMatching());
+    expect(button("b false false")).toBeTruthy();
+    rerender(<DataTable table={table} data={start.map((row) => ({ ...row, locked: !row.locked }))} />);
+    expect(button("a false false")).toBeTruthy();
+    expect(button("b true true")).toBeTruthy();
+  });
+
+  it("leaves blocked rows on every page out of a matching select-all and the summary", () => {
+    const table = createTableStore(assetTable);
+    const { result, rerender } = renderHook(
+      ({ data }) => {
+        const view = useTableRows(table, data);
+        return { all: useSelectAll(table, view.rows, { scope: "matching" }), summary: useSelection(table, view) };
+      },
+      { initialProps: { data: start } },
+    );
+    act(() => result.current.all.toggle());
+    expect(result.current.all).toMatchObject({ checked: true, indeterminate: false });
+    expect(result.current.summary).toMatchObject({ count: 2, visibleCount: 1, target: { kind: "all", except: ["b", "d"] } });
+    // The row that locks is on the second page.
+    rerender({ data: start.map((row) => (row.id === "c" ? { ...row, locked: true } : row)) });
+    expect(result.current.all.checked).toBe(true);
+    expect(result.current.summary).toMatchObject({ count: 1, except: ["b", "c", "d"] });
+    act(() => result.current.all.toggle());
+    expect(table.getFeatureState("selection")).toEqual({ mode: "ids", ids: [] });
+  });
+});

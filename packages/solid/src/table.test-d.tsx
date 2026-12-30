@@ -207,6 +207,7 @@ describe("table primitives", () => {
 
 const SelectCell = defineCell((props: { readonly cell: CellApi<unknown, unknown, SelectionCellApi> }): SolidElement => {
   expectTypeOf(props.cell.selected).toEqualTypeOf<boolean>();
+  expectTypeOf(props.cell.canSelect).toEqualTypeOf<boolean>();
   expectTypeOf(props.cell.toggleSelected).toEqualTypeOf<() => void>();
   return null;
 }, selectable());

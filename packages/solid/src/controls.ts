@@ -1,7 +1,6 @@
 import {
   computeCursorMeta,
   computePaginationMeta,
-  computeSelectAllState,
   computeSelectionSummary,
   createFilterDraft,
   cursorHistoryKey,
@@ -10,8 +9,11 @@ import {
   isFiltered,
   matchingFeatures,
   rowStagesOf,
+  selectAllStateOf,
   stepCursor,
   stepPage,
+  toggleSelectAll,
+  unselectableRowIds,
   type CursorPaginationMeta,
   type FilterDraftOptions,
   type FilterEdits,
@@ -156,7 +158,8 @@ export function createCursorPagination(table: PaginationTable, cursors: Accessor
 export interface SelectAllControls extends SelectAllState {
   /**
    * Selects every row in scope, or deselects them when all are selected. In
-   * single mode, does nothing unless `"page"` scope has exactly one data row.
+   * single mode, does nothing unless `"page"` scope has exactly one row that
+   * can be selected.
    */
   readonly toggle: () => void;
 }
@@ -180,6 +183,11 @@ const idsOf = (rows: readonly Row<unknown>[]): readonly string[] => rows.filter(
  * function every time, and reads the selection when it's called. In
  * `"matching"` scope it selects every matching row, loaded or not, and
  * clears the selection when that is what's selected.
+ *
+ * Rows that `selection({ canSelect })` turns down count for nothing here. In
+ * `"matching"` scope, pass `view().rows` itself, not a copy, so that the
+ * checkbox knows about those on other pages. A remote table knows only the
+ * rows it has loaded, so the server must check the rest.
  */
 export function createSelectAll(
   table: SelectionTable,
@@ -190,22 +198,13 @@ export function createSelectAll(
   // The table has selection, whose state is `SelectionState`.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   const selection = createFeatureState(table, "selection") as Accessor<SelectionState>;
-  const ids = derived(() => idsOf(rows()));
   const scope = () => options?.scope ?? "page";
-  const state = derived(() => computeSelectAllState(selection(), ids(), scope(), options?.totalCount?.()));
+  const state = derived(() => selectAllStateOf(api, selection(), rows(), scope(), options?.totalCount?.()));
   const toggle = () => {
-    const over = untrack(scope);
-    const rowIds = untrack(ids);
     // `state` lags until Solid flushes, so ask the store, which has the writes made earlier in the same handler.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     const current = storeOf(table).getFeatureState("selection") as SelectionState;
-    const { checked } = computeSelectAllState(current, rowIds, over, untrack(() => options?.totalCount?.()));
-    if (over === "page") {
-      // Single mode would keep only the last id, replacing the user's row and never reaching `checked`.
-      if (!checked && api.mode === "single" && rowIds.length > 1) return;
-      api.set(rowIds, !checked);
-    } else if (checked) api.clear();
-    else api.selectAllMatching();
+    untrack(() => toggleSelectAll(api, current, rows(), scope(), options?.totalCount?.()));
   };
   return derived(() => ({ ...state(), toggle }));
 }
@@ -213,7 +212,9 @@ export function createSelectAll(
 /**
  * What a selection bar shows for `view`, as an accessor: counts, ids, and the
  * target to send a bulk action. In "all matching" mode `count` is undefined
- * while a `remotePagination()` table has no `totalCount` from the app.
+ * while a `remotePagination()` table has no `totalCount` from the app. Rows
+ * that `selection({ canSelect })` turns down are left out, as far as the
+ * browser has them. The server must check the rows on pages not loaded.
  */
 export function createSelection(table: SelectionTable, view: Accessor<TableRowsView<unknown>>): Accessor<SelectionSummary> {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
@@ -222,7 +223,8 @@ export function createSelection(table: SelectionTable, view: Accessor<TableRowsV
     const current = view();
     // The fallback total is the loaded page, and the target covers rows past it.
     const totalCount = current.isTotalKnown === false ? undefined : current.totalCount;
-    return computeSelectionSummary(selection(), idsOf(current.rows), totalCount, current.matchingRowIds);
+    const unselectable = unselectableRowIds(table.selection, current.rows);
+    return computeSelectionSummary(selection(), idsOf(current.rows), totalCount, current.matchingRowIds, unselectable);
   });
 }
 
