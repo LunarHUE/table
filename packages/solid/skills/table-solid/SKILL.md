@@ -93,8 +93,10 @@ function AmountCell(props: { readonly cell: CellApi<number, Invoice> }) {
 }
 ```
 
-### 4. Use keyed `<For>` for columns and headers
-In Solid 2, `<For each={xs} keyed={(item) => item.id}>` passes an accessor for the item (`column()`, `group()`, `header()`). Keying by `id` preserves cell instances when columns are shown, hidden, reordered, pinned, or resized.
+### 4. Use keyed `<For>` for rows, columns and headers
+In Solid 2, `<For each={xs} keyed={(item) => item.id}>` passes an accessor for the item (`row()`, `column()`, `group()`, `header()`). Keying by `id` preserves cell instances when columns are shown, hidden, reordered, pinned, or resized.
+
+Key `view().rows` too. A plain `<For>` keys by object identity, and an edited row is a new object, so the row remounts and an input in it loses focus. `expansion()` gives detail rows their own ids, so `row.id` is enough. If a custom row stage reuses the parent's id for a detail row, use ``keyed={(row) => `${row.kind}:${row.id}`}``.
 
 Key both header loops, `headerGroups()` and `group().headers`. If either one is unkeyed, each resize step rebuilds the header cells, so the resize handle loses focus and a drag stops early:
 
@@ -115,13 +117,13 @@ Key both header loops, `headerGroups()` and `group().headers`. If either one is 
   )}
 </For>
 
-<For each={view().rows}>
+<For each={view().rows} keyed={(row) => row.id}>
   {(row) => (
     <tr>
       <For each={columns()} keyed={(column) => column.id}>
         {(column) => (
           <td>
-            <Cell table={table} row={row} column={column()} />
+            <Cell table={table} row={row()} column={column()} />
           </td>
         )}
       </For>
@@ -166,7 +168,7 @@ Each primitive mirrors one store snapshot in a signal for the life of its owner.
 - Use `createRowState(table, row.id, selection)`, `createColumnState(table, col.id, sorting)`, or `createCellState(...)` inside rows/headers — toggling one row wakes only that row's signal, not other rows or the row list.
 - Or, for selection, put `parts: [selectable()]` on the column so `<Cell>` wires `props.cell.selected`, `props.cell.canSelect` and `props.cell.toggleSelected` with per-row reactivity automatically. No other part adds members, so read a custom feature's state with `createRowState` or `createCellState`.
 - Put feature parts on the column: `col.custom("select", { parts: [selectable()], cell: SelectCell, header: SelectHeader })`. One part covers the cell and the header, also when `withProps` wraps them. Footers get nothing from parts. Don't use `defineCell`, which is deprecated.
-- With `expansion()`, key the row loop by id: `<For each={view().rows} keyed={(row) => row.id}>`, and read `row()`. A toggle makes a new object for the toggled row, and an unkeyed loop remounts it and drops focus from its button. Render rows with `row().kind === "detail"` as one `<td colspan={columns().length}>`.
+- With `expansion()`, the keyed row loop from rule 4 also keeps focus on the toggle button, since a toggle makes a new object for the toggled row. Render rows with `row().kind === "detail"` as one `<td colspan={columns().length}>`.
 - Key arguments to `createRowState` / `createColumnState` / `createCellState` accept either static strings or accessors.
 - Pass the feature's factory (`selection`, `sorting`, your own) to get a typed accessor, such as `Accessor<SortDir | undefined>`; a name gives `Accessor<unknown>`. Don't cast the result.
 - Don't use `sortDir`, `columnVisible` or `isSelected`. They are deprecated here, and they take a feature's whole state, so `createColumnState(table, id, sorting, sortDir(id))` is a type error. Write `createColumnState(table, id, sorting)`, or `getSortDir(state, id)`, `isColumnVisible(state, id)` or `isRowSelected(state, id)` on a whole state.

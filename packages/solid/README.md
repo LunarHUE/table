@@ -42,11 +42,11 @@ function Users(props: { users: readonly User[] }) {
           </For>
         </thead>
         <tbody>
-          <For each={view().rows}>
+          <For each={view().rows} keyed={(row) => row.id}>
             {(row) => (
               <tr>
                 <For each={columns()} keyed={(column) => column.id}>
-                  {(column) => <td><Cell table={table} row={row} column={column()} /></td>}
+                  {(column) => <td><Cell table={table} row={row()} column={column()} /></td>}
                 </For>
               </tr>
             )}
@@ -64,10 +64,16 @@ has complete components for accessible headers, URL state with server
 rendering, saved layouts, bulk actions, sticky columns, custom features and
 large tables.
 
-Key the column and header loops by `id`, as above. Layout changes such as
-hiding or resizing a column produce new column and header objects, and a plain
-`<For>` keys by object identity, so it would remount every cell, drop focus
-from a resize handle, and lose DOM state.
+Key the row, column and header loops by `id`, as above, and call `row()`,
+`column()` and `header()` to read the item. A plain `<For>` keys by object
+identity. Hiding or resizing a column makes new column and header objects, so
+it would remount every cell and drop focus from a resize handle. An edit to a
+row makes a new row object, so it would remount that row and drop focus from an
+input in it.
+
+Row ids are unique in the built-in features. If your own row stage gives a
+detail row its parent's id, key by both:
+``keyed={(row) => `${row.kind}:${row.id}`}``.
 
 Cell components take one prop, `cell`, and read it without destructuring:
 `props.cell.value`. Put feature parts on the column, once for its cell and
