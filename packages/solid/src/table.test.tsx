@@ -816,7 +816,45 @@ const PlainSelectHeader = (props: { readonly header: HeaderApi<User, SelectionHe
   />
 );
 
-describe("column parts without defineCell", () => {
+const LabeledCell = (props: { readonly cell: CellApi<unknown, User, SelectionCellApi>; readonly label: string }) => (
+  <button class="labeled" onClick={props.cell.toggleSelected}>
+    {props.label}
+  </button>
+);
+const KeysFooter = (props: { readonly footer: FooterApi<unknown, User> }) => <output>{Object.keys(props.footer).join()}</output>;
+
+describe("column parts", () => {
+  it("apply to components from withProps, and add nothing to a footer", async () => {
+    const def = defineTable<User>()({
+      getRowId: (user) => user.id,
+      columns: (col) => [
+        col.custom("select", { parts: [selectable()], cell: withProps(LabeledCell, { label: "Pick" }), footer: KeysFooter }),
+      ],
+      features: [selection()],
+    });
+    const table = createRoot(() => createTable(def));
+    const { host } = mount(() => {
+      const view = createTableRows(table, () => people.slice(0, 1));
+      const columns = createVisibleColumns(table);
+      return (
+        <For each={columns()}>
+          {(column) => (
+            <>
+              <For each={view().rows}>{(row) => <Cell table={table} row={row} column={column} />}</For>
+              <Footer table={table} column={column} rows={view().rows} />
+            </>
+          )}
+        </For>
+      );
+    });
+    const labeled = get(host, "button.labeled", HTMLButtonElement);
+    expect(labeled.textContent).toBe("Pick");
+    labeled.click();
+    await settle();
+    expect(table.getFeatureState("selection")).toEqual({ mode: "ids", ids: ["u1"] });
+    expect(new Set(texts(host, "output")[0]?.split(","))).toEqual(new Set(["column", "rows", "values", "table", "meta"]));
+  });
+
   it("provides selection APIs to Cell and Header when selectable() is declared on column.parts", async () => {
     const def = defineTable<User>()({
       getRowId: (user) => user.id,
@@ -865,6 +903,7 @@ describe("column parts without defineCell", () => {
 
 const metaName = (meta: Readonly<Record<string, unknown>>) => String(meta["name"]);
 
+// These two get their part from the deprecated `defineCell`, which must keep working.
 const SwitchCell = defineCell((props: { readonly cell: CellApi<unknown, unknown, SelectionCellApi> }) => (
   <button class="cell" data-selected={String(props.cell.selected)} onClick={props.cell.toggleSelected}>
     {metaName(props.cell.meta)}

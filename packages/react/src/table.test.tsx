@@ -1,6 +1,6 @@
 import { act, render, renderHook, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentProps } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -39,6 +39,7 @@ import {
   useTableRows,
   useVisibleColumns,
   visibility,
+  withProps,
   selection,
   type CellApi,
   type FooterApi,
@@ -909,7 +910,7 @@ const switchTable = defineTable<Item>()({
 
 const switchItems: readonly Item[] = [{ id: "i1" }, { id: "i2" }];
 
-function SwitchSlots({ table }: { readonly table: TableStore<typeof switchTable> }) {
+function SwitchSlots({ table }: { readonly table: Table<Item> }) {
   const { rows } = useTableRows(table, switchItems);
   const column = useVisibleColumns(table)[0];
   const header = useHeaderGroups(table)[0]?.headers[0];
@@ -923,6 +924,69 @@ function SwitchSlots({ table }: { readonly table: TableStore<typeof switchTable>
     </>
   );
 }
+
+interface LabeledCellProps {
+  readonly cell: CellApi<unknown, Item, SelectionCellApi>;
+  readonly label: string;
+}
+
+function LabeledCell({ cell, label }: LabeledCellProps) {
+  return (
+    <button type="button" aria-label="cell" aria-pressed={cell.selected} onClick={cell.toggleSelected}>
+      {label}
+    </button>
+  );
+}
+
+function KeysFooter({ footer }: { readonly footer: FooterApi<unknown, Item> }) {
+  return <output aria-label="footer">{Object.keys(footer).join()}</output>;
+}
+
+describe("selectable() on a column", () => {
+  it("applies to components from withProps, and adds nothing to a footer", async () => {
+    const table = createTableStore(
+      defineTable<Item>()({
+        getRowId: (item) => item.id,
+        columns: (col) => [
+          col.custom("select", {
+            parts: [selectable()],
+            cell: withProps(LabeledCell, { label: "Pick" }),
+            header: SwitchHeader,
+            footer: KeysFooter,
+          }),
+        ],
+        features: [selection()],
+      }),
+    );
+    render(<SwitchSlots table={table} />);
+    expect(button("cell").textContent).toBe("Pick");
+    await userEvent.click(button("cell"));
+    expect(button("cell").ariaPressed).toBe("true");
+    expect(new Set(text("footer")?.split(","))).toEqual(new Set(["column", "rows", "values", "table", "meta"]));
+  });
+});
+
+describe("the deprecated defineCell", () => {
+  it("still gives a cell and a header their selection members", async () => {
+    const table = createTableStore(
+      defineTable<Item>()({
+        getRowId: (item) => item.id,
+        columns: (col) => [
+          col.custom("select", {
+            cell: defineCell((props: ComponentProps<typeof SwitchCell>) => <SwitchCell {...props} />, selectable()),
+            header: defineCell((props: ComponentProps<typeof SwitchHeader>) => <SwitchHeader {...props} />, selectable()),
+          }),
+        ],
+        features: [selection()],
+      }),
+    );
+    render(<SwitchSlots table={table} />);
+    await userEvent.click(button("cell"));
+    expect(button("cell").ariaPressed).toBe("true");
+    await userEvent.click(button("header"));
+    expect(button("header").ariaPressed).toBe("true");
+  });
+});
 
 describe("defineCell parts without their feature", () => {
   it.each([

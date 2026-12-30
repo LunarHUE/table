@@ -6,7 +6,6 @@ import {
   createSelection,
   createTableRows,
   createVisibleColumns,
-  defineCell,
   defineColumn,
   defineTable,
   filtering,
@@ -45,33 +44,27 @@ export const people: readonly User[] = [
 /** How many times each row's select cell read its selected state. */
 export const selectReads = new Map<string, number>();
 
-export const SelectCell = defineCell(
-  (props: { readonly cell: CellApi<unknown, unknown, SelectionCellApi> }) => (
-    <input
-      type="checkbox"
-      class="select"
-      data-row={props.cell.row.id}
-      checked={(selectReads.set(props.cell.row.id, (selectReads.get(props.cell.row.id) ?? 0) + 1), props.cell.selected)}
-      onChange={props.cell.toggleSelected}
-    />
-  ),
-  selectable(),
+export const SelectCell = (props: { readonly cell: CellApi<unknown, unknown, SelectionCellApi> }) => (
+  <input
+    type="checkbox"
+    class="select"
+    data-row={props.cell.row.id}
+    checked={(selectReads.set(props.cell.row.id, (selectReads.get(props.cell.row.id) ?? 0) + 1), props.cell.selected)}
+    onChange={props.cell.toggleSelected}
+  />
 );
 
-export const SelectHeader = defineCell(
-  (props: { readonly header: HeaderApi<unknown, SelectionHeaderApi> }) => (
-    <input
-      type="checkbox"
-      class="select-all"
-      checked={props.header.checked}
-      data-indeterminate={String(props.header.indeterminate)}
-      onChange={props.header.toggle}
-    />
-  ),
-  selectable(),
+export const SelectHeader = (props: { readonly header: HeaderApi<unknown, SelectionHeaderApi> }) => (
+  <input
+    type="checkbox"
+    class="select-all"
+    checked={props.header.checked}
+    data-indeterminate={String(props.header.indeterminate)}
+    onChange={props.header.toggle}
+  />
 );
 
-/** A plain value cell: no parts, no `defineCell`. */
+/** A plain value cell: its column has no parts. */
 export const DateCell = (props: { readonly cell: CellApi<Date, User> }) => (
   <time>{props.cell.value.toISOString().slice(0, 10)}</time>
 );
