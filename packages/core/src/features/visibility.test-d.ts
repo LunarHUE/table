@@ -1,15 +1,19 @@
 import { expectTypeOf, it } from "vitest";
 import { defineTable, type RequestOf, type StateOf, type Table, type TableOf } from "../define-table.js";
+import type { HeaderCell } from "../column-pipeline.js";
+import type { ColumnViewInfo } from "../contract.js";
 import { hasFeature, type FeatureHost } from "../feature.js";
 import { createTableStore } from "../store.js";
 import {
   columnLayout,
   columnSizeVars,
   columnVisible,
+  pinStyle,
   visibility,
   type ColumnLayoutApi,
   type ColumnLayoutFeature,
   type ColumnLayoutState,
+  type PinStyle,
   type VisibilityApi,
   type VisibilityFeature,
 } from "./visibility.js";
@@ -101,6 +105,11 @@ it("fits a generic table of the feature", () => {
 it("types the helpers", () => {
   expectTypeOf(columnVisible("name")).returns.toEqualTypeOf<boolean>();
   expectTypeOf(columnSizeVars).returns.toEqualTypeOf<Readonly<Record<string, string>>>();
+  expectTypeOf(pinStyle).returns.toEqualTypeOf<PinStyle>();
+  expectTypeOf<ColumnViewInfo>().toExtend<Parameters<typeof pinStyle>[1]>();
+  expectTypeOf<HeaderCell<User>>().toExtend<Parameters<typeof pinStyle>[1]>();
+  expectTypeOf<HeaderCell["zone"]>().toEqualTypeOf<"start" | "center" | "end" | undefined>();
+  expectTypeOf<HeaderCell["columnIds"]>().toEqualTypeOf<readonly string[]>();
 });
 
 it("replaces a layout with the table's own state type", () => {

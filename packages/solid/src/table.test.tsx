@@ -16,6 +16,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import {
   Cell,
+  columnLayout,
   createAllColumns,
   createCellState,
   createColumnSort,
@@ -44,6 +45,7 @@ import {
   Header,
   isSelected,
   pagination,
+  pinStyle,
   remotePagination,
   remoteSorting,
   selectable,
@@ -65,6 +67,40 @@ import { counted, get, mount, settle, texts } from "./test/dom.js";
 import { DataTable, makeDef, people, SelectHeader, selectReads, type User } from "./test/fixture.js";
 
 const names = (host: ParentNode) => texts(host, "td[data-col=name]");
+
+describe("grouped headers over pinned columns", () => {
+  const def = defineTable<User>()({
+    getRowId: (user) => user.id,
+    columns: (col) => [col.key("name", { group: "who" }), col.key("age", { group: "who" })],
+    features: [columnLayout()],
+  });
+
+  it("splits a group when a column is pinned, and pins its cell", async () => {
+    const table = createRoot(() => createTable(def));
+    const [splitZones, setSplitZones] = createSignal(true);
+    const { host } = mount(() => {
+      const groups = createHeaderGroups(table, {
+        get splitZones() {
+          return splitZones();
+        },
+      });
+      const columns = createVisibleColumns(table);
+      return (
+        <For each={groups()[0]?.headers} keyed={(header) => header.id}>
+          {(header) => <div class="group" data-span={header().colSpan} style={pinStyle(columns(), header())} />}
+        </For>
+      );
+    });
+    const cells = () => [...host.querySelectorAll<HTMLElement>(".group")].map((cell) => [cell.dataset["span"], cell.style.position, cell.style.right]);
+    expect(cells()).toEqual([["2", "", ""]]);
+    table.columnLayout.pin("age", "end");
+    await settle();
+    expect(cells()).toEqual([["1", "", ""], ["1", "sticky", "0px"]]);
+    setSplitZones(false);
+    await settle();
+    expect(cells()).toEqual([["2", "", ""]]);
+  });
+});
 
 describe("a full table", () => {
   it("renders headers, cells, a plain date cell and the selection parts", () => {

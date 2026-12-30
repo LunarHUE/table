@@ -168,6 +168,7 @@ export {
   type ColumnView,
   type HeaderCell,
   type HeaderGroup,
+  type HeaderGroupsOptions,
 } from "./column-pipeline.js";
 export {
   attachParts,
@@ -285,11 +286,14 @@ export {
   columnSizeVars,
   columnVisible,
   isColumnVisible,
+  pinStyle,
   visibility,
   type ColumnLayoutApi,
   type ColumnLayoutFeature,
   type ColumnLayoutState,
   type ColumnPinnedState,
+  type PinStyle,
+  type PinStyleOptions,
   type VisibilityApi,
   type VisibilityFeature,
   type VisibilityState,

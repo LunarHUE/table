@@ -137,6 +137,8 @@ const resize = createColumnResize(table, { min: 60, max: 400, step: 10, defaultS
 - `defaultSize` must match the CSS fallback in `var(--col-<id>-size, 150px)`, or an unsized column jumps when its first drag starts.
 - `handleProps` sets the role, ARIA values, `tabindex`, `touch-action` and the pointer and keyboard handlers. Call it in JSX, so `aria-valuenow` follows the drag. To translate `aria-label`, set it after the spread.
 
+For pinned columns, use `createHeaderGroups(table, { splitZones: true })` and `style={pinStyle(columns(), header())}`, and `pinStyle(columns(), column())` on body cells. Call it in JSX so the offsets follow the layout.
+
 ### 5. Subscribe per-row / per-column, not to whole feature slices inside rows
 Each primitive mirrors one store snapshot in a signal for the life of its owner.
 - Use `createRowState(table, row.id, "selection")`, `createColumnState(table, col.id, "sorting")`, or `createCellState(...)` inside rows/headers — toggling one row wakes only that row's signal, not other rows or the row list.

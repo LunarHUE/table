@@ -1,10 +1,13 @@
 import {
   cellKey,
+  computeHeaderGroups,
   createTableStore,
   type AnyTableDef,
+  type ColumnPipelineResult,
   type ColumnView,
   type FeatureFactoryLike,
   type HeaderGroup,
+  type HeaderGroupsOptions,
   type RequestOf,
   type RowOf,
   type StateOf,
@@ -17,7 +20,7 @@ import {
 } from "@lunarhue/table-core";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { useSyncExternalStore } from "#lunarhue/react";
-import { useSelected, useSource } from "./select.js";
+import { cached, useSelected, useSource } from "./select.js";
 import {
   columnsSource,
   featureSource,
@@ -144,11 +147,28 @@ const pickHeaderGroups = (columns: { readonly headerGroups: readonly HeaderGroup
 const pickVisible = (columns: { readonly visibleColumns: readonly ColumnView[] }) => columns.visibleColumns;
 const pickAll = (columns: { readonly allColumns: readonly ColumnView[] }) => columns.allColumns;
 
-/** The header rows over the shown columns. Re-renders when columns are hidden, moved or omitted. */
-export function useHeaderGroups<TRow>(table: Table<TRow>): readonly HeaderGroup<TRow>[] {
+type PickHeaderGroups = (columns: ColumnPipelineResult<unknown>) => readonly HeaderGroup[];
+
+const splitPickers = new WeakMap<Store, PickHeaderGroups>();
+
+/** Picks the header rows with groups split by zone. Like `getSnapshot`, it must give the same rows for the same columns. */
+const pickSplitHeaderGroups = (store: Store): PickHeaderGroups =>
+  cached(splitPickers, store, () => {
+    const ids = store.def.columns.map((column) => column.id);
+    const made = new WeakMap<ColumnPipelineResult<unknown>, readonly HeaderGroup[]>();
+    return (columns) => cached(made, columns, () => computeHeaderGroups(columns.visibleColumns, ids, { splitZones: true }));
+  });
+
+/**
+ * The header rows over the shown columns. Re-renders when columns are hidden, moved, pinned, resized or omitted.
+ * `{ splitZones: true }` ends a group's cell at the edge of a pinned zone, for `pinStyle`.
+ */
+export function useHeaderGroups<TRow>(table: Table<TRow>, options?: HeaderGroupsOptions): readonly HeaderGroup<TRow>[] {
+  const store = storeOf(table);
+  const pick = options?.splitZones ? pickSplitHeaderGroups(store) : pickHeaderGroups;
   // The columns are the definition's, of rows `TRow`.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  return useSelected(columnsSource(storeOf(table)), pickHeaderGroups) as readonly HeaderGroup<TRow>[];
+  return useSelected(columnsSource(store), pick) as readonly HeaderGroup<TRow>[];
 }
 
 /** The shown columns, start zone first. */

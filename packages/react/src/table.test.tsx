@@ -8,6 +8,7 @@ import {
   Cell,
   Footer,
   Header,
+  columnLayout,
   createStorageBinding,
   createTableStore,
   defineCell,
@@ -17,6 +18,7 @@ import {
   defineTable,
   featureOf,
   pagination,
+  pinStyle,
   remotePagination,
   remoteSorting,
   selectable,
@@ -119,6 +121,45 @@ function App() {
     </DataTable>
   );
 }
+
+/** Each group cell's span, and its `position` and `right`. */
+const groupCells = () => screen.getAllByTestId("group").map((cell) => [cell.dataset["span"], cell.style.position, cell.style.right]);
+
+describe("grouped headers over pinned columns", () => {
+  const def = defineTable<User>()({
+    getRowId: (user) => user.id,
+    columns: (col) => [col.key("name", { group: "who" }), col.key("joined", { group: "who" })],
+    features: [columnLayout()],
+  });
+
+  it("splits a group when a column is pinned, and pins its cell", () => {
+    const table = createTableStore(def);
+    interface GroupsProps {
+      readonly splitZones: boolean;
+    }
+    function Groups({ splitZones }: GroupsProps) {
+      const [top] = useHeaderGroups(table, { splitZones });
+      const columns = useVisibleColumns(table);
+      return top?.headers.map((header) => (
+        <div key={header.id} data-testid="group" data-span={header.colSpan} style={pinStyle(columns, header)} />
+      ));
+    }
+    const { rerender } = render(<Groups splitZones />);
+    expect(groupCells()).toEqual([["2", "", ""]]);
+    act(() => table.columnLayout.pin("joined", "end"));
+    expect(groupCells()).toEqual([["1", "", ""], ["1", "sticky", "0px"]]);
+    rerender(<Groups splitZones={false} />);
+    expect(groupCells()).toEqual([["2", "", ""]]);
+  });
+
+  it("gives the same split rows until the columns change", () => {
+    const table = createTableStore(def);
+    const { result, rerender } = renderHook(() => useHeaderGroups(table, { splitZones: true }));
+    const first = result.current;
+    rerender();
+    expect(result.current).toBe(first);
+  });
+});
 
 describe("a full table", () => {
   it("renders cells, headers and the pager", async () => {

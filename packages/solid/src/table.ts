@@ -1,5 +1,6 @@
 import {
   cellKey,
+  computeHeaderGroups,
   createTableStore,
   rowStagesOf,
   type AnyTableDef,
@@ -7,6 +8,7 @@ import {
   type ColumnView,
   type FeatureFactoryLike,
   type HeaderGroup,
+  type HeaderGroupsOptions,
   type KeyedScope,
   type RowOf,
   type RequestOf,
@@ -270,18 +272,23 @@ const columnsOf = (table: AnyTable): Accessor<ColumnPipelineResult<unknown>> => 
   return reader(store, store.getColumns, store.getServerColumns, store.subscribeColumns);
 };
 
-const pickHeaderGroups = (columns: ColumnPipelineResult<unknown>) => columns.headerGroups;
 const pickVisible = (columns: ColumnPipelineResult<unknown>) => columns.visibleColumns;
 const pickAll = (columns: ColumnPipelineResult<unknown>) => columns.allColumns;
 
 /**
  * The header rows over the shown columns. Changes when columns are hidden, moved, pinned, resized or omitted.
  * Each change makes new objects, so key `<For>` by `id` for the groups and for their headers.
+ *
+ * `{ splitZones: true }` ends a group's cell at the edge of a pinned zone, for `pinStyle`. The option may
+ * be a getter, which the accessor follows.
  */
-export function createHeaderGroups<TRow>(table: Table<TRow>): Accessor<readonly HeaderGroup<TRow>[]> {
+export function createHeaderGroups<TRow>(table: Table<TRow>, options?: HeaderGroupsOptions): Accessor<readonly HeaderGroup<TRow>[]> {
+  const ids = storeOf(table).def.columns.map((column) => column.id);
+  const pick = (columns: ColumnPipelineResult<unknown>) =>
+    options?.splitZones ? computeHeaderGroups(columns.visibleColumns, ids, options) : columns.headerGroups;
   // The columns are the definition's, of rows `TRow`.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  return selected(columnsOf(table), pickHeaderGroups) as Accessor<readonly HeaderGroup<TRow>[]>;
+  return selected(columnsOf(table), pick) as Accessor<readonly HeaderGroup<TRow>[]>;
 }
 
 /** The shown columns, start zone first. */

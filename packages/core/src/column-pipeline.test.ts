@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defineColumns } from "./column.js";
-import { computeColumns, type ColumnStep, type HeaderGroup } from "./column-pipeline.js";
+import { computeColumns, computeHeaderGroups, type ColumnStep, type HeaderGroup } from "./column-pipeline.js";
 import type { ColumnViewInfo } from "./contract.js";
 
 interface User {
@@ -100,6 +100,50 @@ describe("computeColumns", () => {
   it("splits a group whose columns aren't neighbours", () => {
     const result = computeColumns(columns, none, [pin("end", "zip")]);
     expect(shape(result.headerGroups)[0]).toEqual(["select:1:2", "name:1:2", "email:1:2", "#address:1:1", "actions:1:2", "#address:1:1"]);
+  });
+
+  it("gives each header cell the ids and the zone of its columns", () => {
+    const { headerGroups } = computeColumns(columns, none, [hide("email"), pin("start", "select"), pin("end", "actions")]);
+    expect(headerGroups.map((group) => group.headers.map(({ columnIds, zone }) => [zone, ...columnIds]))).toEqual([
+      [["start", "select"], ["center", "name"], ["center", "city", "zip"], ["end", "actions"]],
+      [["start", "select"], ["center", "name"], ["center", "city"], ["center", "zip"], ["end", "actions"]],
+    ]);
+    const plain = computeColumns(columns, new Set(["city", "zip"]), [pin("start", "name")]);
+    expect(plain.headerGroups[0]?.headers[0]).toMatchObject({ columnId: "name", columnIds: ["name"], zone: "start" });
+  });
+
+  it("keeps a group in one cell across a zone's edge, with no zone, by default", () => {
+    const { headerGroups } = computeColumns(columns, new Set(["select", "name", "email", "actions"]), [pin("start", "city")]);
+    expect(headerGroups[0]?.headers).toMatchObject([{ group: "address", colSpan: 2, columnIds: ["city", "zip"], zone: undefined }]);
+  });
+
+  describe("splitZones", () => {
+    const grouped = defineColumns<User>()((col) => ["a", "b", "c", "d"].map((id) => col.custom(id, { group: "g" })));
+    const split = (steps: readonly ColumnStep[]) => {
+      const { visibleColumns } = computeColumns(grouped, none, steps);
+      return computeHeaderGroups(visibleColumns, undefined, { splitZones: true });
+    };
+
+    it("cuts a group at the start, center and end edges, with unique ids", () => {
+      const groups = split([pin("start", "a"), pin("end", "d")]);
+      expect(groups[0]?.headers.map(({ zone, columnIds, colSpan, label }) => ({ zone, columnIds, colSpan, label }))).toEqual([
+        { zone: "start", columnIds: ["a"], colSpan: 1, label: "g" },
+        { zone: "center", columnIds: ["b", "c"], colSpan: 2, label: "g" },
+        { zone: "end", columnIds: ["d"], colSpan: 1, label: "g" },
+      ]);
+      expect(groups[1]?.headers.map((cell) => cell.columnId)).toEqual(["a", "b", "c", "d"]);
+      const found = headerIds(groups);
+      expect(new Set(found).size).toBe(found.length);
+    });
+
+    it("cuts between the start and end zones when the center shows nothing", () => {
+      const groups = split([hide("b", "c"), pin("start", "a"), pin("end", "d")]);
+      expect(groups[0]?.headers.map((cell) => cell.zone)).toEqual(["start", "end"]);
+    });
+
+    it("changes nothing without pinned columns", () => {
+      expect(split([])).toEqual(computeColumns(grouped, none, []).headerGroups);
+    });
   });
 
   describe("header cell ids", () => {

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ColumnViewInfo } from "../contract.js";
+import { computeHeaderGroups } from "../column-pipeline.js";
+import type { ColumnViewInfo, ColumnZone } from "../contract.js";
 import { defineTable } from "../define-table.js";
 import { filtering, pagination, seen, stageRuns, users, type User } from "../fixtures/table.js";
 import { defineFeature } from "../feature.js";
@@ -10,6 +11,7 @@ import {
   columnSizeVars,
   columnVisible,
   isColumnVisible,
+  pinStyle,
   visibility,
   type VisibilityState,
 } from "./visibility.js";
@@ -87,6 +89,63 @@ describe("selectors", () => {
       "--col-name-size": "120px",
       "--col-age-size": "64.5px",
     });
+  });
+});
+
+describe("pinStyle", () => {
+  const zones: readonly ColumnZone[] = ["start", "start", "start", "center", "end", "end", "end"];
+  const shownColumns = zones.map((zone, order): ColumnViewInfo => ({ id: "abcdefg".charAt(order), zone, order, visible: true }));
+  const cell = (zone: ColumnZone | undefined, ...columnIds: string[]) => pinStyle(shownColumns, { zone, columnIds });
+  const styles = (options?: { readonly defaultWidth?: number }) => shownColumns.map((column) => pinStyle(shownColumns, column, options));
+
+  it("sums the widths between a pinned column and its edge", () => {
+    expect(styles()).toEqual([
+      { position: "sticky", left: "0px" },
+      { position: "sticky", left: "calc(var(--col-a-size, 120px))" },
+      { position: "sticky", left: "calc(var(--col-a-size, 120px) + var(--col-b-size, 120px))" },
+      {},
+      { position: "sticky", right: "calc(var(--col-f-size, 120px) + var(--col-g-size, 120px))" },
+      { position: "sticky", right: "calc(var(--col-g-size, 120px))" },
+      { position: "sticky", right: "0px" },
+    ]);
+  });
+
+  it("falls back to defaultWidth for a column without a width", () => {
+    expect(styles({ defaultWidth: 80 })[1]?.left).toBe("calc(var(--col-a-size, 80px))");
+  });
+
+  it("gives a column that isn't among the shown ones no style", () => {
+    expect(pinStyle(shownColumns, { id: "gone", zone: "start", order: 0, visible: true })).toEqual({});
+  });
+
+  it("places a header cell by the columns it covers", () => {
+    expect(cell("start", "a", "b")).toEqual({ position: "sticky", left: "0px" });
+    expect(cell("start", "b", "c")).toEqual({ position: "sticky", left: "calc(var(--col-a-size, 120px))" });
+    expect(cell("end", "e", "f")).toEqual({ position: "sticky", right: "calc(var(--col-g-size, 120px))" });
+    expect(cell("center", "d")).toEqual({});
+    expect(cell(undefined, "c", "d")).toEqual({});
+  });
+
+  it("lines up split group cells with their columns, and moves with the width variables", () => {
+    const table = createTableStore(
+      defineTable<User>()({
+        getRowId: (row) => row.id,
+        columns: (col) => [col.key("name", { group: "who" }), col.key("email", { group: "who" }), col.key("age", { group: "who" })],
+        features: [columnLayout()],
+        initialState: { columnLayout: { hidden: [], order: [], pinned: { start: ["name", "email"], end: [] }, sizes: {} } },
+      }),
+    );
+    const read = () => {
+      const { visibleColumns } = table.getColumns();
+      const headers = computeHeaderGroups(visibleColumns, undefined, { splitZones: true }).flatMap((group) => group.headers);
+      return headers.map((header) => pinStyle(visibleColumns, header));
+    };
+    const before = read();
+    expect(before.map((style) => style.left)).toEqual(["0px", undefined, "0px", "calc(var(--col-name-size, 120px))", undefined]);
+    // A resize changes the variable the offset reads, and not the offset.
+    table.columnLayout.setSize("name", 200);
+    expect(columnSizeVars(table.getColumns().visibleColumns)).toEqual({ "--col-name-size": "200px" });
+    expect(read()).toEqual(before);
   });
 });
 
