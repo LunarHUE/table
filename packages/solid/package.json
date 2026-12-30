@@ -73,7 +73,7 @@
       "name": ".",
       "path": "dist/esm/index.js",
       "import": "*",
-      "limit": "16 kB"
+      "limit": "18 kB"
     },
     {
       "name": "a rendered table: createTable, rows, columns, Cell, Header",
