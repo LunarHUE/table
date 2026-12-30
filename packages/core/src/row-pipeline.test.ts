@@ -242,6 +242,50 @@ describe("createRowPipeline", () => {
     expect(view).toMatchObject({ matchingCount: 4, totalCount: 4, pageCount: 2 });
   });
 
+  it("keeps the matching count across page turns and updates it with the filter, detail rows and data", () => {
+    let reads = 0;
+    const details = defineFeature({
+      name: "details",
+      state: { initial: empty },
+      rowStage: {
+        phase: "flatten",
+        run: (rows, ctx) =>
+          rows.flatMap((row): RowLike[] => {
+            const counted: RowLike = {
+              ...row,
+              get kind() {
+                reads += 1;
+                return row.kind;
+              },
+            };
+            return ctx.state.includes(row.id) ? [counted, { ...row, kind: "detail", id: `${row.id}:detail`, parentId: row.id }] : [counted];
+          }),
+      },
+    })();
+    const page = defineFeature({
+      name: "page",
+      state: { initial: empty },
+      rowStage: { phase: "window", run: (rows, ctx) => rows.filter((row) => ctx.state.includes(row.id)) },
+    })();
+    const { state, compute } = setup([stage("filt", "filter", []), details, page]);
+    const first = compute(users, columns);
+    expect(first.matchingCount).toBe(4);
+
+    // An empty page reads no row itself, so any read would be a recount.
+    reads = 0;
+    state.set("page", ["nobody"]);
+    const turned = compute(users, columns);
+    expect(turned.matchingCount).toBe(4);
+    expect(turned.matchingRowIds).toBe(first.matchingRowIds);
+    expect(reads).toBe(0);
+
+    state.set("filt", ["d"]);
+    expect(compute(users, columns).matchingCount).toBe(3);
+    state.set("details", ["a"]);
+    expect(compute(users, columns).matchingCount).toBe(3);
+    expect(compute([...users, { id: "e", name: "Eve" }], columns).matchingCount).toBe(4);
+  });
+
   it("counts every row as matching without a window stage", () => {
     const { compute } = setup([]);
     expect(compute(users, columns)).toMatchObject({ matchingCount: 4, isTotalKnown: true });

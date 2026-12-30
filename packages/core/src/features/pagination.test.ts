@@ -97,6 +97,43 @@ describe("pagination", () => {
     expect(ids(store.computeRows(users))).toEqual(["c", "d"]);
   });
 
+  it("doesn't count the matching rows again when only the page changes", () => {
+    let reads = 0;
+    const counted = defineFeature({
+      name: "counted",
+      rowStage: {
+        phase: "flatten",
+        run: (rows) =>
+          rows.map((row): RowLike => ({
+            ...row,
+            get kind() {
+              reads += 1;
+              return row.kind;
+            },
+          })),
+      },
+    })();
+    const many = Array.from({ length: 1000 }, (_, i): User => ({ id: `u${i}`, name: `User ${i}`, email: `u${i}@example.com`, age: i }));
+    const store = createTableStore(
+      defineTable<User>()({ getRowId: (row) => row.id, columns, features: [counted, pagination({ sizes: [10] })] }),
+    );
+    expect(store.computeRows(many).matchingCount).toBe(1000);
+
+    reads = 0;
+    store.pagination.setPage(1);
+    const second = store.computeRows(many);
+    expect(second.rows[0]?.id).toBe("u10");
+    expect(second.matchingCount).toBe(1000);
+    // The page's own rows are read, not all 1000.
+    expect(reads).toBeLessThan(200);
+
+    // Fewer rows are a new list, so the last page moves with the new count.
+    store.pagination.setPage(99);
+    const shrunk = store.computeRows(many.slice(0, 15));
+    expect(shrunk.matchingCount).toBe(15);
+    expect(ids(shrunk)).toEqual(["u10", "u11", "u12", "u13", "u14"]);
+  });
+
   it("gives no rows for empty data, and the last page for a page past the end", () => {
     const store = createTableStore(clientTable({ sizes: [2] }));
     expect(store.computeRows([]).rows).toEqual([]);

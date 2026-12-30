@@ -148,7 +148,17 @@ const api = (ctx: FeatureApiContext<"pagination", PaginationState, Options>): Pa
   };
 };
 
-const countData = (rows: readonly RowLike[]): number => rows.reduce((count, row) => (row.kind === "data" ? count + 1 : count), 0);
+// The pipeline passes the same array until the matching rows change, so a page
+// turn finds its count here instead of going over every row again.
+const dataCounts = /* @__PURE__ */ new WeakMap<readonly RowLike[], number>();
+
+const countData = (rows: readonly RowLike[]): number => {
+  const known = dataCounts.get(rows);
+  if (known !== undefined) return known;
+  const count = rows.reduce((sum, row) => (row.kind === "data" ? sum + 1 : sum), 0);
+  dataCounts.set(rows, count);
+  return count;
+};
 
 const windowStage: RowStage<PaginationState, Options> = {
   phase: "window",
