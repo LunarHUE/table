@@ -53,6 +53,11 @@ function Users(props: { users: readonly User[] }) {
 }
 ```
 
+The [recipes guide](https://github.com/LunarHUE/table/blob/main/packages/solid/docs/recipes.md)
+has complete components for accessible headers, URL state with server
+rendering, saved layouts, bulk actions, sticky columns, custom features and
+large tables.
+
 Key the column and header loops by `id`, as above. Layout changes such as
 hiding or resizing a column produce new column and header objects, and a plain
 `<For>` keys by object identity, so it would remount every cell, drop focus
