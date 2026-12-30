@@ -136,7 +136,11 @@ export function isRowSelected(state: SelectionState, rowId: string): boolean {
   return listed(state).has(rowId) === (state.mode === "ids");
 }
 
-/** A selector for one row, for adapters that select from state: `isSelected("r1")(state)`. */
+/**
+ * A selector of whether one row is selected: `isSelected("r1")(state)`. It
+ * takes the whole selection state. A row subscription passes only whether that
+ * row is selected, so don't use this as its selector.
+ */
 export const isSelected =
   (rowId: string) =>
   (state: SelectionState): boolean =>

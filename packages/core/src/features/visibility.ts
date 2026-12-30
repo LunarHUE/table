@@ -83,7 +83,12 @@ export interface ColumnLayoutApi {
 export const isColumnVisible = (state: { readonly hidden: readonly string[] }, columnId: string): boolean =>
   !state.hidden.includes(columnId);
 
-/** A selector of whether one column is shown, for a column subscription. */
+/**
+ * A selector of whether one column is shown: `columnVisible("name")(state)`.
+ * It takes the whole state of `visibility` or `columnLayout`. A column
+ * subscription passes only that column's part, so don't use this as its
+ * selector.
+ */
 export const columnVisible =
   (columnId: string) =>
   (state: { readonly hidden: readonly string[] }): boolean =>

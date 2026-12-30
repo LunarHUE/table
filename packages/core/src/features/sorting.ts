@@ -70,7 +70,11 @@ export const getSortDir = (state: SortingState, columnId: string): SortDir => {
 /** A column's place in the sort list, from 0, or -1 when it isn't sorted. */
 export const getSortIndex = (state: SortingState, columnId: string): number => state.findIndex((item) => item.id === columnId);
 
-/** A selector of how one column is sorted, for a column subscription. */
+/**
+ * A selector of how one column is sorted: `sortDir("name")(state)`. It takes
+ * the whole sorting state. A column subscription passes only that column's
+ * direction, so don't use this as its selector.
+ */
 export const sortDir =
   (columnId: string) =>
   (state: SortingState): SortDir =>
