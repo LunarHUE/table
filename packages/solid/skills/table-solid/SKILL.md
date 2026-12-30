@@ -93,8 +93,10 @@ function AmountCell(props: { readonly cell: CellApi<number, Invoice> }) {
 }
 ```
 
-### 4. Use keyed `<For>` for columns and headers
-In Solid 2, `<For each={xs} keyed={(item) => item.id}>` passes an accessor for the item (`column()`, `group()`, `header()`). Keying by `id` preserves cell instances when columns are shown, hidden, reordered, pinned, or resized.
+### 4. Use keyed `<For>` for rows, columns and headers
+In Solid 2, `<For each={xs} keyed={(item) => item.id}>` passes an accessor for the item (`row()`, `column()`, `group()`, `header()`). Keying by `id` preserves cell instances when columns are shown, hidden, reordered, pinned, or resized.
+
+Key `view().rows` too. A plain `<For>` keys by object identity, and an edited row is a new object, so the row remounts and an input in it loses focus. `expansion()` gives detail rows their own ids, so `row.id` is enough. If a custom row stage reuses the parent's id for a detail row, use ``keyed={(row) => `${row.kind}:${row.id}`}``.
 
 Key both header loops, `headerGroups()` and `group().headers`. If either one is unkeyed, each resize step rebuilds the header cells, so the resize handle loses focus and a drag stops early:
 
@@ -104,28 +106,44 @@ Key both header loops, `headerGroups()` and `group().headers`. If either one is 
     <tr>
       <For each={group().headers} keyed={(header) => header.id}>
         {(header) => (
-          <th colspan={header().colSpan}>
-            <Header table={table} header={header()} rows={view().rows} />
-          </th>
+          <Show when={!header().isPlaceholder}>
+            <th colspan={header().colSpan} rowspan={header().rowSpan}>
+              <Header table={table} header={header()} rows={view().rows} />
+            </th>
+          </Show>
         )}
       </For>
     </tr>
   )}
 </For>
 
-<For each={view().rows}>
+<For each={view().rows} keyed={(row) => row.id}>
   {(row) => (
     <tr>
       <For each={columns()} keyed={(column) => column.id}>
         {(column) => (
           <td>
-            <Cell table={table} row={row} column={column()} />
+            <Cell table={table} row={row()} column={column()} />
           </td>
         )}
       </For>
     </tr>
   )}
 </For>
+```
+
+Skip `isPlaceholder` cells in an HTML table. The `rowspan` of the cell above covers them, so drawing them repeats the label and shifts the row.
+
+`header().column` and `header().columnId` are `undefined` over a group. Narrow with `<Show>`, not a non-null assertion:
+
+```tsx
+// Bad: undefined over a group
+<SortButton columnId={header().columnId!} />
+
+// Good
+<Show when={header().column} fallback={header().label}>
+  {(column) => <SortButton columnId={column().id} />}
+</Show>
 ```
 
 For the handles, use `createColumnResize` from `@lunarhue/table-solid/a11y`. Don't write pointer handlers that call `setSize` on every move:
@@ -150,7 +168,7 @@ Each primitive mirrors one store snapshot in a signal for the life of its owner.
 - Use `createRowState(table, row.id, selection)`, `createColumnState(table, col.id, sorting)`, or `createCellState(...)` inside rows/headers — toggling one row wakes only that row's signal, not other rows or the row list.
 - Or, for selection, put `parts: [selectable()]` on the column so `<Cell>` wires `props.cell.selected`, `props.cell.canSelect` and `props.cell.toggleSelected` with per-row reactivity automatically. No other part adds members, so read a custom feature's state with `createRowState` or `createCellState`.
 - Put feature parts on the column: `col.custom("select", { parts: [selectable()], cell: SelectCell, header: SelectHeader })`. One part covers the cell and the header, also when `withProps` wraps them. Footers get nothing from parts. Don't use `defineCell`, which is deprecated.
-- With `expansion()`, key the row loop by id: `<For each={view().rows} keyed={(row) => row.id}>`, and read `row()`. A toggle makes a new object for the toggled row, and an unkeyed loop remounts it and drops focus from its button. Render rows with `row().kind === "detail"` as one `<td colspan={columns().length}>`.
+- With `expansion()`, the keyed row loop from rule 4 also keeps focus on the toggle button, since a toggle makes a new object for the toggled row. Render rows with `row().kind === "detail"` as one `<td colspan={columns().length}>`.
 - Key arguments to `createRowState` / `createColumnState` / `createCellState` accept either static strings or accessors.
 - Pass the feature's factory (`selection`, `sorting`, your own) to get a typed accessor, such as `Accessor<SortDir | undefined>`; a name gives `Accessor<unknown>`. Don't cast the result.
 - Don't use `sortDir`, `columnVisible` or `isSelected`. They are deprecated here, and they take a feature's whole state, so `createColumnState(table, id, sorting, sortDir(id))` is a type error. Write `createColumnState(table, id, sorting)`, or `getSortDir(state, id)`, `isColumnVisible(state, id)` or `isRowSelected(state, id)` on a whole state.
@@ -216,3 +234,30 @@ createEffect(
 ```
 
 - On the server, `renderToStream` sends the fetched page with the markup, and hydration sends no second request as long as `fetchRuns` calls the global `fetch` before its first `await`. Solid runs the memo once while hydrating with `fetch` replaced, so XHR clients, and a `fetch` after an `await`, do send one.
+
+### 9. Solid 2 markup and warnings
+- Write `colspan` and `rowspan` in lowercase. The header cell's fields are `colSpan` and `rowSpan`.
+- Pass ARIA states as strings: `aria-pressed={active() ? "true" : "false"}`. Solid writes `true` as an empty attribute and drops `false`.
+- Set `prop:indeterminate={all().indeterminate}` on a checkbox. HTML has no attribute for it, so it takes effect in the browser, at hydration, and server markup can't show it.
+- `[STRICT_READ_UNTRACKED]` on a handler means an accessor was read outside it. Write `onChange={() => all().toggle()}`, as in rule 3.
+- `[EFFECT_RELAY_TEAR]`: when an effect copies table state into a URL signal, an effect that reads both runs twice per change, first with the old URL. Read table state only, or use `createTableBinding`, which updates both together. The warning needs `attribution.enable()` from `solid-js/attribution`; the double run happens without it.
+- Call `createTable(def, () => options)` inside a component or `createRoot`. With no owner, as at module level or after an `await`, it keeps the first options and doesn't warn.
+
+### 10. Check which Solid build Vitest loads
+`NODE_ENV=production` or `--mode production` with `solid({ refresh: false })` can still load Solid's development build, and `--mode production` without the `browser` condition loads its server build. Set `dev` and the conditions together, and run `NODE_ENV=production vitest run`:
+
+```ts
+const prod = process.env.NODE_ENV === "production";
+const build = ["browser", prod ? "production" : "development"];
+// `defaultClientConditions` and `defaultServerConditions` come from "vite".
+const only = (defaults: readonly string[]) => [...build, ...defaults.filter((name) => name !== "development|production")];
+
+export default defineConfig({
+  plugins: [solid({ refresh: false, dev: !prod })],
+  resolve: { conditions: only(defaultClientConditions) },
+  ssr: { resolve: { conditions: only(defaultServerConditions), externalConditions: build } },
+  test: { environment: "jsdom" },
+});
+```
+
+Assert the build in a test, since a wrong one fails nothing. `DEV` from `solid-js` is `undefined` in production: `expect(DEV === undefined).toBe(process.env.NODE_ENV === "production")`. Leave `browser` out for SSR tests.

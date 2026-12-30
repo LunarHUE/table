@@ -11,7 +11,7 @@ life of the component that made it. Toggling one row's selection wakes that
 row's cell and nothing else: not the other rows, not the row list.
 
 ```tsx
-import { For } from "solid-js";
+import { For, Show } from "solid-js";
 import { Cell, createHeaderGroups, createPagination, createTable, createTableRows, createVisibleColumns, Header } from "@lunarhue/table-solid";
 import { usersTable } from "./users-table";
 
@@ -29,18 +29,24 @@ function Users(props: { users: readonly User[] }) {
             {(group) => (
               <tr>
                 <For each={group().headers} keyed={(header) => header.id}>
-                  {(header) => <th><Header table={table} header={header()} rows={view().rows} /></th>}
+                  {(header) => (
+                    <Show when={!header().isPlaceholder}>
+                      <th colspan={header().colSpan} rowspan={header().rowSpan}>
+                        <Header table={table} header={header()} rows={view().rows} />
+                      </th>
+                    </Show>
+                  )}
                 </For>
               </tr>
             )}
           </For>
         </thead>
         <tbody>
-          <For each={view().rows}>
+          <For each={view().rows} keyed={(row) => row.id}>
             {(row) => (
               <tr>
                 <For each={columns()} keyed={(column) => column.id}>
-                  {(column) => <td><Cell table={table} row={row} column={column()} /></td>}
+                  {(column) => <td><Cell table={table} row={row()} column={column()} /></td>}
                 </For>
               </tr>
             )}
@@ -58,10 +64,16 @@ has complete components for accessible headers, URL state with server
 rendering, saved layouts, bulk actions, sticky columns, custom features and
 large tables.
 
-Key the column and header loops by `id`, as above. Layout changes such as
-hiding or resizing a column produce new column and header objects, and a plain
-`<For>` keys by object identity, so it would remount every cell, drop focus
-from a resize handle, and lose DOM state.
+Key the row, column and header loops by `id`, as above, and call `row()`,
+`column()` and `header()` to read the item. A plain `<For>` keys by object
+identity. Hiding or resizing a column makes new column and header objects, so
+it would remount every cell and drop focus from a resize handle. An edit to a
+row makes a new row object, so it would remount that row and drop focus from an
+input in it.
+
+Row ids are unique in the built-in features. If your own row stage gives a
+detail row its parent's id, key by both:
+``keyed={(row) => `${row.kind}:${row.id}`}``.
 
 Cell components take one prop, `cell`, and read it without destructuring:
 `props.cell.value`. Put feature parts on the column, once for its cell and
@@ -122,6 +134,25 @@ With `remoteSorting()`, `createTableRequest` leaves out sorts by columns in
 them, so the sort comes back with the column. The server must still check which
 columns the user may read and sort by.
 
+## Draw grouped headers
+
+When some columns have a `group`, the table has two header rows. A column
+outside every group spans both, and the second row holds a placeholder where
+the `rowspan` already covers it. Skip cells with `isPlaceholder`, as in the
+first example, or the label shows twice and pushes the other cells over.
+
+A cell over a group has no column, so `header().column` and `header().columnId`
+can be `undefined`. Use `<Show>` to narrow the column instead of writing
+`header().columnId!`:
+
+```tsx
+<Show when={header().column} fallback={header().label}>
+  {(column) => <SortButton columnId={column().id} label={header().label} />}
+</Show>
+```
+
+`SortButton` stands for your own component.
+
 ## Pin columns
 
 `pinStyle` gives a cell of a column pinned with `columnLayout()` its CSS:
@@ -135,9 +166,11 @@ const columns = createVisibleColumns(table);
 
 <For each={group().headers} keyed={(header) => header.id}>
   {(header) => (
-    <th colspan={header().colSpan} style={pinStyle(columns(), header())}>
-      <Header table={table} header={header()} rows={view().rows} />
-    </th>
+    <Show when={!header().isPlaceholder}>
+      <th colspan={header().colSpan} rowspan={header().rowSpan} style={pinStyle(columns(), header())}>
+        <Header table={table} header={header()} rows={view().rows} />
+      </th>
+    </Show>
   )}
 </For>
 ```
@@ -635,6 +668,66 @@ The table state holds ids, not rows, so `table.selection.toggle(id)`,
 `table.selection.set(ids, selected)` and `createRowState` don't apply the
 predicate. Check `table.selection.canSelect(row.original)` first, and send
 `target` from `createSelection` with a bulk action, not the raw state.
+
+## Solid 2 markup and warnings
+
+- **Spans.** Write `colspan` and `rowspan` in lowercase. The header cell's own
+  fields are `colSpan` and `rowSpan`.
+- **ARIA states.** Pass strings, as in
+  `aria-pressed={active() ? "true" : "false"}`. Solid writes `true` as an empty
+  attribute and drops the attribute for `false`.
+- **Indeterminate checkboxes.** Write
+  `prop:indeterminate={all().indeterminate}`. HTML has no attribute for it, so
+  server markup shows the box as unchecked until Solid hydrates it.
+- **`[STRICT_READ_UNTRACKED]` on a handler.** `onChange={all().toggle}` reads an
+  accessor outside the handler. Write `onChange={() => all().toggle()}`.
+- **`[EFFECT_RELAY_TEAR]`.** If an effect copies table state into a URL signal,
+  another effect that reads both runs twice for each change, first with the old
+  URL. Read only the table state there. `createTableBinding` updates both
+  together and needs no such effect. Solid logs this warning when you turn on
+  `attribution.enable()` from `solid-js/attribution`.
+- **Options that never update.** `createTable(def, () => options)` follows its
+  options only when a component or `createRoot` owns the call. At module level,
+  or after an `await`, it keeps the first options and doesn't warn.
+
+## Test against Solid's production build
+
+`NODE_ENV=production` and `--mode production` don't reliably give Vitest Solid's
+production build. With `solid({ refresh: false })`, the plugin still asks for the
+development one. Set `dev` as well, and name the build in the resolve conditions:
+
+```ts
+// vitest.config.ts
+import solid from "@solidjs/vite-plugin";
+import { defaultClientConditions, defaultServerConditions } from "vite";
+import { defineConfig } from "vitest/config";
+
+const prod = process.env.NODE_ENV === "production";
+const build = ["browser", prod ? "production" : "development"];
+const only = (defaults: readonly string[]) => [...build, ...defaults.filter((name) => name !== "development|production")];
+
+export default defineConfig({
+  plugins: [solid({ refresh: false, dev: !prod })],
+  resolve: { conditions: only(defaultClientConditions) },
+  ssr: { resolve: { conditions: only(defaultServerConditions), externalConditions: build } },
+  test: { environment: "jsdom" },
+});
+```
+
+Run it with `NODE_ENV=production vitest run`. Nothing fails when the wrong build
+loads, so check it in a test. Solid exports `DEV` as `undefined` in production:
+
+```ts
+import { DEV } from "solid-js";
+import { expect, it } from "vitest";
+
+it("loads the Solid build under test", () => {
+  expect(DEV === undefined).toBe(process.env.NODE_ENV === "production");
+});
+```
+
+This config is for tests that render in the browser build. Server rendering
+tests need a config without the `browser` condition.
 
 ## Share columns across views
 
