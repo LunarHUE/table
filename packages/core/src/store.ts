@@ -184,8 +184,10 @@ export interface TableStoreMethods<TDef extends AnyTableDef> {
   /**
    * Runs `fn` and holds listeners until it returns. Every command in it still
    * calls the owner of the state it writes, so two commands can add two
-   * history entries. Use `transaction` to give each owner one call. An error
-   * in `fn` undoes no earlier write.
+   * history entries. Use `transaction` to give each owner one call. Commands
+   * run in order, so call `setPage` after a filter or sort, which go back to
+   * the first page. An error in `fn`, or in an updater passed to a command,
+   * undoes no earlier write.
    */
   batch<T>(this: void, fn: () => T): T;
   /**

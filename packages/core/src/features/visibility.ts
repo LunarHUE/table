@@ -101,7 +101,13 @@ const sizeVar = (columnId: string): string => `--col-${columnId}-size`;
  * for each column with a size. Put them on the table's container, as
  * `style={columnSizeVars(visibleColumns)}`, and have cells read
  * `var(--col-<id>-size)`, so a resize restyles one element and no cell reads
- * a width in JS. Column ids must be valid in a CSS custom property name.
+ * a width in JS.
+ *
+ * The name holds the column id as it is, with no CSS escaping, so use ids
+ * made of letters, digits, `-` and `_`. For an id with a dot, colon or space,
+ * your own CSS has to escape it, as in `var(--col-user\.name-size)`.
+ * `pinStyle` doesn't escape ids, and neither does a `style` attribute rendered
+ * on the server, so both break with such an id.
  */
 export function columnSizeVars(columns: readonly ColumnViewInfo[]): Readonly<Record<string, string>> {
   const vars: Record<string, string> = {};
@@ -229,7 +235,12 @@ const visibilityApi = (ctx: FeatureApiContext<"visibility", VisibilityState, voi
   };
 };
 
-/** Hides columns in the browser. Writes never re-run the row pipeline. */
+/**
+ * Hides columns in the browser. Writes never re-run the row pipeline.
+ *
+ * Don't install it with `columnLayout`, which hides columns too. Each keeps
+ * its own `hidden` list, and a column shows only when neither list has it.
+ */
 export const visibility = /* @__PURE__ */ defineFeature<"visibility", void, VisibilityState, VisibilityApi, never, readonly [], boolean>({
   name: "visibility",
   state: {
@@ -447,7 +458,13 @@ const layoutColumns = (columns: readonly ColumnViewInfo[], state: ColumnLayoutSt
   return changed ? next : columns;
 };
 
-/** A full column layout: hidden columns, order, start and end pinning, and widths. Writes never re-run the row pipeline. */
+/**
+ * A full column layout: hidden columns, order, start and end pinning, and
+ * widths. Writes never re-run the row pipeline.
+ *
+ * It replaces `visibility`, so don't install both. With both, `setVisible`
+ * and `showAll` here can't show a column that `visibility` hides.
+ */
 export const columnLayout = /* @__PURE__ */ defineFeature<"columnLayout", void, ColumnLayoutState, ColumnLayoutApi, never, readonly [], string>({
   name: "columnLayout",
   state: {
