@@ -100,7 +100,7 @@ export type InitialState<TOptions, TState> = { make(this: void, options: TOption
 export interface FeatureStateSeam<TState, TOptions, TKeyed = unknown> {
   /** The starting state, or a function of the options that makes it. A state that is itself a function must come from the function form. */
   readonly initial: TState | InitialState<TOptions, TState>;
-  /** Set when the state is read one row, column or cell at a time, as selection is. */
+  /** Set when the state is read one row, column or cell at a time, as selection is. A feature has one scope. */
   readonly keyed?: KeyedScope;
   /**
    * Reads the part of the state that belongs to one key. Return an equal value, by `Object.is`, when that part didn't change.
@@ -111,8 +111,17 @@ export interface FeatureStateSeam<TState, TOptions, TKeyed = unknown> {
   readonly rowsEffect?: RowsEffect;
   /**
    * Fixes state that the columns or the feature's options don't allow, such
-   * as ids of columns that are gone. It runs on the starting state and on
-   * state from an owner. Return `state` itself when nothing needs fixing.
+   * as ids of columns that are gone. It runs on the starting state, on state
+   * from an owner and on what a command writes.
+   *
+   * Return `state` itself when nothing needs fixing. The table compares
+   * states by `Object.is`, so with a fresh copy a command that changes nothing
+   * still wakes listeners and calls the owner.
+   *
+   * `columns` are all the columns in the definition, those in `omitColumns`
+   * included. Use it for saved ids the definition no longer has. An omitted
+   * column keeps its state, so leave it out in `request` or `rowStage`, whose
+   * columns don't have it.
    *
    * State from a URL or storage can have any shape at runtime, `null`
    * included. The built-in features treat what is malformed as left out, with
@@ -123,8 +132,10 @@ export interface FeatureStateSeam<TState, TOptions, TKeyed = unknown> {
    */
   normalize?(this: void, state: TState, columns: readonly ColumnInfo[], options: TOptions, given?: TState): TState;
   /**
-   * Runs in every write that changes state and whose rows effect isn't
-   * `"none"`, with the effect, and returns this feature's state after it.
+   * Runs in every write by another feature that changes state and whose rows
+   * effect isn't `"none"`, with the effect, and returns this feature's state
+   * after it. It doesn't run for this feature's own writes, so a command that
+   * must also reset part of its own state does so in its updater.
    * The new state lands in the same change as the write. Pagination uses it
    * to go back to the first page when the matching rows or their order
    * change. A feature that holds a place in the rows should answer both
@@ -195,7 +206,7 @@ export interface FeatureDef<
    * the same phase run in list order.
    */
   readonly rowStage?: RowStage<TState, TOptions, TRequires, TRow> | readonly RowStage<TState, TOptions, TRequires, TRow>[];
-  /** Changes how the columns show: hides, orders, pins or sizes them. */
+  /** Changes how the columns show: hides, orders, pins or sizes them. A feature has one, not a list as with `rowStage`. */
   columnStage?(this: void, columns: readonly ColumnViewInfo[], state: TState, options: TOptions): readonly ColumnViewInfo[];
   /**
    * The part of a server request this feature owns. `columns` are the table's
