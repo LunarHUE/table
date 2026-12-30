@@ -241,6 +241,7 @@ export {
   type ArrayElement,
   type ArrayFilterKeys,
   type FilterDraft,
+  type FilterDraftOptions,
   type FilterEdits,
   type FilterPatch,
   type FilteringApi,

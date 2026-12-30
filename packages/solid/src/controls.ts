@@ -3,6 +3,7 @@ import {
   computePaginationMeta,
   computeSelectAllState,
   computeSelectionSummary,
+  createFilterDraft,
   cursorHistoryKey,
   getSortDir,
   getSortIndex,
@@ -12,6 +13,9 @@ import {
   stepCursor,
   stepPage,
   type CursorPaginationMeta,
+  type FilterDraftOptions,
+  type FilterEdits,
+  type FilteringApi,
   type InitialState,
   type PageCursors,
   type PaginationApi,
@@ -28,7 +32,7 @@ import {
   type SortingState,
   type TableRowsView,
 } from "@lunarhue/table-core";
-import { untrack, type Accessor } from "solid-js";
+import { createSignal, getOwner, onCleanup, untrack, type Accessor } from "solid-js";
 import { createFeatureState } from "./table.js";
 import { derived, isStateful, reader, storeOf, type AnyTable, type Key } from "./store.js";
 
@@ -301,4 +305,60 @@ export function createIsFiltered(table: AnyTable): Accessor<boolean> {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   const filters = createFeatureState(table, "filtering") as Accessor<object>;
   return derived(() => isFiltered(filters(), baseline));
+}
+
+/** A table with filtering, from `filtering` or `remoteFiltering`. */
+export type FilteringTable<TFilters extends object> = AnyTable & { readonly filtering: FilteringApi<TFilters> };
+
+/** What `createFilterDraftState` returns: the draft as accessors, its edits, and its commands. */
+export interface FilterDraftControls<TFilters extends object> extends FilterEdits<TFilters> {
+  /** The filters to show: the table's until the first edit, then the draft's until `commit` or `discard`. */
+  readonly value: Accessor<TFilters>;
+  /** Whether the draft differs from the table's filters, by the feature's `isEqual`. */
+  readonly dirty: Accessor<boolean>;
+  /** Writes the draft to the table in one change, then follows the table again. */
+  readonly commit: () => void;
+  /** Drops the draft's edits and follows the table again. */
+  readonly discard: () => void;
+}
+
+/**
+ * A draft of the table's filters for a filter dialog, as `createFilterDraft`
+ * makes it, with accessors that follow both the draft's edits and the table's
+ * filters. The edits and commands never change, so destructuring is fine.
+ *
+ * By default `commit` replaces every filter, so a filter changed elsewhere
+ * after the draft's first edit goes back to the draft's value. Pass
+ * `{ commit: "edited" }` to write only the keys the user changed.
+ */
+export function createFilterDraftState<TFilters extends object>(
+  table: FilteringTable<TFilters>,
+  options?: FilterDraftOptions,
+): FilterDraftControls<TFilters> {
+  // The table's filtering state is the `TFilters` its API reads.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  const applied = createFeatureState(table, "filtering") as Accessor<TFilters>;
+  const draft = createFilterDraft(table, options);
+  // An edit can come from a component body or a computation, so the signal allows owned writes.
+  const [version, setVersion] = createSignal(0, { ownedWrite: true });
+  let touched = false;
+  const off = draft.subscribe(() => {
+    touched = true;
+    setVersion((count) => count + 1);
+  });
+  if (getOwner()) onCleanup(off);
+  const value = derived(() => {
+    const filters = applied();
+    version();
+    // Until an edit, `applied` alone answers: on the server and while
+    // hydrating it gives the server snapshot, which `draft.get` doesn't know.
+    return touched ? draft.get() : filters;
+  });
+  const dirty = derived(() => {
+    applied();
+    version();
+    return draft.isDirty();
+  });
+  const { set, unset, toggle, patch, replace, commit, discard } = draft;
+  return { value, dirty, set, unset, toggle, patch, replace, commit, discard };
 }
