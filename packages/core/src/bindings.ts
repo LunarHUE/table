@@ -23,10 +23,16 @@ export interface TransactionOptions {
  * `set` works from an event handler, but in an effect callback it does nothing,
  * and in an action or `onSettled` it throws in development.
  *
+ * Write `kind: "external"` in a binding you pass inline to `bind`. Without it,
+ * TypeScript types the parameter of `set` only under
+ * `exactOptionalPropertyTypes`, which `strict` doesn't turn on. Otherwise
+ * `set: (next) => ...` is an implicit `any` (TS7006).
+ *
  * `TNext` is what the table writes back, when that is narrower than what it
  * reads.
  */
 export interface ExternalBinding<T, TNext = T> {
+  /** Optional, and an external binding without it works the same. Set it so TypeScript infers the parameter of `set`. */
   readonly kind?: "external";
   /** Returns the value now. */
   readonly get: () => T;
