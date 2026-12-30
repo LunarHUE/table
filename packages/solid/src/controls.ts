@@ -4,6 +4,8 @@ import {
   computeSelectAllState,
   computeSelectionSummary,
   cursorHistoryKey,
+  getSortDir,
+  getSortIndex,
   isFiltered,
   matchingFeatures,
   rowStagesOf,
@@ -21,21 +23,27 @@ import {
   type SelectionScope,
   type SelectionState,
   type SelectionSummary,
+  type SortDir,
+  type SortingApi,
+  type SortingState,
   type TableRowsView,
 } from "@lunarhue/table-core";
 import { untrack, type Accessor } from "solid-js";
 import { createFeatureState } from "./table.js";
-import { derived, isStateful, reader, storeOf, type AnyTable } from "./store.js";
+import { derived, isStateful, reader, storeOf, type AnyTable, type Key } from "./store.js";
 
-// The primitives that need the rows as well as the table: a pager needs the
-// row count, and a select-all checkbox needs the ids shown. Each command
-// they return takes no arguments, so it can go straight into `onClick`.
+// The primitives behind a table's controls. Some need the rows as well as the
+// table: a pager needs the row count, and a select-all checkbox needs the ids
+// shown. `next`, `prev` and `toggle` can go straight into `onClick`.
 
 /** A table with pagination. */
 export type PaginationTable = AnyTable & { readonly pagination: PaginationApi };
 
 /** A table with selection. */
 export type SelectionTable = AnyTable & { readonly selection: SelectionApi };
+
+/** A table with sorting, from `sorting()` or `remoteSorting()`. */
+export type SortingTable = AnyTable & { readonly sorting: SortingApi };
 
 /** What `createPagination` returns: the pager's numbers as getters, and its commands. */
 export interface PaginationControls extends PaginationMeta {
@@ -210,6 +218,57 @@ export function createSelection(table: SelectionTable, view: Accessor<TableRowsV
     const totalCount = current.isTotalKnown === false ? undefined : current.totalCount;
     return computeSelectionSummary(selection(), idsOf(current.rows), totalCount, current.matchingRowIds);
   });
+}
+
+/** What `createColumnSort` returns: how the column is sorted, as getters, and the command that sorts by it. */
+export interface ColumnSortControls {
+  /** The column's direction, or `false` when it isn't sorted. */
+  readonly dir: SortDir;
+  /** The column's place in the sort, from 1, when more than one column is sorted. Otherwise `undefined`. */
+  readonly priority: number | undefined;
+  /**
+   * The `aria-sort` value for the column's `<th>`. ARIA allows it on one
+   * header at a time, so only the first column in the sort list has one.
+   */
+  readonly ariaSort: "ascending" | "descending" | undefined;
+  /**
+   * Moves the column to its next direction. Given an event with Shift held,
+   * it keeps the other sorted columns. For another way to sort by several
+   * columns, call `table.sorting.toggle` instead.
+   */
+  readonly toggle: (event?: { readonly shiftKey: boolean }) => void;
+}
+
+/**
+ * A sortable header for one column. Put `sort.ariaSort` on the `<th>` and
+ * `sort.toggle` on the `<button>` inside it. `aria-sort` leaves out every
+ * column but the first, so give `sort.priority` in the button's text.
+ *
+ * Each value is a getter over a memo, so reading `sort.dir` in JSX follows
+ * it, and destructuring it reads it once. `toggle` never changes. `columnId`
+ * may be an accessor.
+ */
+export function createColumnSort(table: SortingTable, columnId: Key): ColumnSortControls {
+  // The table has sorting, whose state is `SortingState`.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  const state = createFeatureState(table, "sorting") as Accessor<SortingState>;
+  const id = () => (typeof columnId === "string" ? columnId : columnId());
+  const dir = derived(() => getSortDir(state(), id()));
+  const index = derived(() => getSortIndex(state(), id()));
+  const priority = derived(() => (state().length > 1 && index() >= 0 ? index() + 1 : undefined));
+  return {
+    get dir() {
+      return dir();
+    },
+    get priority() {
+      return priority();
+    },
+    get ariaSort() {
+      if (index() !== 0) return undefined;
+      return dir() === "desc" ? "descending" : "ascending";
+    },
+    toggle: (event) => table.sorting.toggle(untrack(id), { multi: event?.shiftKey ?? false }),
+  };
 }
 
 const no = (): boolean => false;

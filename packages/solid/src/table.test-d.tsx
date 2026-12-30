@@ -2,6 +2,7 @@ import { For, type Accessor, type Element as SolidElement } from "solid-js";
 import { describe, expectTypeOf, it } from "vitest";
 import {
   Cell,
+  createColumnSort,
   createFeatureState,
   createCursorPagination,
   createPagination,
@@ -31,6 +32,7 @@ import {
   type AnyTableDef,
   type CellApi,
   type CellProps,
+  type ColumnSortControls,
   type CreateTableOptions,
   type FooterApi,
   type HeaderApi,
@@ -44,6 +46,7 @@ import {
   type SelectionSummary,
   type RequestOf,
   type RowOf,
+  type SortDir,
   type SortingApi,
   type StateOf,
   type Table,
@@ -103,6 +106,27 @@ describe("table primitives", () => {
     createCursorPagination(table, { next: "c1" });
     // @ts-expect-error A cursor pager needs pagination.
     createCursorPagination(plain, () => undefined);
+  });
+
+  it("types a column's sort for both sorting features and a narrowed table", () => {
+    const sort = createColumnSort(table, "name");
+    expectTypeOf(sort).toEqualTypeOf<ColumnSortControls>();
+    expectTypeOf(sort.dir).toEqualTypeOf<SortDir>();
+    expectTypeOf(sort.priority).toEqualTypeOf<number | undefined>();
+    expectTypeOf(sort.ariaSort).toEqualTypeOf<"ascending" | "descending" | undefined>();
+    void (
+      <th aria-sort={sort.ariaSort}>
+        <button onClick={sort.toggle}>Name</button>
+      </th>
+    );
+    sort.toggle();
+    sort.toggle({ shiftKey: true });
+    const local = createTable(defineTable<User>()({ getRowId: (user) => user.id, columns: (col) => [col.key("name", { sortable: true })], features: [sorting()] }));
+    createColumnSort(local, () => "name");
+    if (hasFeature(headerTable, sorting)) createColumnSort(headerTable, "name");
+    const plain = createTable(defineTable<User>()({ getRowId: (user) => user.id, columns: (col) => [col.key("name")] }));
+    // @ts-expect-error A column sort needs sorting.
+    createColumnSort(plain, "name");
   });
 });
 

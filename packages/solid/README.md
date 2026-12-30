@@ -116,6 +116,54 @@ const view = createTableRows(table, () => deep(users));
 `() => users` misses every mutation. `() => [...users]` picks up added and
 removed rows but misses edits to a row's fields.
 
+## Sort from the headers
+
+`createColumnSort(table, columnId)` gives a sortable header its direction,
+`aria-sort` value and click handler:
+
+```tsx
+import { Show, untrack } from "solid-js";
+import { createColumnSort, type SortingTable } from "@lunarhue/table-solid";
+
+function SortableHeader(props: { readonly table: SortingTable; readonly columnId: string; readonly label: string }) {
+  // The table never changes, so one untracked read is enough.
+  const sort = createColumnSort(untrack(() => props.table), () => props.columnId);
+  return (
+    <th aria-sort={sort.ariaSort}>
+      <button onClick={sort.toggle}>
+        {props.label}
+        <Show when={sort.priority}>
+          <span class="sr-only">, sort priority {sort.priority}</span>
+        </Show>
+      </button>
+    </th>
+  );
+}
+```
+
+- A click sorts by the column alone. A Shift-click keeps the other sorted
+  columns. To sort by several columns another way, call
+  `table.sorting.toggle(id, { multi: true })` yourself.
+- `sort.dir` is `"asc"`, `"desc"` or `false`, for an icon.
+- `sort.ariaSort` is set only on the first column in the sort, because ARIA
+  allows `aria-sort` on one header at a time. `sort.priority` counts from 1
+  when more than one column is sorted, so put it in the button's text for
+  screen readers, as above.
+- Read these values without destructuring them.
+
+`aria-sort` can't describe a sort by several columns. Announce the whole sort
+in a live region outside the table, which stays mounted while its text changes:
+
+```tsx
+const sorts = createFeatureState(table, sorting);
+
+<p class="sr-only" role="status">
+  {sorts().length === 0
+    ? "Not sorted"
+    : `Sorted by ${sorts().map((sort) => `${sort.id} ${sort.desc ? "descending" : "ascending"}`).join(", then ")}`}
+</p>
+```
+
 ## Page with cursors
 
 For an API that returns cursors, install `remotePagination({ mode: "cursor" })`
