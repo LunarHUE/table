@@ -144,15 +144,9 @@ class BindingController<TOutput> {
     // Update synchronously so multiple commands in one handler compose cleanly.
     this.state = next;
     if (this.transition) this.setPending({ baseKey: this.baseKey, state: next });
-<<<<<<< HEAD
     const output = this.serialize(next, this.defaults, this.extra);
-    if (this.transition) this.startTransition(() => this.onWrite(output));
-    else this.onWrite(output);
-=======
-    const output = this.serialize(next, this.defaults);
     if (this.transition) this.startTransition(() => this.onWrite(output, ...writeOptions));
     else this.onWrite(output, ...writeOptions);
->>>>>>> 02bec5e (Pass transaction options to React's onWrite)
   };
 }
 
