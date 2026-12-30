@@ -1,4 +1,4 @@
-import { For, type Accessor, type Element as SolidElement } from "solid-js";
+import { createSignal, For, type Accessor, type Element as SolidElement } from "solid-js";
 import { describe, expectTypeOf, it } from "vitest";
 import {
   Cell,
@@ -54,6 +54,7 @@ import {
   type RowOf,
   type SortDir,
   type SortingApi,
+  type SortingState,
   type StateOf,
   type Table,
   type TableOptionsArgs,
@@ -79,6 +80,8 @@ it("types initialState by slice, as options or an accessor of them", () => {
   // @ts-expect-error: the table has no such column
   createTable(def, { initialState: { sorting: [{ id: "nope", desc: true }] } });
 });
+
+const sortByHeader = (header: HeaderApi<User>) => featureOf(header.table, remoteSorting).toggle(header.header.id);
 
 describe("table primitives", () => {
   const table = createTable(def);
@@ -106,6 +109,18 @@ describe("table primitives", () => {
     const columns = createVisibleColumns(table);
     <For each={groups()[0]?.headers}>{(header) => <th style={{ width: "1px", ...pinStyle(columns(), header) }} />}</For>;
     <For each={columns()}>{(column) => <td style={pinStyle(columns(), column)} />}</For>;
+  });
+
+  it("binds a signal of an exported state type", () => {
+    const [saved, setSaved] = createSignal<SortingState>([]);
+    createTable(def, () => ({ bind: { sorting: { kind: "controlled", state: saved(), onStateChange: (updater) => setSaved(updater) } } }));
+    const bound = createTable(def, () => ({ bind: { sorting: { kind: "controlled", state: saved(), onStateChange: setSaved } } }));
+    expectTypeOf(bound).toEqualTypeOf(table);
+  });
+
+  it("takes a header's or a column's id in a command", () => {
+    for (const { id } of createVisibleColumns(table)()) table.sorting.toggle(id);
+    expectTypeOf(sortByHeader).returns.toBeVoid();
   });
 
   it("types the relative primitives with 0-arg commands", () => {

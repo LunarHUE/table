@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { describe, expectTypeOf, it } from "vitest";
 import {
   defineCell,
@@ -46,6 +46,8 @@ import {
   type SelectionSummary,
   type SortDir,
   type SortingApi,
+  type SortingState,
+  type StateOf,
   type Table,
   type TableOptionsArgs,
   type TableRowsView,
@@ -116,6 +118,8 @@ it("types the initialState option of useTable by slice", () => {
   expectTypeOf(Seeded).returns.toBeNull();
 });
 
+const sortByHeader = (header: HeaderApi<User>) => featureOf(header.table, sorting).toggle(header.header.id);
+
 describe("useTable", () => {
   it("returns the store for the definition", () => {
     const table = useTable(userTable);
@@ -125,8 +129,25 @@ describe("useTable", () => {
 
   it("types the bindings by the table's state", () => {
     expectTypeOf(useTable(userTable, { omitColumns: ["joined"], meta: { locale: "fr" } })).toEqualTypeOf<TableStore<typeof userTable>>();
-    // @ts-expect-error -- "nope" is no column of the table.
+    // Saved state may name a column the table no longer has, and the table drops it.
     useTable(userTable, { bind: { sorting: { kind: "controlled", state: [{ id: "nope", desc: false }], onStateChange: () => {} } } });
+    // @ts-expect-error -- `desc` is a boolean.
+    useTable(userTable, { bind: { sorting: { kind: "controlled", state: [{ id: "name", desc: 1 }], onStateChange: () => {} } } });
+  });
+
+  it("binds a useState of an exported state type", () => {
+    const [saved, setSaved] = useState<SortingState>([]);
+    const [narrow, setNarrow] = useState<StateOf<typeof userTable>["sorting"]>([]);
+    useTable(userTable, { bind: { sorting: { kind: "controlled", state: saved, onStateChange: setSaved } } });
+    useTable(userTable, { bind: { sorting: { kind: "controlled", state: saved, onStateChange: (updater) => setSaved(updater) } } });
+    const table = useTable(userTable, { bind: { sorting: { kind: "controlled", state: narrow, onStateChange: setNarrow } } });
+    expectTypeOf(table).toEqualTypeOf<TableStore<typeof userTable>>();
+  });
+
+  it("takes a header's or a column's id in a command", () => {
+    const table = useTable(userTable);
+    for (const { id } of useVisibleColumns(table)) table.sorting.toggle(id);
+    expectTypeOf(sortByHeader).returns.toBeVoid();
   });
 });
 

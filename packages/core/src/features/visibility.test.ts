@@ -4,6 +4,7 @@ import type { ColumnViewInfo, ColumnZone } from "../contract.js";
 import { defineTable } from "../define-table.js";
 import { filtering, pagination, seen, stageRuns, users, type User } from "../fixtures/table.js";
 import { defineFeature } from "../feature.js";
+import { resolveTableState } from "../state-adapter.js";
 import { createTableStore } from "../store.js";
 import { remoteSorting } from "./sorting.js";
 import {
@@ -13,6 +14,7 @@ import {
   isColumnVisible,
   pinStyle,
   visibility,
+  type ColumnLayoutState,
   type VisibilityState,
 } from "./visibility.js";
 
@@ -758,6 +760,54 @@ describe.each(["development", "production"])("malformed saved state in %s", (env
       sentence("visibility", "hidden"),
     ];
     expect(messages).toEqual(env === "production" ? [] : expected);
+  });
+});
+
+describe("a partial columnLayout in initialState", () => {
+  const warn = vi.fn<(message: string) => void>();
+
+  beforeEach(() => vi.stubGlobal("console", { warn }));
+  afterEach(() => {
+    warn.mockClear();
+    vi.unstubAllGlobals();
+  });
+
+  const partial = { order: ["age"], hidden: undefined } as const;
+  const def = defineTable<User>()({
+    getRowId: (row) => row.id,
+    columns,
+    features: [columnLayout()],
+    initialState: { columnLayout: partial },
+  });
+  const full = { hidden: [], order: ["age"], pinned: { start: [], end: [] }, sizes: {} };
+
+  it("starts the fields left out empty, without a warning", () => {
+    const table = createTableStore(def);
+    expect(table.getState().columnLayout).toEqual(full);
+    table.columnLayout.setOrder(["email"]);
+    table.columnLayout.reset();
+    expect(table.getState().columnLayout).toEqual(full);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("gives resolveTableState the same defaults", () => {
+    expect(resolveTableState(def).state.columnLayout).toEqual(full);
+    expect(resolveTableState(def, { columnLayout: { hidden: ["name"] } }).state.columnLayout).toEqual({ ...full, hidden: ["name"] });
+    expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe("a bound ColumnLayoutState with ids the table lacks", () => {
+  it("drops them on read and on write", () => {
+    let saved: ColumnLayoutState = { hidden: ["gone"], order: ["gone", "age"], pinned: { start: [], end: [] }, sizes: {} };
+    const table = createTableStore(
+      defineTable<User>()({ getRowId: (row) => row.id, columns, features: [columnLayout()] }),
+      { bind: { columnLayout: { kind: "external", get: () => saved, set: (next) => (saved = next), subscribe: () => () => {} } } },
+    );
+    expect(table.getState().columnLayout).toMatchObject({ hidden: [], order: ["age"] });
+    table.columnLayout.pin("nope", "start");
+    table.columnLayout.pin("name", "start");
+    expect(saved).toEqual({ hidden: [], order: ["age"], pinned: { start: ["name"], end: [] }, sizes: {} });
   });
 });
 

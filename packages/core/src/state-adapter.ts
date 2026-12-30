@@ -1,11 +1,12 @@
 import type { AnyTableDef, FeaturesOf, RequestOf, StateOf } from "./define-table.js";
-import type { FeatureStateOf, InitialState } from "./feature.js";
+import type { FeatureStateOf } from "./feature.js";
 import type { ExpansionState } from "./features/expansion.js";
 import type { OptionalFilterKeys } from "./features/filtering.js";
 import type { PaginationState } from "./features/pagination.js";
 import type { SelectionState } from "./features/selection.js";
 import type { SortEntry } from "./features/sorting.js";
 import type { ColumnLayoutState, VisibilityState } from "./features/visibility.js";
+import { mergeFeature, startingState } from "./starting-state.js";
 import { stableStringify } from "./store.js";
 
 // Unopinionated state resolution and adapter factories. Core knows nothing
@@ -170,32 +171,6 @@ export interface StateAdapter<
 
 type Values = Readonly<Record<string, unknown>>;
 
-const isPlainObject = (value: unknown): value is Values => {
-  if (typeof value !== "object" || value === null) return false;
-  const proto: unknown = Object.getPrototypeOf(value);
-  // Parsers such as `querystring.parse` return null-prototype objects, and those need the defaults too.
-  return proto === null || proto === Object.prototype;
-};
-
-/**
- * Merges a partial plain-object override onto its default, leaving arrays and discriminated unions intact.
- * An `undefined` value keeps the default, or drops the key when `undefinedRemoves` is set.
- */
-const mergeFeature = (base: unknown, override: unknown, undefinedRemoves: boolean): unknown => {
-  if (override === undefined) return base;
-  if (!isPlainObject(base) || !isPlainObject(override)) return override;
-  if ("mode" in base && "mode" in override && base.mode !== override.mode) return override;
-  const merged: Record<string, unknown> = { ...base };
-  for (const key of Object.keys(override)) {
-    // JSON.parse can produce an own "__proto__" key, and assigning it would replace the merged object's prototype.
-    if (key === "__proto__") continue;
-    const val = override[key];
-    if (val === undefined && undefinedRemoves) Reflect.deleteProperty(merged, key);
-    else if (val !== undefined || !(key in base)) merged[key] = val;
-  }
-  return merged;
-};
-
 /**
  * Resolves partial external state against `def`: applies `def.initialState`
  * and feature defaults, merges partial plain-object feature values, runs
@@ -222,12 +197,7 @@ export function resolveTableState<TDef extends AnyTableDef>(
   for (const feature of ordered) {
     const seam = feature.def.state;
     if (!seam) continue;
-    let base = given[feature.name];
-    if (base === undefined) {
-      // A state that is itself a function must come from the function form, so a function is always the maker.
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-      base = typeof seam.initial === "function" ? (seam.initial as InitialState<unknown, unknown>)(feature.options) : seam.initial;
-    }
+    const base = startingState(feature, seam, given[feature.name]);
     const fix = seam.normalize;
     const normalizedBase = fix ? fix(base, def.columns, feature.options, given[feature.name]) : base;
     const override = overrides?.[feature.name];

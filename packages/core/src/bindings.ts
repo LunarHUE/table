@@ -13,15 +13,18 @@ export type StateUpdater<T> = T | ((prev: T) => T);
  * until Solid flushes. Use a `ControlledBinding` for one. Calling `flush()` in
  * `set` works from an event handler, but in an effect callback it does nothing,
  * and in an action or `onSettled` it throws in development.
+ *
+ * `TNext` is what the table writes back, when that is narrower than what it
+ * reads.
  */
-export interface ExternalBinding<T> {
+export interface ExternalBinding<T, TNext = T> {
   readonly kind?: "external";
   /** Returns the value now. */
   readonly get: () => T;
   /** Returns the value a server render shows. Defaults to `get`. */
   readonly getServerSnapshot?: () => T;
   /** Takes the next value. The table calls it only when the value changes. */
-  readonly set: (next: T) => void;
+  readonly set: (next: TNext) => void;
   /** Calls `listener` when the value may have changed. Returns the function that unsubscribes. */
   readonly subscribe: (listener: () => void) => () => void;
 }
@@ -31,15 +34,18 @@ export interface ExternalBinding<T> {
  * props do. `onStateChange` always gets a function of the previous value, so
  * two commands in one event handler both land, as two `setState(prev => ...)`
  * calls do.
+ *
+ * `TNext` is what the updater returns, when that is narrower than what it
+ * takes.
  */
-export interface ControlledBinding<T> {
+export interface ControlledBinding<T, TNext = T> {
   readonly kind: "controlled";
   readonly state: T;
-  readonly onStateChange: (updater: (prev: T) => T) => void;
+  readonly onStateChange: (updater: (prev: T) => TNext) => void;
 }
 
 /** How one feature's state is owned outside the table. A feature with no binding lives in the table. */
-export type FeatureBinding<T> = ExternalBinding<T> | ControlledBinding<T>;
+export type FeatureBinding<T, TNext = T> = ExternalBinding<T, TNext> | ControlledBinding<T, TNext>;
 
 /**
  * Several features in one external store, such as the URL. Pass the same
