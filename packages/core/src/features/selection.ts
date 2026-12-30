@@ -1,4 +1,5 @@
 import { defineFeature, part, type FeatureApiContext, type FeaturePart, type FeatureStateSeam } from "../feature.js";
+import { fieldsOf, warnMalformed } from "../malformed.js";
 
 // Selection is client state only: it never runs the row pipeline and never
 // goes in the server request. It is keyed by row, so toggling a row wakes the
@@ -153,12 +154,27 @@ const setMany = (state: SelectionState, ids: readonly string[], selected: boolea
   return next === state.except ? state : ofAll(next);
 };
 
+/** The field that keeps a state from being a selection, if any. The ids stay unchecked, since only the app knows its rows. */
+const malformedField = (state: unknown): "mode" | "ids" | "except" | undefined => {
+  const saved = fieldsOf(state);
+  const mode = saved["mode"];
+  if (mode !== "ids" && mode !== "all") return "mode";
+  const list = mode === "ids" ? "ids" : "except";
+  return Array.isArray(saved[list]) ? undefined : list;
+};
+
 const stateSeam: FeatureStateSeam<SelectionState, Options> = {
   initial: empty,
   keyed: "row",
   keyedRead: isRowSelected,
   rowsEffect: "none",
   normalize: (state, _columns, options) => {
+    const malformed = malformedField(state);
+    if (malformed !== undefined) {
+      warnMalformed("selection", [malformed]);
+      // "All matching" with its exceptions lost would put rows the user left out in a bulk action, so nothing stays selected.
+      return empty;
+    }
     if (options?.mode !== "single") return state;
     // "All matching" names no one row to keep, and a bulk action would send every row.
     if (state.mode === "all") return empty;

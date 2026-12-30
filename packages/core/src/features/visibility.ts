@@ -1,6 +1,6 @@
 import type { ColumnId, ColumnInfo, ColumnViewInfo, ColumnZone } from "../contract.js";
 import { defineFeature, type FeatureApiContext } from "../feature.js";
-import { warnOnce } from "../problem.js";
+import { fieldsOf, isFields, warnMalformed } from "../malformed.js";
 
 // Two client-only column features. `visibility()` hides columns and nothing
 // else. `columnLayout()` hides, orders, pins and sizes them, for a table
@@ -111,13 +111,6 @@ const validSize = (width: unknown): width is number => typeof width === "number"
 
 const columnIds = (columns: readonly ColumnInfo[]): ReadonlySet<string> => new Set(columns.map((column) => column.id));
 
-type Fields = Readonly<Record<string, unknown>>;
-
-const isFields = (value: unknown): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value);
-
-// Saved state may be any JSON, whatever its type says, so `normalize` reads it as unknown fields.
-const fieldsOf = (value: unknown): Fields => (isFields(value) ? value : {});
-
 // The items stay unchecked, since `keepKnown` keeps only ids of real columns.
 const isIdList = (value: unknown): value is readonly ColumnId[] => Array.isArray(value);
 
@@ -126,10 +119,6 @@ const listOr = (value: unknown, field: string, malformed: string[]): readonly Co
   if (isIdList(value)) return value;
   malformed.push(field);
   return none;
-};
-
-const warnMalformed = (feature: string, malformed: readonly string[]): void => {
-  if (malformed.length > 0) warnOnce("state:malformed", [feature, ...malformed].join(" "));
 };
 
 /** `ids` without unknown, duplicate or `skip`ped ids. Returns `ids` itself when nothing goes. */

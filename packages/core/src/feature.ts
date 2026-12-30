@@ -110,8 +110,15 @@ export interface FeatureStateSeam<TState, TOptions> {
    * Fixes state that the columns or the feature's options don't allow, such
    * as ids of columns that are gone. It runs on the starting state and on
    * state from an owner. Return `state` itself when nothing needs fixing.
+   *
+   * State from a URL or storage can have any shape at runtime, `null`
+   * included. The built-in features treat what is malformed as left out, with
+   * a development warning, instead of throwing.
+   *
+   * `given` is the table's `initialState` for the feature, as the app wrote
+   * it, and `undefined` when it has none.
    */
-  normalize?(this: void, state: TState, columns: readonly ColumnInfo[], options: TOptions): TState;
+  normalize?(this: void, state: TState, columns: readonly ColumnInfo[], options: TOptions, given?: TState): TState;
   /**
    * Runs in every write that changes state and whose rows effect isn't
    * `"none"`, with the effect, and returns this feature's state after it.
