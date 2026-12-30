@@ -11,7 +11,7 @@ life of the component that made it. Toggling one row's selection wakes that
 row's cell and nothing else: not the other rows, not the row list.
 
 ```tsx
-import { For } from "solid-js";
+import { For, Show } from "solid-js";
 import { Cell, createHeaderGroups, createPagination, createTable, createTableRows, createVisibleColumns, Header } from "@lunarhue/table-solid";
 import { usersTable } from "./users-table";
 
@@ -29,7 +29,13 @@ function Users(props: { users: readonly User[] }) {
             {(group) => (
               <tr>
                 <For each={group().headers} keyed={(header) => header.id}>
-                  {(header) => <th><Header table={table} header={header()} rows={view().rows} /></th>}
+                  {(header) => (
+                    <Show when={!header().isPlaceholder}>
+                      <th colspan={header().colSpan} rowspan={header().rowSpan}>
+                        <Header table={table} header={header()} rows={view().rows} />
+                      </th>
+                    </Show>
+                  )}
                 </For>
               </tr>
             )}
@@ -122,6 +128,25 @@ With `remoteSorting()`, `createTableRequest` leaves out sorts by columns in
 them, so the sort comes back with the column. The server must still check which
 columns the user may read and sort by.
 
+## Draw grouped headers
+
+When some columns have a `group`, the table has two header rows. A column
+outside every group spans both, and the second row holds a placeholder where
+the `rowspan` already covers it. Skip cells with `isPlaceholder`, as in the
+first example, or the label shows twice and pushes the other cells over.
+
+A cell over a group has no column, so `header().column` and `header().columnId`
+can be `undefined`. Use `<Show>` to narrow the column instead of writing
+`header().columnId!`:
+
+```tsx
+<Show when={header().column} fallback={header().label}>
+  {(column) => <SortButton columnId={column().id} label={header().label} />}
+</Show>
+```
+
+`SortButton` stands for your own component.
+
 ## Pin columns
 
 `pinStyle` gives a cell of a column pinned with `columnLayout()` its CSS:
@@ -135,9 +160,11 @@ const columns = createVisibleColumns(table);
 
 <For each={group().headers} keyed={(header) => header.id}>
   {(header) => (
-    <th colspan={header().colSpan} style={pinStyle(columns(), header())}>
-      <Header table={table} header={header()} rows={view().rows} />
-    </th>
+    <Show when={!header().isPlaceholder}>
+      <th colspan={header().colSpan} rowspan={header().rowSpan} style={pinStyle(columns(), header())}>
+        <Header table={table} header={header()} rows={view().rows} />
+      </th>
+    </Show>
   )}
 </For>
 ```

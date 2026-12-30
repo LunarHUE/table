@@ -227,6 +227,12 @@ const LabelHeader = (props: { readonly header: HeaderApi }): SolidElement => tex
 /**
  * Renders a header cell: the column's `header` component, or the label when
  * the column has none or the cell is over a group.
+ *
+ * It renders the content, not the `<th>`. In an HTML table with grouped
+ * columns, skip cells whose `isPlaceholder` is true, since the `rowSpan` of
+ * the cell above covers them, and set `colspan={header().colSpan}` and
+ * `rowspan={header().rowSpan}` on the `<th>`. `header().column` is undefined
+ * over a group, so narrow it with `<Show when={header().column}>`.
  */
 export function Header<TRow>(props: HeaderProps<TRow>): SolidElement {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion

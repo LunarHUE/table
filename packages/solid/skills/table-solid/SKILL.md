@@ -104,9 +104,11 @@ Key both header loops, `headerGroups()` and `group().headers`. If either one is 
     <tr>
       <For each={group().headers} keyed={(header) => header.id}>
         {(header) => (
-          <th colspan={header().colSpan}>
-            <Header table={table} header={header()} rows={view().rows} />
-          </th>
+          <Show when={!header().isPlaceholder}>
+            <th colspan={header().colSpan} rowspan={header().rowSpan}>
+              <Header table={table} header={header()} rows={view().rows} />
+            </th>
+          </Show>
         )}
       </For>
     </tr>
@@ -126,6 +128,20 @@ Key both header loops, `headerGroups()` and `group().headers`. If either one is 
     </tr>
   )}
 </For>
+```
+
+Skip `isPlaceholder` cells in an HTML table. The `rowspan` of the cell above covers them, so drawing them repeats the label and shifts the row.
+
+`header().column` and `header().columnId` are `undefined` over a group. Narrow with `<Show>`, not a non-null assertion:
+
+```tsx
+// Bad: undefined over a group
+<SortButton columnId={header().columnId!} />
+
+// Good
+<Show when={header().column} fallback={header().label}>
+  {(column) => <SortButton columnId={column().id} />}
+</Show>
 ```
 
 For the handles, use `createColumnResize` from `@lunarhue/table-solid/a11y`. Don't write pointer handlers that call `setSize` on every move:
