@@ -47,7 +47,7 @@ export function SelectionPage(props: PageProps) {
   let selectPage: HTMLInputElement | undefined;
   // The DOM has no attribute for `indeterminate`, so the effect sets the property.
   createEffect(
-    () => page().indeterminate,
+    () => page.indeterminate,
     (indeterminate) => {
       if (selectPage) selectPage.indeterminate = indeterminate;
     },
@@ -76,7 +76,7 @@ export function SelectionPage(props: PageProps) {
         <button type="button" onClick={() => table.selection.clear()}>
           Clear selection
         </button>
-        <span data-testid="selected">{selectedText(summary().count)}</span>
+        <span data-testid="selected">{selectedText(summary.count)}</span>
       </div>
       <table data-testid={testIds.table}>
         <thead>
@@ -88,9 +88,9 @@ export function SelectionPage(props: PageProps) {
                 }}
                 type="checkbox"
                 aria-label="Select page"
-                aria-checked={page().indeterminate ? "mixed" : page().checked ? "true" : "false"}
-                checked={page().checked}
-                onChange={() => page().toggle()}
+                aria-checked={page.indeterminate ? "mixed" : page.checked ? "true" : "false"}
+                checked={page.checked}
+                onChange={page.toggle}
               />
             </th>
             <For each={columns()}>{(column) => <PlainHeader column={column} />}</For>
