@@ -125,7 +125,7 @@ Every stateful feature slice is either **table-owned** (default) or **externally
 
 - `feature:duplicate`: Two features with the same name (often installing both client and remote variants).
 - `feature:reserved`: A custom feature with an `api` has the name of a table store member (`batch`, `transaction`, `flush`, `meta`, `getState`, ...). Rename the feature.
-- `feature:missing`: A feature, a column part (`selectable()`) or a part attached with `defineCell` requires a feature not in `features`, or `featureOf` asked for one.
+- `feature:missing`: A feature, a column part (`selectable()`) or a part attached with the deprecated `defineCell` requires a feature not in `features`, or `featureOf` asked for one.
 - `feature:cycle`: Circular `requires` between custom features.
 - `feature:unknown` / `column:unknown`: Referenced a feature name or column id not in `def`.
 - `feature:unkeyed`: Called `getKeyedState`, `subscribeKeyed`, `subscribeRow`, `subscribeColumn` or `subscribeCell` for an installed feature with no per-row or per-column state, such as `pagination`. Use `getFeatureState` or `subscribeFeature`.

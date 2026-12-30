@@ -59,10 +59,11 @@ function SelectRowCell({ table, row }) {
   ...
 }
 
-// Even better for column cell components: attach the feature part
-const SelectCell = defineCell(function SelectCell({ cell }) {
+// Even better for column cell components: put the feature part on the column
+function SelectCell({ cell }) {
   return <input type="checkbox" checked={cell.selected} onChange={cell.toggleSelected} />;
-}, selectable());
+}
+const selectColumn = defineColumn("select", { parts: [selectable()], cell: SelectCell });
 ```
 
 Show the page as `Page {pager.pageNumber} of {pager.pageCount}`. `pageNumber` counts from 1 and is 0 when nothing matches, so don't write `pager.pageIndex + 1`. `pager.setPage` still takes the 0-based `pageIndex`.
@@ -72,10 +73,10 @@ For cursor APIs, use `useCursorPagination(table, { prev, next, requestKey })` wi
 Use `useRowState`, `useColumnState`, and `useCellState` for per-item subscriptions; reserve `useFeatureState` for toolbars/controls outside the row loop. Pass the feature's factory (`selection`, `sorting`, your own) to get a typed value or `undefined`; a name gives `unknown`. Don't cast the result.
 
 ### 3. RSC boundary: keep definitions and server resolution on the server
-The `react-server` export condition exports `defineTable`, all features, `defineStateAdapter`, `resolveTableState`, `defineCell` and `defineRenderers` without any React hooks.
+The `react-server` export condition exports `defineTable`, all features, `defineStateAdapter`, `resolveTableState`, `defineColumn` and `defineRenderers` without any React hooks.
 - Define `defineTable(...)` and `defineStateAdapter(...)` in shared/server modules.
 - In a Server Component, call `resolveTableState(def, adapter.parse(searchParams))` to fetch initial rows with the exact same normalized `request` the client will use. If the client passes `omitColumns`, filter those columns out of `request.sorting` first, since `resolveTableState` doesn't take them.
-- Remember that `cell`, `header`, and `footer` components referenced from a Server Component must be `"use client"` components; `defineTable` and `defineCell` never read properties on component references, so client references pass through safely.
+- Remember that `cell`, `header`, and `footer` components referenced from a Server Component must be `"use client"` components; `defineTable` and `defineColumn` never read properties on component references, so client references pass through safely.
 
 ### 4. React Compiler native
 The package is compiled and tested with React Compiler (`zero "use no memo"`). Do not wrap `table` commands or slot components in defensive `useCallback` / `React.memo` unless profiling proves a need.
@@ -86,7 +87,7 @@ The package is compiled and tested with React Compiler (`zero "use no memo"`). D
 - Column slot components receive a single prop: `{ cell }`, `{ header }`, or `{ footer }`.
 - Pass `rows={view.rows}` to `<Header>` when using a header select-all checkbox (`selectable()`), and to `<Footer>` when summarizing visible rows. With `selectable({ scope: "matching" })`, also pass `totalCount={view.totalCount}` to `<Header>`, or `{ scope: "matching", totalCount: view.totalCount }` to `useSelectAll`, so the checkbox turns off when every matching row is deselected.
 - To block rows, use `selection<Row>({ canSelect: (row) => !row.locked })` and `disabled={!cell.canSelect}`. `useSelectAll` and `useSelection` skip blocked rows, on every page of a client table. Pass `view.rows` itself, not a filtered copy. On a remote table the browser knows only loaded rows, so the server must enforce the rule on `target`. `table.selection.toggle(id)` and `useRowState` don't check it.
-- `withProps` returns a new component without the original's attached parts. Call `defineCell` last, as in `defineCell(withProps(SelectCell, { label: "Pick" }), selectable())`, or put `parts: [selectable()]` on the column.
+- Put feature parts on the column: `col.custom("select", { parts: [selectable()], cell: SelectCell, header: SelectHeader })`. One part covers the cell and the header, also when `withProps` wraps them. Footers get nothing from parts. Don't use `defineCell`, which is deprecated.
 - For feature commands, call `const sorter = featureOf(header.table, sorting)` in the component body, then `onClick={() => sorter.toggle(id)}`. It throws `feature:missing` when the table lacks the feature. For an optional feature, use `hasFeature` and leave the control out.
 - For a row expander, install `expansion()` and read `cell.row.canExpand` and `cell.row.isExpanded`. Toggle with `featureOf(cell.table, expansion).toggle(cell.row.id)`. Render rows with `row.kind === "detail"` as one `<td colSpan={columns.length}>`.
 - Columns without a `cell` component render primitive values as text automatically.
