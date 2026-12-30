@@ -19,6 +19,8 @@ Do not guess primitive signatures or return shapes — read the JSDoc-annotated 
 | `createColumnResize` (`@lunarhue/table-solid/a11y`) | `node_modules/@lunarhue/table-solid/dist/esm/a11y.d.ts` |
 | Core definitions, features, `defineStateAdapter`, error codes | `node_modules/@lunarhue/table-core/dist/esm/index.d.ts` and `node_modules/@lunarhue/table-core/skills/table-core/SKILL.md` |
 
+For a whole feature, start from the type-checked components in `node_modules/@lunarhue/table-solid/docs/recipes.md` ([on GitHub](https://github.com/LunarHUE/table/blob/main/packages/solid/docs/recipes.md)): accessible sorting and resizing, URL state with SSR, saved layouts, role-based columns and bulk deletes, sticky columns, filter dialogs, detail rows, custom features, windowing and live values.
+
 ## Invariants & best practices
 
 ### 1. Pass the store handle from `createTable`, never the `TableDef`
@@ -179,6 +181,8 @@ createTableBinding(def, adapter, {
 `router` stands for your router's API. The local signal also has to follow the router:
 - Set it back to the router's search params when the latest navigation fails or is cancelled, and on Back, Forward or a link.
 - Ignore the results of superseded navigations, so an older one can't overwrite a newer write.
+
+With a URL-bound table and the async memo from section 8, don't read `requestKey()` in the memo. Solid holds the URL signal's change until the fetch ends, so a second command during the fetch starts from the old URL and drops the first. Copy the key to a signal in an effect, fetch from that signal, and pass `latest(remote)` to `createTableRows`. Recipe 2 in `docs/recipes.md` has the full code.
 
 Each command calls `onWrite`, inside `table.batch` too. To make one URL change from several, use `table.transaction(() => { ... }, { replace: true })`. `onWrite(output, options)` gets the options to pass to your router. Bound state reads as its old value inside the callback, so pass an updater to build on an earlier command.
 

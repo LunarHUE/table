@@ -16,6 +16,7 @@
   "files": [
     "dist",
     "a11y",
+    "docs",
     "skills"
   ],
   "main": "./dist/cjs/index.js",
