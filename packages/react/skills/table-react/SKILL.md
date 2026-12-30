@@ -40,6 +40,8 @@ const table = useTable(usersTable);
 const view = useTableRows(table, data);
 ```
 
+To start from saved state, pass `useTable(usersTable, { initialState: { columnLayout: saved } })`. The first render reads it and later renders ignore it. `bind` wins over it, and `reset()` goes back to the definition's defaults.
+
 ### 2. Subscribe at the narrowest granularity
 `useTable(def)` returns a referentially stable handle that never triggers re-renders on state writes. Avoid reading broad state inside row or cell components:
 

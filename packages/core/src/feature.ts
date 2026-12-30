@@ -56,7 +56,7 @@ export interface FeatureApiContext<TName extends string, TState, TOptions, TRequ
   extends FeatureStateReader<TRequires> {
   readonly name: TName;
   readonly options: TOptions;
-  /** The state the feature started with. */
+  /** The feature's default state in this table, from the definition. A table made with its own `initialState` starts elsewhere. */
   readonly initial: TState;
   getState(this: void): TState;
   /** Writes the feature's state. */

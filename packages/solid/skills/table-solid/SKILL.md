@@ -44,6 +44,8 @@ const table = createTable(def, () => ({ bind: bind(), omitColumns: props.omit, m
 const view = createTableRows(table, () => props.users, () => ({ totalCount: props.total }));
 ```
 
+`initialState` is the exception: `createTable(def, { initialState: { columnLayout: saved } })` reads it once, on the server and the client, and ignores later changes. `bind` wins over it, and `reset()` goes back to the definition's defaults.
+
 An accessor alone is not enough for data that mutates in place. `createTableRows` caches rows by reference, so a change needs a new array, and a changed row needs a new object. A `createStore` array keeps its reference when mutated. Pass a snapshot from `deep`:
 
 ```tsx

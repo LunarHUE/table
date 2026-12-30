@@ -64,7 +64,8 @@ function sync(store: Store, options: TableStoreOptions<AnyTableDef>, meta: Reado
  * handle on every render after, so children that take it never re-render
  * because state changed. It holds no state: read state with the other hooks.
  *
- * `options` is read every render. After each commit the table takes the
+ * `options.initialState` is read when the table is made and never again. The
+ * other options are read every render. After each commit the table takes the
  * render's `bind` (controlled slices only: each slice keeps its owner for
  * the table's life, and binding or unbinding one later throws
  * `bind:owner`), `omitColumns` (leaving it out shows every column

@@ -25,7 +25,7 @@ export interface VisibilityApi {
   /** Replaces the hidden list. */
   setHidden(this: void, hidden: readonly ColumnId[]): void;
   showAll(this: void): void;
-  /** Goes back to the state the table started with. */
+  /** Goes back to the definition's default state, not to an `initialState` given when making the table. */
   reset(this: void): void;
 }
 
@@ -75,7 +75,7 @@ export interface ColumnLayoutApi {
    * wrong-typed field as empty.
    */
   replace(this: void, layout: ColumnLayoutState): void;
-  /** Goes back to the state the table started with. */
+  /** Goes back to the definition's default state, not to an `initialState` given when making the table. */
   reset(this: void): void;
 }
 

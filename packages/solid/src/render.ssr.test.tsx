@@ -31,6 +31,14 @@ describe("server rendering", () => {
     expect(html).toContain("0:false");
   });
 
+  it("renders from the initialState option", () => {
+    const table = createTable(makeDef(), { initialState: { sorting: [{ id: "name", desc: true }] } });
+    const html = renderToString(() => <DataTable table={table} data={people} />);
+    expect(html).toContain("Eve");
+    expect(html).toContain("Dot");
+    expect(html).not.toContain("Ada");
+  });
+
   it("renders the server snapshot's rows without reading the client's value", () => {
     const { table } = sortedTable(() => {
       throw new ReferenceError("localStorage is not defined");

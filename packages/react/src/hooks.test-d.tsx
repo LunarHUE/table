@@ -101,6 +101,21 @@ function SortButtons({ table, columns }: { readonly table: AnyTable & { readonly
 
 const SelectCell = ({ cell }: { readonly cell: CellApi<unknown, User, SelectionCellApi> }): ReactNode => String(cell.selected);
 
+it("types the initialState option of useTable by slice", () => {
+  const def = defineTable<{ readonly id: string; readonly name: string }>()({
+    getRowId: (row) => row.id,
+    columns: (col) => [col.key("name", { sortable: true })],
+    features: [sorting(), pagination()],
+  });
+  function Seeded() {
+    useTable(def, { initialState: { sorting: [{ id: "name", desc: true }] } });
+    // @ts-expect-error: the table has no such column
+    useTable(def, { initialState: { sorting: [{ id: "nope", desc: true }] } });
+    return null;
+  }
+  expectTypeOf(Seeded).returns.toBeNull();
+});
+
 describe("useTable", () => {
   it("returns the store for the definition", () => {
     const table = useTable(userTable);

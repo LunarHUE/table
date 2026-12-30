@@ -62,6 +62,9 @@ Never pass a `TableDef` where a `TableStore` handle is expected (`useTable` / `c
 ### 3. One owner per state slice; group external slices atomically
 Every stateful feature slice is either **table-owned** (default) or **externally bound** (e.g. URL search params).
 - Never switch a slice between table-owned and bound after the store is created (`bind:owner`).
+- To start one table from saved state, pass `initialState: { columnLayout: saved }` to `createTableStore` / `createTable` / `useTable`. Don't clone the definition or replay commands after mount. Each slice uses the first of `bind`, this option, the definition's `initialState`, and the feature's default. The table reads it once, and an unknown feature name throws `feature:unknown`.
+- `reset()` goes back to the definition's state, not to the `initialState` option.
+- Give each slice whole. To fill in partial state, pass the `state` from `resolveTableState(def, partial)`.
 - When binding multiple slices to one external store (like URL query params), use `defineStateAdapter` + `useTableBinding` / `createTableBinding` (or `bindGroup`) rather than separate per-slice bindings. Grouped bindings coalesce cross-feature side effects (e.g. changing a filter resets `pageIndex` to `0`) into **one** atomic write / history entry.
 - Type your filters, or a custom feature's state, with `defineStateAdapter<{ readonly filtering: UsersFilters }>()({ features, parse, serialize })`. Name only those slices; the call infers the rest. Without it, `state.filtering` is `Record<string, unknown>`. Don't cast it on each read. The types don't validate input, so `parse` still has to.
 - The one-call form takes custom slices only as its fifth type parameter: `defineStateAdapter<readonly ["filtering"], string, string, undefined, { readonly filtering: UsersFilters }>(config)`. The order is `TFeatures`, `TInput`, `TOutput`, `TExtra`, `TCustom`. Prefer the curried form.
@@ -70,7 +73,7 @@ Every stateful feature slice is either **table-owned** (default) or **externally
 - `sizes` in `pagination()` and `remotePagination()` only fills page-size pickers and sets the starting size (`sizes[0]`). Nothing checks `pageSize` against it, `resolveTableState` included, so call `sizes.includes(size)` in the adapter's `parse` before you accept a size from a URL.
 
 ### 4. `filtering`: set `empty` whenever `""` or `[]` isn't a valid filter value
-- `table.filtering.reset()` restores `initialState.filtering` (or `filtering({ initial })`).
+- `table.filtering.reset()` restores the definition's `initialState.filtering` (or `filtering({ initial })`).
 - `table.filtering.clear()` clears to `options.empty` if provided; otherwise it turns strings into `""` and arrays into `[]`. If a filter field is a union like `"all" | "paid" | "overdue"`, pass `empty: { q: "", status: "all" }` so `clear()` doesn't write an invalid `""`.
 - Change several filters with `table.filtering.patch({ status: "paid", q: "" })`, one write that keeps the other filters. `undefined` removes an optional key. A `createFilterDraft` draft has `patch` too.
 - In a generic field editor, call `set(key, value)` with `K extends keyof Filters` and `value: Filters[K]`. It needs no cast.

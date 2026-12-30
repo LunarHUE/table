@@ -279,7 +279,7 @@ export function createColumnSort(table: SortingTable, columnId: Key): ColumnSort
 
 const no = (): boolean => false;
 
-/** The filters a table started with: `initialState.filtering`, or the feature's own `initial`. */
+/** The definition's starting filters: `initialState.filtering`, or the feature's own `initial`. */
 function startingFilters(table: AnyTable): object {
   const def = storeOf(table).def;
   // `initialState` is keyed by feature name.
@@ -295,8 +295,8 @@ function startingFilters(table: AnyTable): object {
 }
 
 /**
- * Whether the table's filters differ from the filters it started with, as
- * `isFiltered` compares them. A table without filtering gives `false`.
+ * Whether the table's filters differ from the definition's starting filters,
+ * which `filtering.reset()` goes back to, as `isFiltered` compares them. A table without filtering gives `false`.
  */
 export function createIsFiltered(table: AnyTable): Accessor<boolean> {
   if (!isStateful(storeOf(table), "filtering")) return no;

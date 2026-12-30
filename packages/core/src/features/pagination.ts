@@ -63,7 +63,7 @@ export interface PaginationApi {
    * one request and an owner such as the URL hears once.
    */
   setPosition(this: void, position: StateUpdater<PagePosition>): void;
-  /** Goes back to the state the table started with. */
+  /** Goes back to the definition's default state, not to an `initialState` given when making the table. */
   reset(this: void): void;
 }
 
