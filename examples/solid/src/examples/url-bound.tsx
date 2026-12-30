@@ -227,7 +227,7 @@ export function UrlBoundExample(props: ViewProps) {
           <For each={statuses}>{(status) => <option value={status}>{statusLabels[status]}</option>}</For>
         </select>
         <span class="spacer" />
-        <span class="muted">{summary().count} selected (kept by the table)</span>
+        <span class="muted">{summary.count} selected (kept by the table)</span>
       </div>
       <div class="owners">
         <div>
