@@ -234,3 +234,30 @@ createEffect(
 ```
 
 - On the server, `renderToStream` sends the fetched page with the markup, and hydration sends no second request as long as `fetchRuns` calls the global `fetch` before its first `await`. Solid runs the memo once while hydrating with `fetch` replaced, so XHR clients, and a `fetch` after an `await`, do send one.
+
+### 9. Solid 2 markup and warnings
+- Write `colspan` and `rowspan` in lowercase. The header cell's fields are `colSpan` and `rowSpan`.
+- Pass ARIA states as strings: `aria-pressed={active() ? "true" : "false"}`. Solid writes `true` as an empty attribute and drops `false`.
+- Set `prop:indeterminate={all().indeterminate}` on a checkbox. HTML has no attribute for it, so it takes effect in the browser, at hydration, and server markup can't show it.
+- `[STRICT_READ_UNTRACKED]` on a handler means an accessor was read outside it. Write `onChange={() => all().toggle()}`, as in rule 3.
+- `[EFFECT_RELAY_TEAR]`: when an effect copies table state into a URL signal, an effect that reads both runs twice per change, first with the old URL. Read table state only, or use `createTableBinding`, which updates both together. The warning needs `attribution.enable()` from `solid-js/attribution`; the double run happens without it.
+- Call `createTable(def, () => options)` inside a component or `createRoot`. With no owner, as at module level or after an `await`, it keeps the first options and doesn't warn.
+
+### 10. Check which Solid build Vitest loads
+`NODE_ENV=production` or `--mode production` with `solid({ refresh: false })` can still load Solid's development build, and `--mode production` without the `browser` condition loads its server build. Set `dev` and the conditions together, and run `NODE_ENV=production vitest run`:
+
+```ts
+const prod = process.env.NODE_ENV === "production";
+const build = ["browser", prod ? "production" : "development"];
+// `defaultClientConditions` and `defaultServerConditions` come from "vite".
+const only = (defaults: readonly string[]) => [...build, ...defaults.filter((name) => name !== "development|production")];
+
+export default defineConfig({
+  plugins: [solid({ refresh: false, dev: !prod })],
+  resolve: { conditions: only(defaultClientConditions) },
+  ssr: { resolve: { conditions: only(defaultServerConditions), externalConditions: build } },
+  test: { environment: "jsdom" },
+});
+```
+
+Assert the build in a test, since a wrong one fails nothing. `DEV` from `solid-js` is `undefined` in production: `expect(DEV === undefined).toBe(process.env.NODE_ENV === "production")`. Leave `browser` out for SSR tests.

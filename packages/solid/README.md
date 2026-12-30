@@ -669,6 +669,66 @@ The table state holds ids, not rows, so `table.selection.toggle(id)`,
 predicate. Check `table.selection.canSelect(row.original)` first, and send
 `target` from `createSelection` with a bulk action, not the raw state.
 
+## Solid 2 markup and warnings
+
+- **Spans.** Write `colspan` and `rowspan` in lowercase. The header cell's own
+  fields are `colSpan` and `rowSpan`.
+- **ARIA states.** Pass strings, as in
+  `aria-pressed={active() ? "true" : "false"}`. Solid writes `true` as an empty
+  attribute and drops the attribute for `false`.
+- **Indeterminate checkboxes.** Write
+  `prop:indeterminate={all().indeterminate}`. HTML has no attribute for it, so
+  server markup shows the box as unchecked until Solid hydrates it.
+- **`[STRICT_READ_UNTRACKED]` on a handler.** `onChange={all().toggle}` reads an
+  accessor outside the handler. Write `onChange={() => all().toggle()}`.
+- **`[EFFECT_RELAY_TEAR]`.** If an effect copies table state into a URL signal,
+  another effect that reads both runs twice for each change, first with the old
+  URL. Read only the table state there. `createTableBinding` updates both
+  together and needs no such effect. Solid logs this warning when you turn on
+  `attribution.enable()` from `solid-js/attribution`.
+- **Options that never update.** `createTable(def, () => options)` follows its
+  options only when a component or `createRoot` owns the call. At module level,
+  or after an `await`, it keeps the first options and doesn't warn.
+
+## Test against Solid's production build
+
+`NODE_ENV=production` and `--mode production` don't reliably give Vitest Solid's
+production build. With `solid({ refresh: false })`, the plugin still asks for the
+development one. Set `dev` as well, and name the build in the resolve conditions:
+
+```ts
+// vitest.config.ts
+import solid from "@solidjs/vite-plugin";
+import { defaultClientConditions, defaultServerConditions } from "vite";
+import { defineConfig } from "vitest/config";
+
+const prod = process.env.NODE_ENV === "production";
+const build = ["browser", prod ? "production" : "development"];
+const only = (defaults: readonly string[]) => [...build, ...defaults.filter((name) => name !== "development|production")];
+
+export default defineConfig({
+  plugins: [solid({ refresh: false, dev: !prod })],
+  resolve: { conditions: only(defaultClientConditions) },
+  ssr: { resolve: { conditions: only(defaultServerConditions), externalConditions: build } },
+  test: { environment: "jsdom" },
+});
+```
+
+Run it with `NODE_ENV=production vitest run`. Nothing fails when the wrong build
+loads, so check it in a test. Solid exports `DEV` as `undefined` in production:
+
+```ts
+import { DEV } from "solid-js";
+import { expect, it } from "vitest";
+
+it("loads the Solid build under test", () => {
+  expect(DEV === undefined).toBe(process.env.NODE_ENV === "production");
+});
+```
+
+This config is for tests that render in the browser build. Server rendering
+tests need a config without the `browser` condition.
+
 ## Share columns across views
 
 Keep accessors and sorting in a plain TypeScript module with `defineColumns`.
