@@ -4,6 +4,15 @@ import { problem } from "./problem.js";
 /** A new value, or a function from the current value to the new one. */
 export type StateUpdater<T> = T | ((prev: T) => T);
 
+/** What `transaction` takes besides the callback. */
+export interface TransactionOptions {
+  /**
+   * Whether an owner that keeps history, such as the URL, should replace the
+   * current entry instead of adding one. The table only passes it on.
+   */
+  readonly replace?: boolean | undefined;
+}
+
 /**
  * Feature state kept in a store the app owns: Zustand, local storage, anything
  * with get, set and subscribe. `get` must return the new value as soon as `set`
@@ -23,8 +32,11 @@ export interface ExternalBinding<T, TNext = T> {
   readonly get: () => T;
   /** Returns the value a server render shows. Defaults to `get`. */
   readonly getServerSnapshot?: () => T;
-  /** Takes the next value. The table calls it only when the value changes. */
-  readonly set: (next: TNext) => void;
+  /**
+   * Takes the next value. The table calls it only when the value changes, and
+   * passes `options` only for a transaction that was given some.
+   */
+  readonly set: (next: TNext, options?: TransactionOptions) => void;
   /** Calls `listener` when the value may have changed. Returns the function that unsubscribes. */
   readonly subscribe: (listener: () => void) => () => void;
 }
@@ -33,7 +45,7 @@ export interface ExternalBinding<T, TNext = T> {
  * Feature state a framework component owns, as React's `value` and `onChange`
  * props do. `onStateChange` always gets a function of the previous value, so
  * two commands in one event handler both land, as two `setState(prev => ...)`
- * calls do.
+ * calls do. `options` comes only from a transaction that was given some.
  *
  * `TNext` is what the updater returns, when that is narrower than what it
  * takes.
@@ -41,7 +53,7 @@ export interface ExternalBinding<T, TNext = T> {
 export interface ControlledBinding<T, TNext = T> {
   readonly kind: "controlled";
   readonly state: T;
-  readonly onStateChange: (updater: (prev: T) => TNext) => void;
+  readonly onStateChange: (updater: (prev: T) => TNext, options?: TransactionOptions) => void;
 }
 
 /** How one feature's state is owned outside the table. A feature with no binding lives in the table. */
@@ -56,8 +68,8 @@ export interface ExternalGroupBinding<TState extends object> {
   readonly kind: "group";
   get(this: void): TState;
   getServerSnapshot?(this: void): TState;
-  /** Takes every feature in the group, changed or not. */
-  set(this: void, next: TState): void;
+  /** Takes every feature in the group, changed or not. `options` comes only from a transaction that was given some. */
+  set(this: void, next: TState, options?: TransactionOptions): void;
   subscribe(this: void, listener: () => void): () => void;
 }
 
@@ -65,7 +77,7 @@ export interface ExternalGroupBinding<TState extends object> {
 export interface ControlledGroupBinding<TState extends object> {
   readonly kind: "controlled-group";
   readonly state: TState;
-  onStateChange(this: void, updater: (prev: TState) => TState): void;
+  onStateChange(this: void, updater: (prev: TState) => TState, options?: TransactionOptions): void;
 }
 
 /** One owner for several features. */
@@ -74,14 +86,14 @@ export type GroupBinding<TState extends object> = ExternalGroupBinding<TState> |
 /** Input to `bindGroup` for a controlled group binding. */
 export interface ControlledGroupInput<TState extends object> {
   readonly state: TState;
-  onStateChange(this: void, updater: (prev: TState) => TState): void;
+  onStateChange(this: void, updater: (prev: TState) => TState, options?: TransactionOptions): void;
 }
 
 /** Input to `bindGroup` for an external group binding. */
 export interface ExternalGroupInput<TState extends object> {
   get(this: void): TState;
   getServerSnapshot?(this: void): TState;
-  set(this: void, next: TState): void;
+  set(this: void, next: TState, options?: TransactionOptions): void;
   subscribe(this: void, listener: () => void): () => void;
 }
 
@@ -185,7 +197,10 @@ export interface StateCoordinator<TState extends object> {
    */
   readonly updateControlled: (bindings: FeatureBindings<TState>) => void;
   readonly flush: () => void;
+  /** Runs `fn` and holds listeners until it returns. Each patch still reaches its owners right away. */
   readonly batch: <T>(fn: () => T) => T;
+  /** `batch`, with each owner's writes held too and handed over in one call when `fn` ends. */
+  readonly transaction: <T>(fn: () => T, options?: TransactionOptions) => T;
 }
 
 type Values = Readonly<Record<PropertyKey, unknown>>;
@@ -202,10 +217,20 @@ interface Erased {
   readonly updateControlled: (bindings: Bindings) => void;
   readonly flush: () => void;
   readonly batch: <T>(fn: () => T) => T;
+  readonly transaction: <T>(fn: () => T, options?: TransactionOptions) => T;
 }
 
 type Patch = Readonly<Record<string, unknown>>;
 type OnOwnerChange = (changes: readonly OwnerChange<Values>[]) => Patch | undefined;
+
+/** The writes a transaction holds back from one owner. */
+interface Held {
+  readonly entries: (readonly [string, unknown])[];
+  readonly options: TransactionOptions | undefined;
+  /** The external owner's value the entries were last applied to, and the result. */
+  base: Values;
+  next: Values;
+}
 
 interface Owner {
   binding: Binding;
@@ -216,6 +241,7 @@ interface Owner {
   seen: unknown[] | undefined;
   /** True while `set` runs, so the owner's own echo of a table write isn't taken for its own change. */
   writing: boolean;
+  held: Held | undefined;
   /**
    * What the table's updaters gave a controlled owner for each slice, oldest
    * first, until the owner hands the value back. An owner may commit several
@@ -237,14 +263,32 @@ const resolve = (updater: unknown, prev: unknown): unknown =>
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   typeof updater === "function" ? (updater as (prev: unknown) => unknown)(prev) : updater;
 
-/** Applies `entries` to a group's value. Returns `prev` itself when nothing changed. */
+/** Applies `entries` in order to an owner's values. Returns `prev` itself when they end where they started. */
 const merge = (prev: Values, entries: Entries): Values => {
-  let next: Record<PropertyKey, unknown> | undefined;
-  for (const [key, updater] of entries) {
-    const value = resolve(updater, prev[key]);
-    if (!Object.is(value, prev[key])) (next ??= { ...prev })[key] = value;
+  const next: Record<PropertyKey, unknown> = { ...prev };
+  for (const [key, updater] of entries) next[key] = resolve(updater, next[key]);
+  return entries.some(([key]) => !Object.is(next[key], prev[key])) ? next : prev;
+};
+
+const sameValues = (a: Values, b: Values): boolean => {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => key in b && Object.is(a[key], b[key]));
+};
+
+/** An owner's values by slice name, without the writes held for it. */
+const valuesOf = ({ binding, keys: [key = ""] }: Owner): Values => {
+  if (binding.kind === "group") return binding.get();
+  if (binding.kind === "controlled-group") return binding.state;
+  return { [key]: binding.kind === "controlled" ? binding.state : binding.get() };
+};
+
+/** The held writes applied to `base`. They run again only when the owner's values changed meanwhile. */
+const project = (held: Held, base: Values): Values => {
+  if (!sameValues(base, held.base)) {
+    held.next = merge(base, held.entries);
+    held.base = base;
   }
-  return next ?? prev;
+  return held.next;
 };
 
 /**
@@ -278,6 +322,9 @@ function coordinate(
   let listeners = 0;
   /** Answers to controlled owners' changes, held from `updateControlled` until `flush`. */
   let queued: Patch[] = [];
+  /** How many transactions are open, one inside another, and the outermost one's options. */
+  let depth = 0;
+  let writeOptions: TransactionOptions | undefined;
 
   const groups = new Map<Binding, Owner>();
   for (const key of Object.keys(bindings)) {
@@ -285,7 +332,7 @@ function coordinate(
     if (!binding) continue;
     let owner = grouped(binding) ? groups.get(binding) : undefined;
     if (!owner) {
-      owner = { binding, keys: [], off: undefined, seen: undefined, writing: false, written: new Map() };
+      owner = { binding, keys: [], off: undefined, seen: undefined, writing: false, held: undefined, written: new Map() };
       all.push(owner);
       if (grouped(binding)) groups.set(binding, owner);
     }
@@ -299,15 +346,15 @@ function coordinate(
     return cell;
   };
 
-  /** Copies the owner's current value into its slices' cells. */
+  /**
+   * Copies the owner's current value into its slices' cells. An external
+   * owner's includes the writes held for it. A controlled owner's changes
+   * only when the owner hands it over, in a transaction or not.
+   */
   const pull = (owner: Owner) => {
-    const { binding } = owner;
-    let values: Values | undefined;
-    let value: unknown;
-    if (binding.kind === "group") values = binding.get();
-    else if (binding.kind === "controlled-group") values = binding.state;
-    else value = binding.kind === "controlled" ? binding.state : binding.get();
-    for (const key of owner.keys) replace(cellOf(key), values ? values[key] : value);
+    const base = valuesOf(owner);
+    const values = owner.held && !controlled(owner.binding) ? project(owner.held, base) : base;
+    for (const key of owner.keys) replace(cellOf(key), values[key]);
     owner.seen ??= current(owner);
   };
 
@@ -365,45 +412,91 @@ function coordinate(
     return any ? rest : undefined;
   };
 
+  /** Hands writes to their owner in one call: those held for it, or else `entries`. */
   const dispatch = (owner: Owner, entries: Entries) => {
-    const { binding } = owner;
-    const [name = "", single] = entries[0] ?? [];
+    const { binding, held } = owner;
+    const [name = ""] = owner.keys;
+    // Left out when there are none, since an owner's setter may give a second argument its own meaning.
+    const options: readonly [TransactionOptions?] = held?.options ? [held.options] : [];
+    owner.held = undefined;
     // The table answered these writes in the same patch. The owner may run
     // the updaters later, so each notes its result when it runs.
+    const update = (prev: Values): Values => {
+      const next = merge(prev, entries);
+      for (const key of new Set(entries.map(([entry]) => entry))) note(owner, key, prev[key], next[key]);
+      return next;
+    };
     if (binding.kind === "controlled") {
-      binding.onStateChange((prev) => {
-        const next = resolve(single, prev);
-        note(owner, name, prev, next);
-        return next;
-      });
+      binding.onStateChange((prev) => update({ [name]: prev })[name], ...options);
       return;
     }
     if (binding.kind === "controlled-group") {
-      binding.onStateChange((prev) => {
-        const next = merge(prev, entries);
-        for (const [key] of entries) note(owner, key, prev[key], next[key]);
-        return next;
-      });
+      binding.onStateChange(update, ...options);
       return;
     }
     owner.writing = true;
     try {
-      if (binding.kind === "group") {
-        const prev = binding.get();
-        const next = merge(prev, entries);
-        if (next !== prev) binding.set(next);
-      } else {
-        const prev = binding.get();
-        const next = resolve(single, prev);
-        if (!Object.is(next, prev)) binding.set(next);
+      const prev = valuesOf(owner);
+      const next = held ? project(held, prev) : merge(prev, entries);
+      if (!sameValues(next, prev)) {
+        if (binding.kind === "group") binding.set(next, ...options);
+        else binding.set(next[name], ...options);
       }
     } finally {
       owner.writing = false;
+      // Even when `set` throws, the cells must drop the held writes they show.
+      pull(owner);
+      // The table made this change and answered it in the same patch.
+      settle(owner, false);
     }
+  };
+
+  /** Sends writes to their owner, or holds them while a transaction is open. */
+  const send = (owner: Owner, entries: Entries) => {
+    // Writes made while a transaction hands over its own must not overtake those still held.
+    if (depth === 0 && !owner.held) {
+      dispatch(owner, entries);
+      return;
+    }
+    if (controlled(owner.binding)) {
+      owner.held ??= { entries: [], options: writeOptions, base: {}, next: {} };
+      owner.held.entries.push(...entries);
+      return;
+    }
+    const base = valuesOf(owner);
+    const held = owner.held ?? { entries: [], options: writeOptions, base, next: base };
+    held.next = merge(project(held, base), entries);
+    held.entries.push(...entries);
+    owner.held = held;
     pull(owner);
-    // The table made this change and answered it in the same patch.
     settle(owner, false);
   };
+
+  /** Hands every owner the writes held for it. One that throws doesn't keep the others from theirs. */
+  const release = () => {
+    let failed = false;
+    let error: unknown;
+    for (const owner of all) {
+      if (!owner.held) continue;
+      try {
+        dispatch(owner, owner.held.entries);
+      } catch (caught) {
+        if (!failed) error = caught;
+        failed = true;
+      }
+    }
+    if (failed) throw error;
+  };
+
+  const transaction = <T>(fn: () => T, options?: TransactionOptions): T =>
+    batch(() => {
+      if (depth++ === 0) writeOptions = options;
+      try {
+        return fn();
+      } finally {
+        if (--depth === 0) release();
+      }
+    });
 
   const applyPatch = (patch: Patch) =>
     batch(() => {
@@ -420,7 +513,7 @@ function coordinate(
           replace(cell, resolve(updater, cell.snapshot));
         }
       }
-      for (const [owner, entries] of work) dispatch(owner, entries);
+      for (const [owner, entries] of work) send(owner, entries);
     });
 
   /** Reads an external owner, and answers what changed unless the table is writing to it. */
@@ -505,5 +598,6 @@ function coordinate(
       else flush();
     },
     batch,
+    transaction,
   };
 }

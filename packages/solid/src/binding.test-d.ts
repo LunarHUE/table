@@ -1,5 +1,5 @@
 import { expectTypeOf, it } from "vitest";
-import { createTableBinding, defineStateAdapter, defineTable, sorting, type SolidTableBindingResult } from "./index.js";
+import { createTableBinding, defineStateAdapter, defineTable, sorting, type SolidTableBindingResult, type TransactionOptions } from "./index.js";
 
 const usersTable = defineTable<{ readonly id: string; readonly name: string }>()({
   getRowId: (u) => u.id,
@@ -57,4 +57,16 @@ it("types the extra that serialize receives as the adapter's own", () => {
   expectTypeOf(result).toEqualTypeOf<SolidTableBindingResult<typeof usersTable>>();
   // @ts-expect-error: `extra` has the type the adapter declares
   createTableBinding(usersTable, adapter, { input: "", extra: 1, onWrite: () => {} });
+});
+
+it("gives onWrite the transaction's options", () => {
+  const adapter = defineStateAdapter({ features: ["sorting"] as const, parse: (_raw: string) => ({}), serialize: () => "" });
+  const result = createTableBinding(usersTable, adapter, {
+    input: "",
+    onWrite(output, writeOptions) {
+      expectTypeOf(output).toEqualTypeOf<string>();
+      expectTypeOf(writeOptions).toEqualTypeOf<TransactionOptions | undefined>();
+    },
+  });
+  expectTypeOf(result).toEqualTypeOf<SolidTableBindingResult<typeof usersTable>>();
 });

@@ -7,6 +7,7 @@ import {
   type NoCustomFeatures,
   type StateAdapter,
   type StateOf,
+  type TransactionOptions,
 } from "@lunarhue/table-core";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useTransition } from "#lunarhue/react";
@@ -32,8 +33,12 @@ type ExtraOption<TExtra> = [TExtra] extends [void]
 export type UseTableBindingOptions<TInput, TExtra, TOutput> = {
   /** External source to parse, such as `Object.fromEntries(searchParams)`. */
   readonly input: TInput;
-  /** Called once per atomic table update with the value `adapter.serialize` produced. */
-  onWrite(this: void, output: TOutput): void;
+  /**
+   * Called once per command, or once per `table.transaction`, with the value
+   * `adapter.serialize` produced. `options` is what the transaction was given,
+   * such as `{ replace: true }`. A write with none gets no second argument.
+   */
+  onWrite(this: void, output: TOutput, options?: TransactionOptions): void;
   /**
    * Wraps `onWrite` in `startTransition` and holds the next state
    * optimistically until `input` updates or the transition ends. Defaults
@@ -84,7 +89,7 @@ class BindingController<TOutput> {
   private state: Values;
   private baseKey: string;
   private defaults: Values;
-  private onWrite: (output: TOutput) => void;
+  private onWrite: (output: TOutput, options?: TransactionOptions) => void;
   private serialize: (state: Values, defaults: Values, extra: unknown) => TOutput;
   private extra: unknown;
   private transition: boolean;
@@ -95,7 +100,7 @@ class BindingController<TOutput> {
     state: Values,
     baseKey: string,
     defaults: Values,
-    onWrite: (output: TOutput) => void,
+    onWrite: (output: TOutput, options?: TransactionOptions) => void,
     serialize: (state: Values, defaults: Values, extra: unknown) => TOutput,
     extra: unknown,
     transition: boolean,
@@ -117,7 +122,7 @@ class BindingController<TOutput> {
     state: Values,
     baseKey: string,
     defaults: Values,
-    onWrite: (output: TOutput) => void,
+    onWrite: (output: TOutput, options?: TransactionOptions) => void,
     serialize: (state: Values, defaults: Values, extra: unknown) => TOutput,
     extra: unknown,
     transition: boolean,
@@ -133,15 +138,15 @@ class BindingController<TOutput> {
     this.startTransition = startTransition;
   }
 
-  readonly onStateChange = (updater: (prev: Values) => Values): void => {
+  readonly onStateChange = (updater: (prev: Values) => Values, ...writeOptions: readonly [TransactionOptions?]): void => {
     const next = updater(this.state);
     if (next === this.state) return;
     // Update synchronously so multiple commands in one handler compose cleanly.
     this.state = next;
     if (this.transition) this.setPending({ baseKey: this.baseKey, state: next });
     const output = this.serialize(next, this.defaults, this.extra);
-    if (this.transition) this.startTransition(() => this.onWrite(output));
-    else this.onWrite(output);
+    if (this.transition) this.startTransition(() => this.onWrite(output, ...writeOptions));
+    else this.onWrite(output, ...writeOptions);
   };
 }
 

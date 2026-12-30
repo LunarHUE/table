@@ -175,8 +175,8 @@ export interface FeatureDef<
   /**
    * Unique among a table's features. It keys the feature's state, API and
    * request. The API sits on the table beside the store's own members, so a
-   * feature with an API can't take the name of one, such as `batch`, `flush`
-   * or `meta`. `createTableStore` throws `feature:reserved` if it does.
+   * feature with an API can't take the name of one, such as `batch`,
+   * `transaction` or `meta`. `createTableStore` throws `feature:reserved` if it does.
    */
   readonly name: TName;
   /**

@@ -156,6 +156,39 @@ The value is `undefined` when the table lacks the feature. Your own features wor
 the same way, typed by what `keyedRead` in `defineFeature` returns. Pass a name
 such as `"sorting"` and you get `unknown`.
 
+## Several commands in one URL change
+
+`table.batch` holds the table's listeners, but each command in it still calls
+`onWrite`. `table.transaction` calls `onWrite` once for all of them:
+
+```tsx
+const { bind } = useTableBinding(usersTable, usersUrl, {
+  input: search,
+  onWrite(next, options) {
+    if (options?.replace) router.replace(next);
+    else router.push(next);
+  },
+});
+
+table.transaction(
+  () => {
+    table.pagination.setCursor(cursor);
+    table.pagination.setPage(page);
+  },
+  { replace: true },
+);
+```
+
+- The options reach `onWrite` as they are. Your code decides what `replace`
+  does. A write without options passes no second argument.
+- Call `setPage` last. Filters and sorts go back to the first page, and
+  `setPage(0)` clears the cursor.
+- Neither `batch` nor `transaction` rolls back. If the callback throws, `onWrite`
+  still gets the writes made before the error.
+- The callback must be synchronous. Writes after an `await` go out one by one.
+- State from `useTableBinding` reads as its old value inside the callback. Pass
+  an updater, such as `setPage((page) => page + 1)`, to build on an earlier command.
+
 ## Call feature commands from slot components
 
 The `table` a cell, header or footer gets doesn't know which features the

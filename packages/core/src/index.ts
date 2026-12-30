@@ -34,6 +34,7 @@ export {
   type StateCoordinator,
   type StatePatch,
   type StateUpdater,
+  type TransactionOptions,
 } from "./bindings.js";
 export { createStorageBinding, type StorageBindingOptions, type StorageLike } from "./storage-binding.js";
 export {

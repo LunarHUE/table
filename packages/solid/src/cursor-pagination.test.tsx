@@ -10,6 +10,7 @@ import {
   remotePagination,
   remoteSorting,
   type PageCursors,
+  type TransactionOptions,
 } from "./index.js";
 import { get, mount } from "./test/dom.js";
 
@@ -243,5 +244,57 @@ describe("createCursorPagination bound to the URL", () => {
     pager.prev();
     flush();
     expect(writes).toEqual([{ page: "3", cursor: "c2" }]);
+  });
+});
+
+const setupTable = () => {
+  const calls: (readonly [Search, (TransactionOptions | undefined)?])[] = [];
+  const [search, setSearch] = createSignal<Search>({});
+  const table = createRoot(() => {
+    const { bind } = createTableBinding(usersTable, url, {
+      input: search,
+      onWrite(...args) {
+        calls.push(args);
+        setSearch(args[0]);
+      },
+    });
+    return createTable(usersTable, () => ({ bind: bind() }));
+  });
+  flush();
+  return { table, calls };
+};
+
+describe("transaction bound to the URL", () => {
+  it("sets a cursor and a page in one onWrite, where batch takes two", () => {
+    const { table, calls } = setupTable();
+    const move = () => {
+      table.pagination.setCursor("c1");
+      table.pagination.setPage(1);
+    };
+    table.batch(move);
+    expect(calls).toEqual([[{ cursor: "c1" }], [{ page: "2", cursor: "c1" }]]);
+    table.pagination.reset();
+    flush();
+    calls.length = 0;
+
+    table.transaction(move);
+    flush();
+    expect(calls).toEqual([[{ page: "2", cursor: "c1" }]]);
+    expect(table.getState().pagination).toMatchObject({ pageIndex: 1, cursor: "c1" });
+  });
+
+  it("sends several features and the options in one onWrite", () => {
+    const { table, calls } = setupTable();
+    table.transaction(
+      () => {
+        table.filtering.set("q", "ada");
+        table.pagination.setCursor("c2");
+        table.pagination.setPage(2);
+      },
+      { replace: true },
+    );
+    flush();
+    expect(calls).toEqual([[{ q: "ada", page: "3", cursor: "c2" }, { replace: true }]]);
+    expect(table.getState().filtering).toEqual({ q: "ada" });
   });
 });

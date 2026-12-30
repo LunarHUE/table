@@ -7,6 +7,7 @@ import {
   type NoCustomFeatures,
   type StateAdapter,
   type StateOf,
+  type TransactionOptions,
 } from "@lunarhue/table-core";
 import { deep, runWithOwner, untrack, type Accessor } from "solid-js";
 import { derived } from "./store.js";
@@ -36,8 +37,11 @@ export type CreateTableBindingOptions<TInput, TExtra, TOutput> = {
    * Otherwise the update stays pending for one microtask, and later writes
    * start from the old `input` and can drop it. See `createTableBinding` for
    * async routers.
+   *
+   * `options` is what `table.transaction` was given, such as
+   * `{ replace: true }`. A write with none gets no second argument.
    */
-  onWrite(this: void, output: TOutput): void;
+  onWrite(this: void, output: TOutput, options?: TransactionOptions): void;
 } & ExtraOption<TExtra>;
 
 /** What `createTableBinding` returns. */
@@ -111,7 +115,8 @@ const stabilize = (prev: Values | undefined, next: Values, keys: readonly string
  * features installed on `def`) to a reactive Solid source such as router
  * search params. On the server it subscribes to nothing and resolves once.
  *
- * Writes in one synchronous handler build on each other. A microtask then
+ * Writes in one synchronous handler build on each other, and each calls
+ * `onWrite`. Put them in `table.transaction` to get one call. A microtask then
  * clears the pending state, so a later write starts from `input` again. If an
  * async router still exposes the old search params, a sort drops the filter
  * set before it. Reads show the old values until `input` changes.
@@ -163,14 +168,14 @@ export function createTableBinding<
     return next;
   });
 
-  const onStateChange = (updater: (prev: Values) => Values) => {
+  const onStateChange = (updater: (prev: Values) => Values, ...writeOptions: readonly [TransactionOptions?]) => {
     const base = inBatch ?? untrack(groupState);
     const next = updater(base);
     if (next === base) return;
     inBatch = next;
     const output = serializeErased(next, defaults, untrack(readExtra));
     // Table writes can come from inside a component or computation where Solid forbids owned writes.
-    runWithOwner(null, () => options.onWrite(output));
+    runWithOwner(null, () => options.onWrite(output, ...writeOptions));
     // Drop `inBatch` after the current tick so a rejected write never sticks.
     queueMicrotask(() => {
       if (inBatch === next) inBatch = undefined;
