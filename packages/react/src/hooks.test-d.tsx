@@ -1,23 +1,29 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { describe, expectTypeOf, it } from "vitest";
 import {
+  columnLayout,
   defineCell,
   defineColumn,
   defineColumns,
+  defineFeature,
   defineRenderers,
   defineTable,
   featureOf,
   hasFeature,
   pagination,
   pinStyle,
+  remoteSorting,
   selectable,
   selection,
   sorting,
+  useCellState,
+  useColumnState,
   useCursorPagination,
   useFeatureState,
   useHeaderGroups,
   useIsFiltered,
   usePagination,
+  useRowState,
   useSelectAll,
   useSelection,
   useTable,
@@ -25,6 +31,7 @@ import {
   useTableRequest,
   useTableRows,
   useVisibleColumns,
+  visibility,
   type AnyColumnView,
   type AnyTable,
   type AnyTableDef,
@@ -346,5 +353,52 @@ describe("typed meta", () => {
     defineRenderers(untyped)({ name: { cell: ActionCell } });
     // @ts-expect-error The components read meta this table doesn't promise.
     defineTable<User>()({ getRowId: (user) => user.id, columns: presented, features: [selection()] });
+  });
+});
+
+const noNotes: Readonly<Record<string, number>> = {};
+const notes = defineFeature({
+  name: "notes",
+  state: { initial: noNotes, keyed: "cell", keyedRead: (state, key) => ({ count: state[key] ?? 0 }) },
+});
+
+describe("keyed state", () => {
+  const table = useTable(userTable);
+
+  it("takes its type from the feature's factory", () => {
+    expectTypeOf(useColumnState(table, "name", sorting)).toEqualTypeOf<SortDir | undefined>();
+    expectTypeOf(useColumnState(table, "name", remoteSorting)).toEqualTypeOf<SortDir | undefined>();
+    expectTypeOf(useColumnState(table, "name", visibility)).toEqualTypeOf<boolean | undefined>();
+    expectTypeOf(useColumnState(table, "name", columnLayout)).toEqualTypeOf<string | undefined>();
+    expectTypeOf(useRowState(table, "u1", selection)).toEqualTypeOf<boolean | undefined>();
+    expectTypeOf(useCellState(table, "u1", "name", notes)).toEqualTypeOf<{ count: number } | undefined>();
+  });
+
+  it("gives a selector the part's type", () => {
+    const dir = useColumnState(table, "name", sorting, (part) => {
+      expectTypeOf(part).toEqualTypeOf<SortDir | undefined>();
+      return part === "asc";
+    });
+    expectTypeOf(dir).toEqualTypeOf<boolean>();
+    expectTypeOf(useRowState(table, "u1", selection, (part) => part ?? false)).toEqualTypeOf<boolean>();
+    expectTypeOf(useCellState(table, "u1", "name", notes, (part) => part?.count)).toEqualTypeOf<number | undefined>();
+    // @ts-expect-error a sort direction isn't a number
+    useColumnState(table, "name", sorting, (part: number) => part);
+  });
+
+  it("still takes selectors of unknown, and one type argument", () => {
+    expectTypeOf(useColumnState(table, "name", sorting, (part: unknown) => String(part))).toEqualTypeOf<string>();
+    expectTypeOf(useRowState<boolean>(table, "u1", selection, (part) => part === true)).toEqualTypeOf<boolean>();
+  });
+
+  it("is unknown by name, and for a feature without keyed state", () => {
+    expectTypeOf(useColumnState(table, "name", "sorting")).toEqualTypeOf<unknown>();
+    expectTypeOf(useRowState(table, "u1", "selection")).toEqualTypeOf<unknown>();
+    expectTypeOf(useCellState(table, "u1", "name", "notes")).toEqualTypeOf<unknown>();
+    useRowState(table, "u1", "selection", (part) => {
+      expectTypeOf(part).toBeUnknown();
+      return part;
+    });
+    expectTypeOf(useRowState(table, "u1", pagination)).toEqualTypeOf<unknown>();
   });
 });

@@ -25,11 +25,13 @@ import {
   selectable,
   sortDir,
   sorting,
+  useCellState,
   useColumnState,
   useFeatureState,
   useHeaderGroups,
   useIsFiltered,
   usePagination,
+  useRowState,
   useSelectAll,
   useSelection,
   useTable,
@@ -620,6 +622,30 @@ describe("a generic table on a table without the features", () => {
     expect(screen.getByText("page 1 of 2, 3 rows, no filtering")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "next" }));
     expect(screen.getByText("page 2 of 2, 3 rows, no filtering")).toBeTruthy();
+  });
+});
+
+const picked = defineTable<User>()({
+  getRowId: (user) => user.id,
+  columns: (col) => [col.key("name", { sortable: true })],
+  features: [sorting(), selection()],
+  initialState: { sorting: [{ id: "name", desc: true }], selection: { mode: "ids", ids: ["1"] } },
+});
+
+function KeyedParts() {
+  const table = useTable(picked);
+  const dir = useColumnState(table, "name", sorting);
+  const dirByName = useColumnState(table, "name", "sorting");
+  const selected = useRowState(table, "1", selection, (part) => part ?? false);
+  const selectedByName = useRowState(table, "1", "selection");
+  const cell = useCellState(table, "1", "name", selection);
+  return <output>{[dir, dirByName, selected, selectedByName, cell].map(String).join(" ")}</output>;
+}
+
+describe("keyed state by factory", () => {
+  it("reads the same part as by name, and undefined when the feature isn't keyed that way", () => {
+    render(<KeyedParts />);
+    expect(screen.getByRole("status").textContent).toBe("desc desc true true undefined");
   });
 });
 

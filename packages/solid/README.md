@@ -337,6 +337,19 @@ edits:
 
 `createFilterDraft` takes the same option.
 
+## Read one row's, column's or cell's state
+
+Pass the feature's factory, not its name, and the value has the feature's type:
+
+```tsx
+const dir = createColumnState(props.table, () => props.column.id, sorting); // Accessor<SortDir | undefined>
+const selected = createRowState(props.table, () => props.row.id, selection, (part) => part ?? false); // Accessor<boolean>
+```
+
+The value is `undefined` when the table lacks the feature. Your own features work
+the same way, typed by what `keyedRead` in `defineFeature` returns. Pass a name
+such as `"sorting"` and you get `unknown`.
+
 ## Call feature commands from slot components
 
 The `table` a cell, header or footer gets doesn't know which features the

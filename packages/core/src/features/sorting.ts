@@ -142,7 +142,7 @@ const entriesOf = (state: unknown): SortingState => {
 };
 
 /** The state seam both features share. */
-const state = (): FeatureStateSeam<SortingState, RemoteSortingOptions | undefined> => ({
+const state = (): FeatureStateSeam<SortingState, RemoteSortingOptions | undefined, SortDir> => ({
   initial: none,
   keyed: "column",
   keyedRead: getSortDir,
@@ -256,7 +256,15 @@ const sortRows = (rows: readonly RowLike[], ctx: RowStageContext<SortingState, S
 };
 
 /** Sorts rows in the browser by the columns in the sort list. */
-export const sorting = /* @__PURE__ */ defineFeature<"sorting", SortingOptions | undefined, SortingState, SortingApi>({
+export const sorting = /* @__PURE__ */ defineFeature<
+  "sorting",
+  SortingOptions | undefined,
+  SortingState,
+  SortingApi,
+  never,
+  readonly [],
+  SortDir
+>({
   name: "sorting",
   state: state(),
   api,
@@ -271,7 +279,15 @@ export const sorting = /* @__PURE__ */ defineFeature<"sorting", SortingOptions |
  * `visibility` still sorts. The browser controls the request, so the server
  * must still reject columns the user may not sort by.
  */
-export const remoteSorting = /* @__PURE__ */ defineFeature<"sorting", RemoteSortingOptions | undefined, SortingState, SortingApi, SortingState>({
+export const remoteSorting = /* @__PURE__ */ defineFeature<
+  "sorting",
+  RemoteSortingOptions | undefined,
+  SortingState,
+  SortingApi,
+  SortingState,
+  readonly [],
+  SortDir
+>({
   name: "sorting",
   state: state(),
   api,

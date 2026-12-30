@@ -3,7 +3,7 @@ import type { ControlledBinding, ExternalGroupBinding, ExternalBinding } from ".
 import type { RowsEffect } from "./contract.js";
 import { defineTable, type StateOf } from "./define-table.js";
 import { defineFeature } from "./feature.js";
-import { makeDef, seen, sorting, stageRuns, users, type PageState, type User } from "./fixtures/table.js";
+import { makeDef, seen, selection, sorting, stageRuns, users, widths, type PageState, type User } from "./fixtures/table.js";
 import { problem } from "./problem.js";
 import { remoteFiltering, remotePagination, visibility } from "./index.js";
 import { resolveTableState } from "./state-adapter.js";
@@ -320,6 +320,17 @@ describe("createTableStore", () => {
       ];
       for (const call of calls("pagination")) expect(call).toThrow(problem("feature:unkeyed", "pagination"));
       for (const call of calls("nope")) expect(call).toThrow(problem("feature:unknown", "nope"));
+    });
+
+    it("reads keyed state by the feature's factory as by its name", () => {
+      const store = createTableStore(def);
+      store.selection.toggle("a");
+      store.widths.setWidth("age", 120);
+      expect(store.getKeyedState(selection, "a")).toBe(true);
+      expect(store.getKeyedState(selection, "b")).toBe(false);
+      expect(store.getKeyedState(widths, "age")).toBe(120);
+      expect(store.getServerKeyedState(selection, "a")).toBe(store.getServerKeyedState("selection", "a"));
+      expect(() => store.getKeyedState(sorting, "age")).toThrow(problem("feature:unknown", "sorting"));
     });
 
     it("reads a subscribed key's current state inside a batch", () => {

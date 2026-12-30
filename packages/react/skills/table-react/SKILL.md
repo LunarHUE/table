@@ -55,7 +55,7 @@ function SelectRowCell({ table, row }) {
 
 // Good: subscribes only to this row's selection bit
 function SelectRowCell({ table, row }) {
-  const checked = useRowState(table, row.id, "selection") === true;
+  const checked = useRowState(table, row.id, selection) ?? false;
   ...
 }
 
@@ -69,7 +69,7 @@ Show the page as `Page {pager.pageNumber} of {pager.pageCount}`. `pageNumber` co
 
 For cursor APIs, use `useCursorPagination(table, { prev, next, requestKey })` with `remotePagination({ mode: "cursor" })`, not `usePagination`, whose `canNext` follows the total count. Don't keep your own cursor stack: without `prev`, the pager remembers visited pages and drops them on a filter, sort or page size change. Keep both `pageIndex` and `cursor` in the URL, or neither.
 
-Use `useRowState`, `useColumnState`, and `useCellState` for per-item subscriptions; reserve `useFeatureState` for toolbars/controls outside the row loop.
+Use `useRowState`, `useColumnState`, and `useCellState` for per-item subscriptions; reserve `useFeatureState` for toolbars/controls outside the row loop. Pass the feature's factory (`selection`, `sorting`, your own) to get a typed value or `undefined`; a name gives `unknown`. Don't cast the result.
 
 ### 3. RSC boundary: keep definitions and server resolution on the server
 The `react-server` export condition exports `defineTable`, all features, `defineStateAdapter`, `resolveTableState`, `defineCell` and `defineRenderers` without any React hooks.

@@ -96,14 +96,17 @@ export interface RowsEffectContext<TOptions> {
 /** Makes a feature's starting state from its options. A method type, so it compares both ways. */
 export type InitialState<TOptions, TState> = { make(this: void, options: TOptions): TState }["make"];
 
-/** The state seam: a slice of table state the feature owns. */
-export interface FeatureStateSeam<TState, TOptions> {
+/** The state seam: a slice of table state the feature owns. `TKeyed` is what `keyedRead` returns. */
+export interface FeatureStateSeam<TState, TOptions, TKeyed = unknown> {
   /** The starting state, or a function of the options that makes it. A state that is itself a function must come from the function form. */
   readonly initial: TState | InitialState<TOptions, TState>;
   /** Set when the state is read one row, column or cell at a time, as selection is. */
   readonly keyed?: KeyedScope;
-  /** Reads the part of the state that belongs to one key. Return an equal value, by `Object.is`, when that part didn't change. */
-  keyedRead?(this: void, state: TState, key: string): unknown;
+  /**
+   * Reads the part of the state that belongs to one key. Return an equal value, by `Object.is`, when that part didn't change.
+   * Its return type is what the adapters' row, column and cell state functions give for the feature's factory.
+   */
+  keyedRead?(this: void, state: TState, key: string): TKeyed;
   /** What a write of this state does to the rows, unless the write says otherwise. Defaults to `"view"`. */
   readonly rowsEffect?: RowsEffect;
   /**
@@ -167,6 +170,7 @@ export interface FeatureDef<
   TRequest,
   TRequires extends Requirements = readonly [],
   TRow = unknown,
+  TKeyed = unknown,
 > {
   /**
    * Unique among a table's features. It keys the feature's state, API and
@@ -181,7 +185,7 @@ export interface FeatureDef<
    * function so modules that import each other's factories still load.
    */
   readonly requires?: () => TRequires;
-  readonly state?: FeatureStateSeam<TState, TOptions>;
+  readonly state?: FeatureStateSeam<TState, TOptions, TKeyed>;
   /** Makes the feature's commands, once per table. */
   api?(this: void, ctx: FeatureApiContext<TName, TState, TOptions, TRequires>): TApi;
   /**
@@ -222,15 +226,17 @@ export interface Feature<
   TRequest = unknown,
   THasRequest extends boolean = boolean,
   TRequires extends Requirements = Requirements,
+  TKeyed = unknown,
 > {
   readonly "~core": object;
   readonly name: TName;
   readonly options: TOptions;
-  readonly def: FeatureDef<TName, TOptions, TState, TApi, TRequest, TRequires>;
+  readonly def: FeatureDef<TName, TOptions, TState, TApi, TRequest, TRequires, unknown, TKeyed>;
   readonly "~state"?: TypeBox<TState>;
   readonly "~api"?: TypeBox<TApi>;
   readonly "~request"?: TypeBox<TRequest>;
   readonly "~hasRequest"?: THasRequest;
+  readonly "~keyed"?: TypeBox<TKeyed>;
 }
 
 /** A feature of any name, options, state and API. */
@@ -248,13 +254,16 @@ export type FeatureFactory<
   TRequest,
   THasRequest extends boolean,
   TRequires extends Requirements = readonly [],
+  TKeyed = unknown,
 > = FeatureFactoryLike<TName> &
-  ((...options: OptionArgs<TOptions>) => Feature<TName, TOptions, TState, TApi, TRequest, THasRequest, TRequires>);
+  ((...options: OptionArgs<TOptions>) => Feature<TName, TOptions, TState, TApi, TRequest, THasRequest, TRequires, TKeyed>);
 
 /**
  * Makes a feature factory from its definition. `TOptions` comes from the
  * type of the options parameter in any seam, and is `void`, for a factory
- * that takes none, when no seam names it.
+ * that takes none, when no seam names it. `TKeyed` is what
+ * `state.keyedRead` returns. If you write the type arguments out, include it,
+ * or it is `unknown`.
  *
  * Row stages see `row.original` as `unknown`. Use `defineFeature.forRow` to
  * type it. For a feature with a type parameter of its own, such as filters
@@ -267,9 +276,10 @@ export function defineFeature<
   TApi = never,
   TRequest = never,
   const TRequires extends Requirements = readonly [],
+  TKeyed = unknown,
 >(
-  def: FeatureDef<TName, TOptions, TState, TApi, TRequest, TRequires>,
-): FeatureFactory<TName, TOptions, TState, TApi, TRequest, HasRequest<TRequest>, TRequires> {
+  def: FeatureDef<TName, TOptions, TState, TApi, TRequest, TRequires, unknown, TKeyed>,
+): FeatureFactory<TName, TOptions, TState, TApi, TRequest, HasRequest<TRequest>, TRequires, TKeyed> {
   const name = def.name;
   // The factory takes `options` as its parameters' type allows: none for `void`, optional or required otherwise.
   const create = (options?: TOptions) => Object.freeze({ "~core": brand, name, options, def });
@@ -282,7 +292,8 @@ export function defineFeature<
     TApi,
     TRequest,
     HasRequest<TRequest>,
-    TRequires
+    TRequires,
+    TKeyed
   >;
 }
 
@@ -294,9 +305,10 @@ export type DefineFeatureForRow<TRow> = <
   TApi = never,
   TRequest = never,
   const TRequires extends Requirements = readonly [],
+  TKeyed = unknown,
 >(
-  def: FeatureDef<TName, TOptions, TState, TApi, TRequest, TRequires, TRow>,
-) => FeatureFactory<TName, TOptions, TState, TApi, TRequest, HasRequest<TRequest>, TRequires>;
+  def: FeatureDef<TName, TOptions, TState, TApi, TRequest, TRequires, TRow, TKeyed>,
+) => FeatureFactory<TName, TOptions, TState, TApi, TRequest, HasRequest<TRequest>, TRequires, TKeyed>;
 
 /**
  * `defineFeature` with the row type fixed, so row stages see `row.original`
@@ -347,6 +359,8 @@ export type FeatureStateOf<T> = T extends { readonly "~state"?: TypeBox<infer S>
 export type FeatureApiOf<T> = T extends { readonly "~api"?: TypeBox<infer A> } ? A : never;
 /** The request type of a feature, or `never` for a feature without a `request` seam. */
 export type FeatureRequestOf<T> = T extends { readonly "~request"?: TypeBox<infer R> } ? R : never;
+/** What a feature's `keyedRead` returns, or `unknown` for a feature without one. */
+export type FeatureKeyedOf<T> = T extends { readonly "~keyed"?: TypeBox<infer K> } ? K : unknown;
 
 /** The APIs of a feature list, by feature name. Features without an API have no key. */
 export type FeatureApiMap<TFeatures extends readonly AnyFeature[]> = {

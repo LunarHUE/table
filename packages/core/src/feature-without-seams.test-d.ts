@@ -5,12 +5,17 @@ import { defineTable, type StateOf } from "./define-table.js";
 import {
   defineFeature,
   hasFeature,
+  type AnyFeature,
   type FeatureApiMap,
   type FeatureApiOf,
+  type FeatureKeyedOf,
   type FeatureRequestOf,
   type FeatureStateMap,
   type FeatureStateOf,
 } from "./feature.js";
+import { selection } from "./features/selection.js";
+import { remoteSorting, sorting, type SortDir } from "./features/sorting.js";
+import { columnLayout, visibility } from "./features/visibility.js";
 import { createTableStore } from "./store.js";
 
 const bare = defineFeature({ name: "bare", rowStage: { phase: "decorate", run: (rows) => rows } });
@@ -62,4 +67,41 @@ it("rejects reads of a missing seam on the table", () => {
     // @ts-expect-error bare has no API
     void store.bare;
   }
+});
+
+it("types keyed state by what keyedRead returns, and leaves it unknown without one", () => {
+  const plain: Readonly<Record<string, number>> = {};
+  const widths = defineFeature({
+    name: "widths",
+    state: { initial: plain, keyed: "column", keyedRead: (state, key) => state[key] },
+  });
+  const rowed = defineFeature.forRow<{ readonly id: string }>()({
+    name: "rowed",
+    state: { initial: (options: { readonly on: boolean }) => options.on, keyed: "row", keyedRead: (state, key) => ({ on: state, key }) },
+  });
+  const listed = defineFeature<"listed", void, readonly string[]>({
+    name: "listed",
+    state: { initial: [], keyed: "row", keyedRead: (state, key) => state.includes(key) },
+  });
+  expectTypeOf<FeatureKeyedOf<ReturnType<typeof widths>>>().toEqualTypeOf<number | undefined>();
+  expectTypeOf<FeatureKeyedOf<ReturnType<typeof rowed>>>().toEqualTypeOf<{ on: boolean; key: string }>();
+  expectTypeOf<FeatureKeyedOf<ReturnType<typeof listed>>>().toBeUnknown();
+  expectTypeOf<FeatureKeyedOf<Bare>>().toBeUnknown();
+  expectTypeOf<FeatureKeyedOf<Full>>().toBeUnknown();
+  expectTypeOf(widths()).toExtend<AnyFeature>();
+});
+
+it("types the built-in features' keyed state", () => {
+  expectTypeOf<FeatureKeyedOf<ReturnType<typeof sorting>>>().toEqualTypeOf<SortDir>();
+  expectTypeOf<FeatureKeyedOf<ReturnType<typeof remoteSorting>>>().toEqualTypeOf<SortDir>();
+  expectTypeOf<FeatureKeyedOf<ReturnType<typeof selection>>>().toEqualTypeOf<boolean>();
+  expectTypeOf<FeatureKeyedOf<ReturnType<typeof visibility>>>().toEqualTypeOf<boolean>();
+  expectTypeOf<FeatureKeyedOf<ReturnType<typeof columnLayout>>>().toEqualTypeOf<string>();
+});
+
+it("types getKeyedState by a factory, and leaves it unknown by name", () => {
+  expectTypeOf(store.getKeyedState(sorting, "name")).toEqualTypeOf<SortDir>();
+  expectTypeOf(store.getServerKeyedState(selection, "a")).toEqualTypeOf<boolean>();
+  expectTypeOf(store.getKeyedState("sorting", "name")).toBeUnknown();
+  expectTypeOf(store.getServerKeyedState("selection", "a")).toBeUnknown();
 });

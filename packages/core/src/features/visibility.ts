@@ -225,7 +225,7 @@ const visibilityApi = (ctx: FeatureApiContext<"visibility", VisibilityState, voi
 };
 
 /** Hides columns in the browser. Writes never re-run the row pipeline. */
-export const visibility = /* @__PURE__ */ defineFeature<"visibility", void, VisibilityState, VisibilityApi>({
+export const visibility = /* @__PURE__ */ defineFeature<"visibility", void, VisibilityState, VisibilityApi, never, readonly [], boolean>({
   name: "visibility",
   state: {
     initial: Object.freeze({ hidden: none }),
@@ -443,7 +443,7 @@ const layoutColumns = (columns: readonly ColumnViewInfo[], state: ColumnLayoutSt
 };
 
 /** A full column layout: hidden columns, order, start and end pinning, and widths. Writes never re-run the row pipeline. */
-export const columnLayout = /* @__PURE__ */ defineFeature<"columnLayout", void, ColumnLayoutState, ColumnLayoutApi>({
+export const columnLayout = /* @__PURE__ */ defineFeature<"columnLayout", void, ColumnLayoutState, ColumnLayoutApi, never, readonly [], string>({
   name: "columnLayout",
   state: {
     initial: emptyLayout,

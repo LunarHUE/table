@@ -98,6 +98,7 @@ Every stateful feature slice is either **table-owned** (default) or **externally
 - `rowStage` takes one stage or a list. Stages run by phase (`filter`, `sort`, `flatten`, `window`, `decorate`), so keep coupled steps such as grouping and subtotals in one feature.
 - Use `defineFeature.forRow<User>()({ ... })` to type `row.original` in row stages instead of casting it.
 - Wrap a generic factory in `defineGenericFeature("name", <T>(options: Options<T>) => defineFeature.forRow<T>()({ name: "name", ... })(options))` so `requires`, `part` and `hasFeature` accept it.
+- `keyedRead`'s return type is what `store.getKeyedState(factory, key)` and the adapters' row, column and cell state functions give for the feature. If you write `defineFeature`'s type arguments out, pass it as the last one, `TKeyed`, or it is `unknown`.
 - To render data outside the table's rows with `<Cell>`, such as a pinned total, make a row with `createRow({ id, original })`. Its `id` must differ from the table's row ids.
 
 ### 7. Call feature commands from a slot component

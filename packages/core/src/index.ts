@@ -87,6 +87,7 @@ export {
   type FeatureFactory,
   type FeatureFactoryLike,
   type FeatureHost,
+  type FeatureKeyedOf,
   type FeatureNameOf,
   type FeaturePart,
   type FeatureRequestOf,
