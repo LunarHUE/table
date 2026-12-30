@@ -16,6 +16,7 @@ Do not guess primitive signatures or return shapes — read the JSDoc-annotated 
 | Topic | Type declarations in `node_modules` |
 | --- | --- |
 | All Solid primitives, `<Cell>`, `<Header>`, `<Footer>`, `createTableBinding`, `defineCell` | `node_modules/@lunarhue/table-solid/dist/esm/index.d.ts` |
+| `createColumnResize` (`@lunarhue/table-solid/a11y`) | `node_modules/@lunarhue/table-solid/dist/esm/a11y.d.ts` |
 | Core definitions, features, `defineStateAdapter`, error codes | `node_modules/@lunarhue/table-core/dist/esm/index.d.ts` and `node_modules/@lunarhue/table-core/skills/table-core/SKILL.md` |
 
 ## Invariants & best practices
@@ -118,6 +119,21 @@ Key both header loops, `headerGroups()` and `group().headers`. If either one is 
   )}
 </For>
 ```
+
+For the handles, use `createColumnResize` from `@lunarhue/table-solid/a11y`. Don't write pointer handlers that call `setSize` on every move:
+
+```tsx
+const resize = createColumnResize(table, { min: 60, max: 400, step: 10, defaultSize: 150 });
+
+<div style={{ ...columnSizeVars(columns()), ...resize.previewVars() }}>
+  {/* in each header cell, beside the sort button */}
+  <span {...resize.handleProps(column())} class="resize" />
+</div>
+```
+
+- Call it once per table, not once per header, and spread `previewVars()` after `columnSizeVars()` on the same element.
+- `defaultSize` must match the CSS fallback in `var(--col-<id>-size, 150px)`, or an unsized column jumps when its first drag starts.
+- `handleProps` sets the role, ARIA values, `tabindex`, `touch-action` and the pointer and keyboard handlers. Call it in JSX, so `aria-valuenow` follows the drag. To translate `aria-label`, set it after the spread.
 
 ### 5. Subscribe per-row / per-column, not to whole feature slices inside rows
 Each primitive mirrors one store snapshot in a signal for the life of its owner.

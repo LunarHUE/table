@@ -146,6 +146,46 @@ destructuring them.
   with `canPrev` false. `pager.first` still works. If you leave cursors out of the
   URL, leave the page index out too, so every link starts at the first page.
 
+## Resize columns
+
+`createColumnResize`, from `@lunarhue/table-solid/a11y`, makes resize handles
+for a table with `columnLayout()`:
+
+```tsx
+import { columnSizeVars, createVisibleColumns } from "@lunarhue/table-solid";
+import { createColumnResize } from "@lunarhue/table-solid/a11y";
+
+const columns = createVisibleColumns(table);
+const resize = createColumnResize(table, { min: 60, max: 400, step: 10, defaultSize: 150 });
+
+<div style={{ ...columnSizeVars(columns()), ...resize.previewVars() }}>
+  <For each={columns()} keyed={(column) => column.id}>
+    {(column) => (
+      <div style={{ width: `var(--col-${column().id}-size, 150px)` }}>
+        {column().label}
+        <span {...resize.handleProps(column())} class="resize" />
+      </div>
+    )}
+  </For>
+</div>
+```
+
+Dragging changes only the CSS variable in `previewVars()`. Releasing the
+pointer calls `columnLayout.setSize` once, and a cancelled drag goes back to
+the width before it. On a focused handle, the left and right arrow keys change
+the width by `step`, and Home sets it to `min`.
+
+- Spread `previewVars()` after `columnSizeVars(columns())`, on the same element.
+  Sticky offsets that add up `var(--col-<id>-size, 150px)` then follow the drag.
+- Set `defaultSize` to the fallback width in your CSS. A column nobody has
+  resized has no size in the table, so the first drag starts from `defaultSize`.
+  The default is 150. `min` defaults to 40, `max` to 1000 and `step` to 10.
+- The handle's `aria-label` is "Resize" and the column's label. Set
+  `aria-label` after the spread to translate it.
+- The handle has no size or cursor of its own, so give it both in CSS. Put it
+  beside the sort button, not inside it.
+- In right-to-left text, dragging or pressing left widens the column.
+
 ## Call feature commands from slot components
 
 The `table` a cell, header or footer gets doesn't know which features the
