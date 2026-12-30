@@ -1,8 +1,8 @@
 // The Solid 2 adapter. Each primitive mirrors one store snapshot in a
 // signal for the life of its owner, so a write wakes only the readers of
 // what it changed. Core's definitions, features and helpers are re-exported,
-// so an app imports everything from this package. `withProps` is the
-// exception: the one exported here replaces core's.
+// so an app imports everything from this package. The exceptions replace
+// core's: `withProps`, and the selectors in `deprecated.ts`.
 
 export * from "@lunarhue/table-core";
 export {
@@ -10,6 +10,7 @@ export {
   type CreateTableBindingOptions,
   type SolidTableBindingResult,
 } from "./binding.js";
+export { columnVisible, isSelected, sortDir } from "./deprecated.js";
 export type { AnyTable, FeatureKey, Key } from "./store.js";
 export {
   createAllColumns,

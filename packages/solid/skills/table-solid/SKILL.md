@@ -151,6 +151,7 @@ Each primitive mirrors one store snapshot in a signal for the life of its owner.
 - With `expansion()`, key the row loop by id: `<For each={view().rows} keyed={(row) => row.id}>`, and read `row()`. A toggle makes a new object for the toggled row, and an unkeyed loop remounts it and drops focus from its button. Render rows with `row().kind === "detail"` as one `<td colspan={columns().length}>`.
 - Key arguments to `createRowState` / `createColumnState` / `createCellState` accept either static strings or accessors.
 - Pass the feature's factory (`selection`, `sorting`, your own) to get a typed accessor, such as `Accessor<SortDir | undefined>`; a name gives `Accessor<unknown>`. Don't cast the result.
+- Don't use `sortDir`, `columnVisible` or `isSelected`. They are deprecated here, and they take a feature's whole state, so `createColumnState(table, id, sorting, sortDir(id))` is a type error. Write `createColumnState(table, id, sorting)`, or `getSortDir(state, id)`, `isColumnVisible(state, id)` or `isRowSelected(state, id)` on a whole state.
 
 ### 6. SSR behavior
 On the server (`isServer`), every primitive reads the table's initial snapshot and subscribes to nothing; `createTable` applies only its initial options. For URL-driven SSR, pass the server search string into `createTableBinding(def, adapter, { input: () => search(), onWrite })` or pre-resolve on the server with `resolveTableState`. `resolveTableState` takes no `omitColumns`, so filter those columns out of `request.sorting` before fetching.

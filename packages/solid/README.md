@@ -370,6 +370,12 @@ The value is `undefined` when the table lacks the feature. Your own features wor
 the same way, typed by what `keyedRead` in `defineFeature` returns. Pass a name
 such as `"sorting"` and you get `unknown`.
 
+Don't pass `sortDir(id)`, `columnVisible(id)` or `isSelected(id)` as the
+selector. They take the feature's whole state, not one row's or column's part,
+and this package deprecates them. To read a whole state, such as
+`table.getFeatureState("sorting")`, use `getSortDir(state, id)`,
+`isColumnVisible(state, id)` or `isRowSelected(state, id)`.
+
 ## Several commands in one URL change
 
 `table.batch` holds the table's listeners, but each command in it still calls
