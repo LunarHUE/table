@@ -19,6 +19,7 @@ Do not guess option names or signatures — every export has JSDoc in the shippe
 | `defineTable`, `TableStore`, columns | `define-table.d.ts`, `column.d.ts`, `store.d.ts` |
 | Built-in features | `features/sorting.d.ts`, `features/filtering.d.ts`, `features/pagination.d.ts`, `features/selection.d.ts`, `features/expansion.d.ts`, `features/visibility.d.ts` |
 | URL / external state adapters & bindings | `state-adapter.d.ts`, `bindings.d.ts`, `storage-binding.d.ts` |
+| Subscription counts for leak tests | `subscription-counts.d.ts` |
 | Custom features (`defineFeature`) & pipelines | `feature.d.ts`, `row-pipeline.d.ts`, `column-pipeline.d.ts`, `slots.d.ts` |
 
 ## Invariants & best practices
@@ -106,6 +107,11 @@ Every stateful feature slice is either **table-owned** (default) or **externally
 - `expandAll` takes rows, not ids: `table.expansion.expandAll(view.rows)`. It skips rows that can't expand and does nothing in single mode.
 - It covers flat rows only. For tree rows or several details per row, write a `flatten` row stage.
 
+### 9. Test for leaked subscriptions with `getSubscriptionCounts`
+- After an unmount, assert `getSubscriptionCounts(table).total` is `0`. Don't wrap or copy the table to count its listeners.
+- It returns `{ feature, keyed, column, total }`. `keyed` counts row, column and cell state, and `column` counts `subscribeColumns` only. `total` also includes `subscribeState` and `subscribeRequest`, so it can be more than the other three added up.
+- Use it in tests and debugging only. Tables made with `NODE_ENV` set to `production` count nothing, and it throws `store:uncounted` for them.
+
 ## Error codes (`@lunarhue/table-core: <code>`)
 
 - `feature:duplicate`: Two features with the same name (often installing both client and remote variants).
@@ -119,4 +125,5 @@ Every stateful feature slice is either **table-owned** (default) or **externally
 - `row:duplicate-id`: `getRowId` returned a duplicate id.
 - `bind:owner`: A slice changed between table-owned and bound after store creation.
 - `state:malformed` (warning): A built-in feature's state, usually from a URL or storage, is `null`, lacks a field or has one of the wrong type. The message names the feature and the fields, such as `pinned.start` or `0.desc`. A malformed field counts as empty: page 0, the starting page size, an ascending sort. A malformed `selection` selects nothing, and `filtering` that isn't an object goes back to the starting filters. The values inside `filtering` aren't checked, so validate those in `parse`.
+- `store:uncounted`: `getSubscriptionCounts` got a table made in production, or a copy of a table.
 - `store:copies`: Duplicate `@lunarhue/table-core` installations in the dependency graph.

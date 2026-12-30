@@ -22,6 +22,7 @@ export type Code =
   | "column:unknown"
   | "row:duplicate-id"
   | "store:copies"
+  | "store:uncounted"
   | "bind:owner"
   | "state:malformed";
 
@@ -51,6 +52,8 @@ export function problem(code: Code, value = ""): string {
       "column:unknown": (id) => `No column has the id "${id}".`,
       "row:duplicate-id": (id) => `Two rows have the id "${id}". Return a unique id from \`getRowId\`.`,
       "store:copies": () => "This table's features come from two copies of @lunarhue/table-core. Install one copy.",
+      "store:uncounted": () =>
+        "This table's subscriptions aren't counted. Pass the table `createTableStore` returned, not a copy, and make it with NODE_ENV set to something other than production.",
       "bind:owner": (name) =>
         `Slice "${name}" changed owner after the table was made. Keep each slice bound to one owner for the table's life.`,
       "state:malformed": (names) => {

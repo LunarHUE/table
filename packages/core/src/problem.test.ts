@@ -17,6 +17,7 @@ const codes: readonly Code[] = [
   "column:unknown",
   "row:duplicate-id",
   "store:copies",
+  "store:uncounted",
   "bind:owner",
   "state:malformed",
 ];

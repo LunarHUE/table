@@ -42,6 +42,7 @@ import {
   featureOf,
   Footer,
   getSortDir,
+  getSubscriptionCounts,
   Header,
   isSelected,
   pagination,
@@ -722,6 +723,17 @@ describe("disposal", () => {
     expect(live()).toBeGreaterThan(0);
     stop();
     expect(live()).toBe(0);
+  });
+
+  it("leaves no subscriptions once a full table unmounts", () => {
+    const table = createRoot(() => createTable(makeDef()));
+    const { dispose } = mount(() => <DataTable table={table} data={people} />);
+    const live = getSubscriptionCounts(table);
+    expect(live.feature).toBeGreaterThan(0);
+    expect(live.keyed).toBeGreaterThan(0);
+    expect(live.column).toBeGreaterThan(0);
+    dispose();
+    expect(getSubscriptionCounts(table)).toEqual({ feature: 0, keyed: 0, column: 0, total: 0 });
   });
 });
 

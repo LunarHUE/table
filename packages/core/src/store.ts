@@ -6,6 +6,10 @@ import type { AnyTableDef, FeaturesOf, MetaOf, RequestOf, RowOf, StateOf, Table 
 import type { AnyFeature, InitialState, WriteOptions } from "./feature.js";
 import { problem } from "./problem.js";
 import { createRowPipeline, sameList, type RowPipelineDef, type TableRowsOptions, type TableRowsView } from "./row-pipeline.js";
+import { countSubscriptions } from "./subscription-counts.js";
+
+// Core has no node types, so this declares the global the development check uses.
+declare const process: { readonly env: { readonly NODE_ENV?: string } };
 
 // The store runs a table definition: it keeps or binds each feature's state,
 // makes the feature APIs, and derives columns, rows and the server request
@@ -537,6 +541,8 @@ function run(def: AnyTableDef, options: Options) {
   for (const name of Object.keys(apis)) {
     if (reserved.has(name)) throw new Error(problem("feature:reserved", name));
   }
+  // The check is here and not in `countSubscriptions`, so a production build drops the call and its module.
+  if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") countSubscriptions(members);
   // The APIs go onto the members, since spreading the members would read `meta` once and freeze that value.
   return Object.freeze(Object.assign(members, apis));
 }
