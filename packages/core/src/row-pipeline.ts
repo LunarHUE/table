@@ -76,6 +76,17 @@ export interface TableRowsOptions {
 export interface TableRowsView<TRow> {
   readonly rows: readonly Row<TRow>[];
   /**
+   * Every row left after filtering and sorting, detail rows included, before
+   * a window phase cut out a page. Rows a `decorate` stage adds, such as page
+   * subtotals, aren't in it. It keeps the same array until those rows change,
+   * so a new page doesn't change it.
+   *
+   * Undefined with `remoteFiltering()` or `remotePagination()`, where the
+   * browser may have only some of the matching rows. Optional, so a view made
+   * by hand can leave it out.
+   */
+  readonly orderedRows?: readonly Row<TRow>[] | undefined;
+  /**
    * The data rows left after filtering and sorting, before a window phase cut
    * out a page. Detail rows don't count.
    */
@@ -135,7 +146,18 @@ interface Stage {
   memo: { readonly deps: readonly unknown[]; readonly output: readonly RowLike[] } | undefined;
 }
 
-const viewKeys = ["rows", "matchingCount", "matchingRowIds", "totalCount", "isTotalKnown", "pageCount", "isStale", "error", "isPlaceholder"] as const;
+const viewKeys = [
+  "rows",
+  "orderedRows",
+  "matchingCount",
+  "matchingRowIds",
+  "totalCount",
+  "isTotalKnown",
+  "pageCount",
+  "isStale",
+  "error",
+  "isPlaceholder",
+] as const;
 
 const keyOf = (row: RowLike) => `${row.kind}\0${row.id}`;
 
@@ -150,9 +172,13 @@ const dataIds = (rows: readonly RowLike[]): readonly string[] => rows.filter((ro
  */
 export function createRowPipeline<TRow>(def: RowPipelineDef<TRow>, defaultRead: (name: string) => unknown): RowPipeline<TRow> {
   const windowPhase = ROW_STAGE_PHASES.indexOf("window");
-  const pager = def.resolvedFeatures.byName.get("pagination");
-  // A pager that cuts no page leaves that to the server, so the rows here may be only some of the matches.
-  const pagesRemotely = pager !== undefined && rowStagesOf(pager).length === 0;
+  // A pager or filter without row stages leaves its work to the server, so the rows here may be only some of the matches.
+  const isRemote = (name: string): boolean => {
+    const feature = def.resolvedFeatures.byName.get(name);
+    return feature !== undefined && rowStagesOf(feature).length === 0;
+  };
+  const pagesRemotely = isRemote("pagination");
+  const hasAllRows = !pagesRemotely && !isRemote("filtering");
   // Phase by phase, in resolved feature order within a phase, then in the order a feature lists its stages.
   const stages: Stage[] = [];
   ROW_STAGE_PHASES.forEach((phase, index) => {
@@ -164,12 +190,17 @@ export function createRowPipeline<TRow>(def: RowPipelineDef<TRow>, defaultRead: 
   });
 
   /** Rows this pipeline made. A stage that passes one through hands back the same object. */
-  const made = new WeakSet();
+  const made = new WeakSet<RowLike>();
+  // Only this pipeline adds to `made`, and only `Row` objects.
+  const isMade = (row: RowLike): row is Row<TRow> => made.has(row);
+  /** The `Row` made for a stage's own row object, so `rows` and `orderedRows` hold the same one. */
+  const settled = new WeakMap<RowLike, Row<TRow>>();
   let lastData: readonly TRow[] | undefined;
   let base: readonly DataRow<TRow>[] = [];
   let baseById = new Map<string, DataRow<TRow>>();
   let lastMatching: readonly RowLike[] | undefined;
   let matchingRowIds: readonly string[] = Object.freeze([]);
+  let orderedRows: readonly Row<TRow>[] | undefined;
   let lastOutput: readonly RowLike[] | undefined;
   let rows: readonly Row<TRow>[] = [];
   let rowsByKey = new Map<string, Row<TRow>>();
@@ -201,42 +232,45 @@ export function createRowPipeline<TRow>(def: RowPipelineDef<TRow>, defaultRead: 
     if (!same) base = Object.freeze(next);
   };
 
-  /** Makes a stage's output row into a `Row`, reusing the last call's object when its fields match. */
-  const settle = (row: RowLike, byKey: Map<string, Row<TRow>>): Row<TRow> => {
-    const key = keyOf(row);
+  /** Makes a stage's output row into a `Row`, reusing the object `prevByKey` has when its fields match. */
+  const settle = (row: RowLike, prevByKey: ReadonlyMap<string, Row<TRow>>): Row<TRow> => {
+    if (isMade(row)) return row;
+    const known = settled.get(row);
+    if (known) return known;
+    const canExpand = row.canExpand === true;
+    const isExpanded = row.isExpanded === true;
+    // Stages pass originals through, so an original is still a `TRow`.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const original = row.original as TRow;
+    const prev = prevByKey.get(keyOf(row));
     let result: Row<TRow>;
-    if (made.has(row)) {
-      // Only this pipeline adds to `made`, and only `Row` objects.
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-      result = row as Row<TRow>;
+    if (
+      prev &&
+      prev.kind === row.kind &&
+      Object.is(prev.original, original) &&
+      prev.index === row.index &&
+      prev.depth === row.depth &&
+      prev.parentId === row.parentId &&
+      prev.canExpand === canExpand &&
+      prev.isExpanded === isExpanded
+    ) {
+      result = prev;
     } else {
-      const canExpand = row.canExpand === true;
-      const isExpanded = row.isExpanded === true;
-      // Stages pass originals through, so an original is still a `TRow`.
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-      const original = row.original as TRow;
-      const prev = rowsByKey.get(key);
-      if (
-        prev &&
-        prev.kind === row.kind &&
-        Object.is(prev.original, original) &&
-        prev.index === row.index &&
-        prev.depth === row.depth &&
-        prev.parentId === row.parentId &&
-        prev.canExpand === canExpand &&
-        prev.isExpanded === isExpanded
-      ) {
-        result = prev;
-      } else {
-        const { id, index, depth, parentId } = row;
-        result =
-          row.kind === "detail"
-            ? freeze<DetailRow<TRow>>({ kind: "detail", id, index, depth, parentId: parentId ?? "", canExpand: false, isExpanded: false, original })
-            : freeze<DataRow<TRow>>({ kind: "data", id, index, depth, parentId, canExpand, isExpanded, original });
-      }
+      const { id, index, depth, parentId } = row;
+      result =
+        row.kind === "detail"
+          ? freeze<DetailRow<TRow>>({ kind: "detail", id, index, depth, parentId: parentId ?? "", canExpand: false, isExpanded: false, original })
+          : freeze<DataRow<TRow>>({ kind: "data", id, index, depth, parentId, canExpand, isExpanded, original });
     }
-    byKey.set(key, result);
+    settled.set(row, result);
     return result;
+  };
+
+  /** The matching rows as `Row`s: the stages' own array, unless a stage made row objects of its own. */
+  const toOrdered = (matching: readonly RowLike[]): readonly Row<TRow>[] => {
+    if (matching.every(isMade)) return matching;
+    const prevByKey = new Map(orderedRows?.map((row) => [keyOf(row), row]));
+    return Object.freeze(matching.map((row) => settle(row, prevByKey)));
   };
 
   return (data, columns, options, requestKey, readSlice = defaultRead) => {
@@ -264,13 +298,16 @@ export function createRowPipeline<TRow>(def: RowPipelineDef<TRow>, defaultRead: 
       const next = dataIds(matching);
       // Refetched rows with the same ids keep the old list, so the view can stay the same object.
       if (!sameList(next, matchingRowIds)) matchingRowIds = Object.freeze(next);
+      if (hasAllRows) {
+        const ordered = toOrdered(matching);
+        if (!sameList(ordered, orderedRows)) orderedRows = ordered;
+      }
     }
     const matchingCount = matchingRowIds.length;
 
     if (output !== lastOutput) {
-      const byKey = new Map<string, Row<TRow>>();
-      const next = output.map((row) => settle(row, byKey));
-      rowsByKey = byKey;
+      const next = output.map((row) => settle(row, rowsByKey));
+      rowsByKey = new Map(next.map((row) => [keyOf(row), row]));
       lastOutput = output;
       if (!sameList(next, rows)) rows = Object.freeze(next);
     }
@@ -279,6 +316,7 @@ export function createRowPipeline<TRow>(def: RowPipelineDef<TRow>, defaultRead: 
     const pageSize = options?.pageSize;
     const view: TableRowsView<TRow> = {
       rows,
+      orderedRows,
       matchingCount,
       matchingRowIds,
       totalCount,

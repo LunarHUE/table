@@ -74,6 +74,19 @@ is 0 when nothing matches or a remote total hasn't loaded. `pager.pageIndex`
 counts from 0 and is what commands take, so `pager.setPage(0)` goes to the first
 page. Cursor pagers have no page count, so they have no `pageNumber`.
 
+## Read every matching row
+
+`orderedRows` on the view has every filtered and sorted row of a client table,
+before `pagination()` cuts the page:
+
+```tsx
+const view = useTableRows(table, users);
+const total = view.orderedRows?.reduce((sum, row) => (row.kind === "data" ? sum + row.original.balance : sum), 0);
+```
+
+It includes detail rows, and is `undefined` with `remoteFiltering()` or
+`remotePagination()`, where the browser may have only some of the matching rows.
+
 ## Page with cursors
 
 For an API that returns cursors, install `remotePagination({ mode: "cursor" })`

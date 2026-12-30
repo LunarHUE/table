@@ -42,6 +42,7 @@ it("types rows and columns by the table's row type", () => {
   expectTypeOf(store.getColumns()).toEqualTypeOf<ColumnPipelineResult<User>>();
   // @ts-expect-error: the data must be the table's rows
   store.computeRows([{ id: "a" }]);
+  expectTypeOf(view.orderedRows).toEqualTypeOf<readonly Row<User>[] | undefined>();
   const row = view.rows[0];
   if (row?.kind === "detail") {
     expectTypeOf(row).toEqualTypeOf<DetailRow<User>>();
