@@ -259,6 +259,50 @@ feature is optional, check for it with `hasFeature(table, sorting)`, which
 narrows `table` to have `table.sorting`, and leave the control out when it
 returns false.
 
+## Expand rows
+
+Install `expansion()` and draw rows of kind `"detail"` across all the columns:
+
+```tsx
+function ExpandCell(props: { readonly cell: CellApi<unknown, Order> }) {
+  return (
+    <Show when={props.cell.row.canExpand}>
+      <button
+        aria-expanded={props.cell.row.isExpanded ? "true" : "false"}
+        onClick={() => featureOf(props.cell.table, expansion).toggle(props.cell.row.id)}
+      >
+        Details
+      </button>
+    </Show>
+  );
+}
+
+const ordersTable = defineTable<Order>()({
+  getRowId: (order) => order.id,
+  columns: (col) => [col.custom("expand", { cell: ExpandCell }), col.key("number")],
+  features: [expansion({ canExpand: (order: Order) => order.timeline.length > 0 })],
+});
+
+// In the table body, with `view` from `createTableRows` and `columns` from `createVisibleColumns`:
+<For each={view().rows} keyed={(row) => row.id}>
+  {(row) => (
+    <Show when={row().kind === "detail"} fallback={<OrderRow table={table} row={row()} />}>
+      <tr>
+        <td colspan={columns().length}><Timeline order={row().original} /></td>
+      </tr>
+    </Show>
+  )}
+</For>
+```
+
+Key the row loop by `id`, as above. A toggle makes a new object for the toggled
+row, and a plain `<For>` would remount that row and drop focus from its button.
+Other rows keep their objects and don't wake.
+
+Outside the row list, `createRowState(table, id, expansion)` says whether an id
+is expanded and wakes only when that changes. The options and commands are in the
+[`@lunarhue/table-core` README](https://github.com/LunarHUE/table/tree/main/packages/core#expand-rows).
+
 ## Fetch remote rows in an async memo
 
 `createTableRequest(table)` gives what to send the server.

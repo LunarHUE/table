@@ -40,6 +40,34 @@ export const usersTable = defineTable<User>()({
 
 Server-driven tables swap in `remoteSorting()`, `remoteFiltering()`, and `remotePagination()` to omit client row stages and expose a typed request via `store.getRequest()` or `resolveTableState(def, partial)`. Use `defineStateAdapter({ features, parse, serialize })` to build one shared URL or persistence adapter for your app's own schema and router conventions.
 
+## Expand rows
+
+`expansion()` puts a detail row under each expanded row:
+
+```ts
+const ordersTable = defineTable<Order>()({
+  getRowId: (order) => order.id,
+  columns: (col) => [col.key("number"), col.key("total")],
+  features: [expansion({ canExpand: (order: Order) => order.timeline.length > 0 })],
+});
+```
+
+- Annotate the parameter of `canExpand`, as above. TypeScript can't infer it from
+  the table. Without `canExpand`, every row expands.
+- `mode: "single"` keeps at most one row expanded. The default is `"multi"`.
+- Data rows get `row.canExpand` and `row.isExpanded`. A detail row has
+  `kind: "detail"`, its data row's id as `parentId`, and the same `original`.
+- `table.expansion` has `toggle(id)`, `expand(id)`, `collapse(id)`,
+  `expandAll(rows)` and `collapseAll()`. `expandAll(view.rows)` expands the
+  page shown and skips rows that can't expand. It does nothing in single mode.
+- Detail rows stay on their row's page. Pagination, counts and select-all skip
+  them.
+- The state is `{ expanded: ["order-1"] }`, a list of row ids. Rows stay expanded
+  through sorting, filtering and paging.
+
+There is no tree data or lazy loading here. To fetch details when a row opens,
+fetch in the component that draws the detail row.
+
 ## Omitted columns
 
 `omitColumns` takes columns off the table, as for a user's role. `sorting()`

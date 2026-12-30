@@ -142,6 +142,7 @@ Each primitive mirrors one store snapshot in a signal for the life of its owner.
 - Or, for selection, use `defineCell(SelectCell, selectable())` so `<Cell>` wires `props.cell.selected` and `props.cell.toggleSelected` with per-row reactivity automatically. No other part adds members, so read a custom feature's state with `createRowState` or `createCellState`.
 - `withProps` returns a new component without the original's attached parts. Call `defineCell` last, as in `defineCell(withProps(SelectCell, { label: "Pick" }), selectable())`, or put `parts: [selectable()]` on the column.
 - A second `defineCell` call on the same component replaces its parts in every column that uses it. To give columns different parts, such as `selectable({ scope: "page" })` and `selectable({ scope: "matching" })`, wrap the component in a new function for each call, or set `parts` on the column.
+- With `expansion()`, key the row loop by id: `<For each={view().rows} keyed={(row) => row.id}>`, and read `row()`. A toggle makes a new object for the toggled row, and an unkeyed loop remounts it and drops focus from its button. Render rows with `row().kind === "detail"` as one `<td colspan={columns().length}>`.
 - Key arguments to `createRowState` / `createColumnState` / `createCellState` accept either static strings or accessors.
 
 ### 6. SSR behavior

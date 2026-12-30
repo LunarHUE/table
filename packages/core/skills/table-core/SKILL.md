@@ -17,7 +17,7 @@ Do not guess option names or signatures — every export has JSDoc in the shippe
 | --- | --- |
 | Full export list | `index.d.ts` |
 | `defineTable`, `TableStore`, columns | `define-table.d.ts`, `column.d.ts`, `store.d.ts` |
-| Built-in features | `features/sorting.d.ts`, `features/filtering.d.ts`, `features/pagination.d.ts`, `features/selection.d.ts`, `features/visibility.d.ts` |
+| Built-in features | `features/sorting.d.ts`, `features/filtering.d.ts`, `features/pagination.d.ts`, `features/selection.d.ts`, `features/expansion.d.ts`, `features/visibility.d.ts` |
 | URL / external state adapters & bindings | `state-adapter.d.ts`, `bindings.d.ts`, `storage-binding.d.ts` |
 | Custom features (`defineFeature`) & pipelines | `feature.d.ts`, `row-pipeline.d.ts`, `column-pipeline.d.ts`, `slots.d.ts` |
 
@@ -86,6 +86,13 @@ Every stateful feature slice is either **table-owned** (default) or **externally
 - If the component can't work without the feature, use `featureOf(table, sorting).toggle(id)`. It returns the typed API and throws `feature:missing` when the table lacks the feature. Call it while rendering, not in the event handler, so a missing feature fails on the first render.
 - If the feature is optional, use `if (hasFeature(table, sorting)) table.sorting.toggle(id)` and leave the control out when it returns false.
 - Both take built-in factories and your own `defineFeature` factories.
+
+### 8. `expansion()` for expandable and detail rows
+- Don't write a custom feature for master-detail rows. `expansion({ canExpand: (row: Order) => row.lines.length > 0, mode: "single" })` keeps the expanded ids and adds one `kind: "detail"` row under each expanded row. Annotate the `canExpand` parameter, or it is `unknown`.
+- In the row loop, branch on `row.kind === "detail"` and draw one cell across all columns from `row.original`.
+- Show the toggle only when `row.canExpand`, and read `row.isExpanded` for `aria-expanded`. `toggle(id)` and `expand(id)` don't check `canExpand`.
+- `expandAll` takes rows, not ids: `table.expansion.expandAll(view.rows)`. It skips rows that can't expand and does nothing in single mode.
+- It covers flat rows only. For tree rows or several details per row, write a `flatten` row stage.
 
 ## Error codes (`@lunarhue/table-core: <code>`)
 
