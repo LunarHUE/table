@@ -314,8 +314,13 @@ export function setupUsers(data: () => readonly User[]) {
 }
 `;
 
+const coreReadme = readFileSync(join(root, "packages/core/README.md"), "utf8");
+const quickstart = /^```ts\r?\n([\s\S]*?)^```\r?$/m.exec(coreReadme)?.[1];
+if (!quickstart?.trim()) throw new Error("Missing TypeScript quickstart in packages/core/README.md");
+
 const consumers: readonly Consumer[] = [
   { name: "core", source: coreConsumer, installs: ["core"] },
+  { name: "core README quickstart", source: quickstart, installs: ["core"] },
   { name: "react (without core installed)", source: reactConsumer, installs: ["react"] },
   { name: "solid (without core installed)", source: solidConsumer, installs: ["solid"] },
   { name: "core + react", source: reactMixedConsumer, installs: ["core", "react"] },
