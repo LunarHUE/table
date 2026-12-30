@@ -330,7 +330,7 @@ describe("createTableStore", () => {
       expect(store.getKeyedState(selection, "b")).toBe(false);
       expect(store.getKeyedState(widths, "age")).toBe(120);
       expect(store.getServerKeyedState(selection, "a")).toBe(store.getServerKeyedState("selection", "a"));
-      expect(() => store.getKeyedState(sorting, "age")).toThrow(problem("feature:unknown", "sorting"));
+      expect(() => store.getKeyedState(sorting, "age")).toThrow(problem("feature:unkeyed", "sorting"));
     });
 
     it("reads a subscribed key's current state inside a batch", () => {
