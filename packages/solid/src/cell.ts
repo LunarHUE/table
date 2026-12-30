@@ -23,29 +23,23 @@ import { createRowState, createTableMeta } from "./table.js";
 // Rendering: `<Cell>`, `<Header>` and `<Footer>` render the component a
 // column names for the slot, or its value or label when it names none. The
 // component gets one prop, an object of getters, so `props.cell.value` in its
-// JSX follows the value and nothing else. A `selectable()` part, on the column
-// (`parts: [...]`) or attached with `defineCell`, adds its getters and commands
-// to cells and headers. No other part adds any.
+// JSX follows the value and nothing else. A `selectable()` part on the
+// column (`parts: [...]`) adds its getters and commands to cells and headers.
+// No other part adds any, and footers read no parts. Parts attached with the
+// deprecated `defineCell` still work.
 
 export type { CellApi, FooterApi, HeaderApi, NoPartApi };
 
 /**
- * Attaches feature parts to a cell, header or footer component, for every
- * column it renders in, and returns the component itself. Only `selectable()`
- * adds members: `defineCell(SelectCell, selectable())` gives a cell `selected`,
- * `canSelect` and `toggleSelected`, and a header `checked`, `indeterminate`
- * and `toggle`.
- * `<Footer>` reads no parts, and a custom feature's part adds nothing. Read a
- * custom feature's state with `createRowState` or `createCellState` instead.
+ * Attaches feature parts to a cell or header component, for every column it
+ * renders in, and returns the component itself. It never reads or changes the
+ * component, and a second call replaces its parts everywhere.
  *
- * The parts are kept beside the component, which is never changed. A second
- * call on the same component replaces its parts everywhere. To give columns
- * different parts, wrap the component in a new function for each `defineCell`
- * call, or set `parts` on the column. A component that only shows its value
- * needs no `defineCell`.
- *
- * `withProps` returns a new component without the original's attached parts.
- * Call `defineCell` last, or put `parts` on the column.
+ * @deprecated Put `parts` on the column instead:
+ * `col.custom("select", { parts: [selectable()], cell: SelectCell, header: SelectHeader })`.
+ * One `selectable()` there covers the cell and the header, and it still applies
+ * when `withProps` wraps a component. To share the column between tables, make
+ * it with `defineColumn`.
  */
 export function defineCell<C extends (props: never) => unknown>(Component: C, ...attached: readonly AnyFeaturePart[]): C {
   return attachParts(Component, attached);

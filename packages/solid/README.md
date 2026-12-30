@@ -59,10 +59,18 @@ hiding or resizing a column produce new column and header objects, and a plain
 from a resize handle, and lose DOM state.
 
 Cell components take one prop, `cell`, and read it without destructuring:
-`props.cell.value`. `defineCell(SelectCell, selectable())` adds `cell.selected`,
-`cell.canSelect` and `cell.toggleSelected`. Only `selectable()` adds members,
-and only to cells and headers. For a custom feature, read its state in the cell with
-`createRowState` or `createCellState`.
+`props.cell.value`. Put feature parts on the column, once for its cell and
+header:
+
+```tsx
+col.custom("select", { parts: [selectable()], cell: SelectCell, header: SelectAllHeader })
+```
+
+`selectable()` gives the cell `selected`, `canSelect` and `toggleSelected`, and
+the header `checked`, `indeterminate` and `toggle`. No other part adds members,
+and a footer gets none. For a custom feature, read its state in the cell with
+`createRowState` or `createCellState`. To share a select column between tables,
+make it with `defineColumn("select", { ... })`.
 
 Commands that take no arguments, such as `pager.next`, `all.toggle`,
 `table.selection.clear` and `props.cell.toggleSelected`, can go straight into
@@ -89,16 +97,14 @@ migrate, drop the `()` and pass `all.toggle` to `onChange` directly. An
 accessor of your own that wraps one, such as `() => summary().count`, becomes
 `() => summary.count`.
 
-`defineCell` returns the same component, and its parts apply in every column
-that uses it. A second call on that component replaces the parts everywhere.
-To give columns different parts, wrap the component in a new function for each
-call, or set `parts` on the column:
+`defineCell(SelectCell, selectable())` is deprecated. It still works, but
+its parts stay with that exact component. A second call replaces them in every
+column, and the component `withProps` returns doesn't have them. Move the part
+to the column. Two columns can then use one component with different parts:
 
 ```tsx
-type Props = ComponentProps<typeof SelectAllHeader>;
-
-const PageHeader = defineCell((props: Props) => <SelectAllHeader {...props} />, selectable({ scope: "page" }));
-const MatchingHeader = defineCell((props: Props) => <SelectAllHeader {...props} />, selectable({ scope: "matching" }));
+col.custom("page", { parts: [selectable({ scope: "page" })], header: SelectAllHeader }),
+col.custom("matching", { parts: [selectable({ scope: "matching" })], header: SelectAllHeader }),
 ```
 
 `createTable` takes its options, or an accessor of them, and passes changes
@@ -591,17 +597,16 @@ of the selection:
 ```tsx
 selection<Asset>({ canSelect: (asset) => !asset.locked });
 
-const SelectCell = defineCell(
-  (props: { readonly cell: CellApi<unknown, Asset, SelectionCellApi> }) => (
-    <input
-      type="checkbox"
-      disabled={!props.cell.canSelect}
-      checked={props.cell.selected}
-      onChange={props.cell.toggleSelected}
-    />
-  ),
-  selectable(),
+const SelectCell = (props: { readonly cell: CellApi<unknown, Asset, SelectionCellApi> }) => (
+  <input
+    type="checkbox"
+    disabled={!props.cell.canSelect}
+    checked={props.cell.selected}
+    onChange={props.cell.toggleSelected}
+  />
 );
+
+const selectColumn = defineColumn("select", { parts: [selectable()], cell: SelectCell });
 ```
 
 A blocked cell has `canSelect` and `selected` false, and its `toggleSelected`
@@ -675,7 +680,5 @@ const table = createTable(servers, { meta: { onEdit } }) // `meta` is required
 their components read. For a component written on its own, the last type
 parameter of `CellApi`, `HeaderApi` and `FooterApi` is the `meta` type.
 
-`withProps` returns a new component without the parts `defineCell` attached to
-the original. Call `defineCell` last, as in
-`defineCell(withProps(SelectCell, { label: "Pick" }), selectable())`, or put
-`parts` on the column.
+A column's `parts` also apply to a component from `withProps`, as in
+`{ parts: [selectable()], cell: withProps(SelectCell, { label: "Pick" }) }`.

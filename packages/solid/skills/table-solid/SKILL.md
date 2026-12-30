@@ -15,7 +15,7 @@ Do not guess primitive signatures or return shapes — read the JSDoc-annotated 
 
 | Topic | Type declarations in `node_modules` |
 | --- | --- |
-| All Solid primitives, `<Cell>`, `<Header>`, `<Footer>`, `createTableBinding`, `defineCell` | `node_modules/@lunarhue/table-solid/dist/esm/index.d.ts` |
+| All Solid primitives, `<Cell>`, `<Header>`, `<Footer>`, `createTableBinding` | `node_modules/@lunarhue/table-solid/dist/esm/index.d.ts` |
 | `createColumnResize` (`@lunarhue/table-solid/a11y`) | `node_modules/@lunarhue/table-solid/dist/esm/a11y.d.ts` |
 | Core definitions, features, `defineStateAdapter`, error codes | `node_modules/@lunarhue/table-core/dist/esm/index.d.ts` and `node_modules/@lunarhue/table-core/skills/table-core/SKILL.md` |
 
@@ -146,9 +146,8 @@ For pinned columns, use `createHeaderGroups(table, { splitZones: true })` and `s
 ### 5. Subscribe per-row / per-column, not to whole feature slices inside rows
 Each primitive mirrors one store snapshot in a signal for the life of its owner.
 - Use `createRowState(table, row.id, selection)`, `createColumnState(table, col.id, sorting)`, or `createCellState(...)` inside rows/headers — toggling one row wakes only that row's signal, not other rows or the row list.
-- Or, for selection, use `defineCell(SelectCell, selectable())` so `<Cell>` wires `props.cell.selected`, `props.cell.canSelect` and `props.cell.toggleSelected` with per-row reactivity automatically. No other part adds members, so read a custom feature's state with `createRowState` or `createCellState`.
-- `withProps` returns a new component without the original's attached parts. Call `defineCell` last, as in `defineCell(withProps(SelectCell, { label: "Pick" }), selectable())`, or put `parts: [selectable()]` on the column.
-- A second `defineCell` call on the same component replaces its parts in every column that uses it. To give columns different parts, such as `selectable({ scope: "page" })` and `selectable({ scope: "matching" })`, wrap the component in a new function for each call, or set `parts` on the column.
+- Or, for selection, put `parts: [selectable()]` on the column so `<Cell>` wires `props.cell.selected`, `props.cell.canSelect` and `props.cell.toggleSelected` with per-row reactivity automatically. No other part adds members, so read a custom feature's state with `createRowState` or `createCellState`.
+- Put feature parts on the column: `col.custom("select", { parts: [selectable()], cell: SelectCell, header: SelectHeader })`. One part covers the cell and the header, also when `withProps` wraps them. Footers get nothing from parts. Don't use `defineCell`, which is deprecated.
 - With `expansion()`, key the row loop by id: `<For each={view().rows} keyed={(row) => row.id}>`, and read `row()`. A toggle makes a new object for the toggled row, and an unkeyed loop remounts it and drops focus from its button. Render rows with `row().kind === "detail"` as one `<td colspan={columns().length}>`.
 - Key arguments to `createRowState` / `createColumnState` / `createCellState` accept either static strings or accessors.
 - Pass the feature's factory (`selection`, `sorting`, your own) to get a typed accessor, such as `Accessor<SortDir | undefined>`; a name gives `Accessor<unknown>`. Don't cast the result.

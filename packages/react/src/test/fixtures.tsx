@@ -1,5 +1,4 @@
 import {
-  defineCell,
   defineTable,
   filtering,
   pagination,
@@ -41,13 +40,11 @@ interface SelectCellProps {
   readonly cell: CellApi<unknown, User, SelectionCellApi>;
 }
 
-function SelectCellView({ cell }: SelectCellProps) {
+/** A checkbox cell; the column's `selectable()` part gives it its API. */
+export function SelectCell({ cell }: SelectCellProps) {
   track(`select:${cell.row.id}`);
   return <input type="checkbox" aria-label={`select ${cell.row.id}`} checked={cell.selected} onChange={cell.toggleSelected} />;
 }
-
-/** A checkbox cell whose part comes from `defineCell`. */
-export const SelectCell = defineCell(SelectCellView, selectable());
 
 interface SelectAllHeaderProps {
   readonly header: HeaderApi<User, SelectionHeaderApi>;

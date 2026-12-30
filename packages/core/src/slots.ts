@@ -24,7 +24,7 @@ type SlotTable<TRow, TMeta extends object> = Table<
 
 /**
  * What a cell component receives as `cell`. `TValue` is the column's value,
- * `TRow` the table's row type, and `TPartApi` what an attached part adds:
+ * `TRow` the table's row type, and `TPartApi` what the column's `parts` add:
  * `SelectionCellApi` for `selectable()`, the only part that adds members.
  * `TMeta` is the type of the table's `meta`, as `defineTable` names it.
  */
@@ -36,7 +36,11 @@ export type CellApi<TValue, TRow = unknown, TPartApi = NoPartApi, TMeta extends 
   readonly meta: Readonly<TMeta>;
 } & TPartApi;
 
-/** What a header component receives as `header`. `column` is undefined over a group. */
+/**
+ * What a header component receives as `header`. `column` is undefined over a
+ * group. `TPartApi` is what the column's `parts` add: `SelectionHeaderApi` for
+ * `selectable()`.
+ */
 export type HeaderApi<TRow = unknown, TPartApi = NoPartApi, TMeta extends object = TableMeta> = {
   readonly header: HeaderCell<TRow>;
   readonly column: ColumnView<TRow> | undefined;
@@ -44,17 +48,21 @@ export type HeaderApi<TRow = unknown, TPartApi = NoPartApi, TMeta extends object
   readonly meta: Readonly<TMeta>;
 } & TPartApi;
 
-/** What a footer component receives as `footer`: the column, shown rows, and their data values. */
-export type FooterApi<TValue, TRow = unknown, TPartApi = NoPartApi, TMeta extends object = TableMeta> = {
+/**
+ * What a footer component receives as `footer`: the column, shown rows, and
+ * their data values. Feature parts add nothing to a footer, so unlike
+ * `CellApi` and `HeaderApi` it takes no part API.
+ */
+export type FooterApi<TValue, TRow = unknown, TMeta extends object = TableMeta> = {
   readonly column: ColumnView<TRow>;
   readonly rows: readonly Row<TRow>[];
   /** The column's value for each data row in `rows`. */
   readonly values: readonly TValue[];
   readonly table: SlotTable<TRow, TMeta>;
   readonly meta: Readonly<TMeta>;
-} & TPartApi;
+};
 
-/** Parts attached to slot components via `defineCell`. Kept out-of-band so components and RSC client references are never mutated or probed. */
+/** Parts attached to slot components via the deprecated `defineCell`. Kept out-of-band so components and RSC client references are never mutated or probed. */
 const componentParts = new WeakMap<object, readonly AnyFeaturePart[]>();
 const noParts: readonly AnyFeaturePart[] = Object.freeze([]);
 
@@ -63,8 +71,10 @@ const noParts: readonly AnyFeaturePart[] = Object.freeze([]);
  * without reading or mutating any property on it. Returns the component
  * itself; a second call on the same component replaces its parts everywhere.
  * The parts belong to this exact component, so a wrapper such as the one
- * `withProps` returns doesn't have them. Attach parts to the wrapper, or put
- * `parts` on the column.
+ * `withProps` returns doesn't have them.
+ *
+ * @deprecated Put `parts` on the column instead, as in
+ * `col.custom("select", { parts: [selectable()], cell: SelectCell })`.
  */
 export function attachParts<TComponent extends object>(component: TComponent, parts: readonly AnyFeaturePart[]): TComponent {
   componentParts.set(component, Object.freeze([...parts]));
@@ -78,7 +88,8 @@ export const partsOf = (component: unknown): readonly AnyFeaturePart[] =>
 
 /**
  * Finds the first feature part named `feature` across a column's `parts`
- * and its slot component's `defineCell` parts (column parts take precedence).
+ * and the parts the deprecated `defineCell` put on its slot component (column
+ * parts take precedence).
  */
 export const findFeaturePart = (
   feature: string,
@@ -132,7 +143,7 @@ export type ColumnSlotProps<C extends AnyColumn> = {
   readonly [K in C as K["id"]]: {
     readonly cell: { readonly cell: CellApi<Required<K>["~value"], Rows<C>, SelectionPart<K, SelectionCellApi>, SlotMeta<C>> };
     readonly header: { readonly header: HeaderApi<Rows<C>, SelectionPart<K, SelectionHeaderApi>, SlotMeta<C>> };
-    readonly footer: { readonly footer: FooterApi<Required<K>["~value"], Rows<C>, NoPartApi, SlotMeta<C>> };
+    readonly footer: { readonly footer: FooterApi<Required<K>["~value"], Rows<C>, SlotMeta<C>> };
   };
 };
 

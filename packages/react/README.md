@@ -266,10 +266,16 @@ interface SelectCellProps {
   readonly cell: CellApi<unknown, Asset, SelectionCellApi>;
 }
 
-const SelectCell = defineCell(function SelectCell({ cell }: SelectCellProps) {
+function SelectCell({ cell }: SelectCellProps) {
   return <input type="checkbox" disabled={!cell.canSelect} checked={cell.selected} onChange={cell.toggleSelected} />;
-}, selectable());
+}
+
+const selectColumn = defineColumn("select", { parts: [selectable()], cell: SelectCell });
 ```
+
+`parts` on the column covers its cell and its header. A footer gets nothing
+from it. `defineCell(SelectCell, selectable())` is deprecated. It still works,
+but move the part to the column.
 
 A blocked cell has `canSelect` and `selected` false, and its `toggleSelected`
 does nothing. `useSelectAll` and `useSelection` leave blocked rows out of their
@@ -342,10 +348,8 @@ const table = useTable(servers, { meta: { onEdit } }) // `meta` is required
 their components read. For a component written on its own, the last type
 parameter of `CellApi`, `HeaderApi` and `FooterApi` is the `meta` type.
 
-`withProps` returns a new component without the parts `defineCell` attached to
-the original. Call `defineCell` last, as in
-`defineCell(withProps(SelectCell, { label: "Pick" }), selectable())`, or put
-`parts` on the column.
+A column's `parts` also apply to a component from `withProps`, as in
+`{ parts: [selectable()], cell: withProps(SelectCell, { label: "Pick" }) }`.
 
 ## Starting state
 
