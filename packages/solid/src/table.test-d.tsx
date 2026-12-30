@@ -3,6 +3,7 @@ import { describe, expectTypeOf, it } from "vitest";
 import {
   Cell,
   columnLayout,
+  columnVisible,
   createCellState,
   createColumnSort,
   createColumnState,
@@ -28,6 +29,7 @@ import {
   defineTable,
   featureOf,
   hasFeature,
+  isSelected,
   pagination,
   pinStyle,
   remoteFiltering,
@@ -35,6 +37,7 @@ import {
   remoteSorting,
   selectable,
   selection,
+  sortDir,
   sorting,
   visibility,
   type AnyColumnView,
@@ -443,6 +446,18 @@ describe("keyed state", () => {
     expectTypeOf(createCellState(table, "u1", "name", notes, (part) => part?.count)).toEqualTypeOf<Accessor<number | undefined>>();
     // @ts-expect-error a sort direction isn't a number
     createColumnState(table, "name", sorting, (part: number) => part);
+  });
+
+  it("rejects a selector of the feature's whole state", () => {
+    expectTypeOf(sortDir("name")).parameter(0).toEqualTypeOf<SortingState>();
+    // @ts-expect-error the part is a direction, not the sort list
+    createColumnState(table, "name", sorting, sortDir("name"));
+    // @ts-expect-error the part is unknown by name
+    createColumnState(table, "name", "sorting", sortDir("name"));
+    // @ts-expect-error the part is a boolean, not the visibility state
+    createColumnState(table, "name", visibility, columnVisible("name"));
+    // @ts-expect-error the part is a boolean, not the selection state
+    createRowState(table, "u1", selection, isSelected("u1"));
   });
 
   it("still takes selectors of unknown, and one type argument", () => {
