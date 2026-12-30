@@ -241,6 +241,22 @@ describe("resolveFeatures", () => {
     Reflect.deleteProperty(unbranded, "~core");
     expect(() => resolveFeatures([unbranded])).toThrow(problem("store:copies"));
   });
+
+  it("throws for a feature factory that wasn't called, by its feature's name", () => {
+    const generic = defineGenericFeature("threshold", () => defineFeature({ name: "threshold" })());
+    const wrapper = () => sorting();
+    const cases: readonly (readonly [factory: () => AnyFeature, name: string])[] = [
+      [sorting, "sorting"],
+      [generic, "threshold"],
+      [wrapper, "wrapper"],
+    ];
+    for (const [factory, name] of cases) {
+      // @ts-expect-error: a factory isn't a feature, as plain JavaScript could pass
+      expect(() => resolveFeatures([factory])).toThrow(problem("feature:uncalled", name));
+    }
+    // @ts-expect-error: a function without a name isn't a feature either
+    expect(() => resolveFeatures([() => sorting()])).toThrow(problem("feature:uncalled"));
+  });
 });
 
 describe("part", () => {

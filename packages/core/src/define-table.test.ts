@@ -86,6 +86,13 @@ describe("defineTable", () => {
     expect(() => defineTable<User>()({ getRowId, columns: [], features: cycle })).toThrow(problem("feature:cycle", "ping"));
   });
 
+  it("rejects a feature factory that wasn't called", () => {
+    // @ts-expect-error: features takes sorting(), not sorting
+    expect(() => defineTable<User>()({ getRowId, columns: [], features: [sorting] })).toThrow(
+      problem("feature:uncalled", "sorting"),
+    );
+  });
+
   it("rejects an initialState key that names no feature", () => {
     const initialState: Readonly<Record<string, unknown>> = { sortng: [] };
     const features: readonly AnyFeature[] = [sorting()];

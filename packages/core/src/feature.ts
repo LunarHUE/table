@@ -413,14 +413,20 @@ export interface ResolvedFeatures {
 }
 
 /**
- * Checks a table's features and orders them. Throws `store:copies` for a
- * feature from another copy of core, `feature:duplicate` for a second
- * feature with a name, `feature:missing` for a required feature that isn't
- * installed, and `feature:cycle` for features that require each other.
+ * Checks a table's features and orders them. Throws `feature:uncalled` for a
+ * factory passed without calling it, `store:copies` for a feature from
+ * another copy of core, `feature:duplicate` for a second feature with a name,
+ * `feature:missing` for a required feature that isn't installed, and
+ * `feature:cycle` for features that require each other.
  */
 export function resolveFeatures(features: readonly AnyFeature[]): ResolvedFeatures {
   const byName = new Map<string, AnyFeature>();
   for (const feature of features) {
+    // The types rule a factory out, but plain JavaScript can still pass one.
+    const given: unknown = feature;
+    if (typeof given === "function") {
+      throw new Error(problem("feature:uncalled", "featureName" in given ? String(given.featureName) : given.name));
+    }
     if (feature["~core"] !== brand) throw new Error(problem("store:copies"));
     if (byName.has(feature.name)) throw new Error(problem("feature:duplicate", feature.name));
     byName.set(feature.name, feature);
