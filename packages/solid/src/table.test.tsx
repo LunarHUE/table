@@ -44,14 +44,13 @@ import {
   getSortDir,
   getSubscriptionCounts,
   Header,
-  isSelected,
+  isRowSelected,
   pagination,
   pinStyle,
   remotePagination,
   remoteSorting,
   selectable,
   selection,
-  sortDir,
   sorting,
   withProps,
   type CellApi,
@@ -332,7 +331,7 @@ describe("primitives", () => {
     expect(all().checked).toBe(true);
     all().toggle();
     flush();
-    expect(isSelected("u1")(table.getFeatureState("selection"))).toBe(false);
+    expect(isRowSelected(table.getFeatureState("selection"), "u1")).toBe(false);
   });
 
   it.each([
@@ -454,7 +453,7 @@ describe("primitives", () => {
     const dir = createColumnState(table, "name", "sorting");
     table.sorting.toggle("name");
     expect(dir()).toBe("asc");
-    expect(getSortDir(table.getFeatureState("sorting"), "name")).toBe(sortDir("name")(table.getFeatureState("sorting")));
+    expect(getSortDir(table.getFeatureState("sorting"), "name")).toBe("asc");
   });
 });
 
