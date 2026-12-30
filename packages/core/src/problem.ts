@@ -9,7 +9,7 @@ declare const console: { warn(message: string): void };
  */
 const docs = "https://table.lunarhue.dev/errors#core:";
 
-/** Every error and warning core raises, as the errors page lists it. */
+/** Every error and warning code, as the errors page lists it. Core raises all of them but `column:unknown`, which nothing raises today. */
 export type Code =
   | "feature:duplicate"
   | "feature:reserved"
