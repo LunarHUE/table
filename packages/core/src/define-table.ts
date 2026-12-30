@@ -152,7 +152,7 @@ type InitialStateField<TState> = {} extends TState ? { readonly initialState?: T
  * unless every member of `UserMeta` is optional.
  *
  * Throws `column:duplicate` for two columns with an id, `feature:missing`
- * for a feature a column part, a part `defineCell` put on one of the
+ * for a feature a column part, a part the deprecated `defineCell` put on one of the
  * column's components, or another feature needs and the table lacks,
  * `feature:unknown` for an `initialState` key that names no feature,
  * and what `resolveFeatures` throws.

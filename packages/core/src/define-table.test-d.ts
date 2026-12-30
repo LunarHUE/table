@@ -363,7 +363,11 @@ describe("typed meta", () => {
     expectTypeOf<CellApi<string, User, NoPartApi, UserActions>["meta"]>().toEqualTypeOf<UserActions>();
     expectTypeOf<CellApi<string, User, NoPartApi, UserActions>["table"]["meta"]>().toEqualTypeOf<UserActions>();
     expectTypeOf<HeaderApi<User, NoPartApi, UserActions>["meta"]>().toEqualTypeOf<UserActions>();
-    expectTypeOf<FooterApi<string, User, NoPartApi, UserActions>["meta"]>().toEqualTypeOf<UserActions>();
+    expectTypeOf<FooterApi<string, User, UserActions>["meta"]>().toEqualTypeOf<UserActions>();
+    // A footer takes no part API, only the value, row and meta types.
+    expectTypeOf<keyof FooterApi<string, User>>().toEqualTypeOf<"column" | "rows" | "values" | "table" | "meta">();
+    // @ts-expect-error: no fourth type argument
+    expectTypeOf<FooterApi<string, User, NoPartApi, UserActions>>().toBeObject();
     expectTypeOf<CellApi<string, User>["meta"]>().toEqualTypeOf<Readonly<Record<string, unknown>>>();
     // A component that reads untyped meta works in a typed table, but not the other way around.
     expectTypeOf<CellApi<string, User, NoPartApi, UserActions>>().toExtend<CellApi<string, User>>();

@@ -86,7 +86,11 @@ export interface ColumnOptions<
   readonly group?: string;
   /** Set to `true` to let sorting features sort by this column. */
   readonly sortable?: TSortable;
-  /** Feature parts for the column, such as `selectable()`. The table must install their features. */
+  /**
+   * Feature parts for the column, such as `selectable()`, which gives the
+   * `cell` and `header` components their selection members. Footers get
+   * nothing from parts. The table must install the parts' features.
+   */
   readonly parts?: TParts;
   readonly meta?: TMeta;
   /** The component for the column's cells. Typed `unknown`, so TypeScript accepts any value. */
@@ -216,10 +220,9 @@ export function defineColumns<TRow, TMeta extends object = TableMeta>() {
  * is a component that takes the rest, and may still override the bound ones.
  * It never reads a property of `Component`, so a client reference works.
  *
- * The new component doesn't have the parts `defineCell` attached to the
- * original. Call `defineCell` last, as in
- * `defineCell(withProps(SelectCell, { label: "Pick" }), selectable())`, or put
- * `parts` on the column.
+ * Feature parts go on the column, so they apply to the new component too:
+ * `{ parts: [selectable()], cell: withProps(SelectCell, { label: "Pick" }) }`.
+ * Parts the deprecated `defineCell` attached to the original are lost.
  */
 export function withProps<TProps extends object, TBound extends Partial<TProps>, TResult>(
   Component: (props: TProps) => TResult,
