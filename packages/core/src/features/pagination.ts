@@ -230,7 +230,14 @@ export const remotePagination = /* @__PURE__ */ defineFeature({
 
 /** What a pager shows, from `computePaginationMeta`. */
 export interface PaginationMeta {
+  /** The page, from 0. `setPage` takes this index, not `pageNumber`. */
   readonly pageIndex: number;
+  /**
+   * The page to display, from 1, as in "Page 1 of 3". 0 when nothing matches,
+   * and never more than `pageCount`. Commands such as `setPage` take the
+   * 0-based `pageIndex` instead.
+   */
+  readonly pageNumber: number;
   readonly pageSize: number;
   /** 0 when nothing matches. */
   readonly pageCount: number;
@@ -261,6 +268,9 @@ export function clampPageIndex(pageIndex: number, pageCount: number): number {
  * state's, since the server sent the rows for that page and the count may
  * not have arrived yet. `canPrev` is true past the first page, even when
  * nothing matches, so a pager left on a page that emptied can go back.
+ *
+ * `pageNumber` is for display: `pageIndex + 1`, limited to `pageCount` with or
+ * without `clamp`, so it is 0 when there are no pages.
  */
 export function computePaginationMeta(
   state: PaginationState,
@@ -272,6 +282,7 @@ export function computePaginationMeta(
   const pageIndex = clamp ? clampPageIndex(state.pageIndex, pageCount) : state.pageIndex;
   return {
     pageIndex,
+    pageNumber: Math.min(pageIndex + 1, pageCount),
     pageSize: state.pageSize,
     pageCount,
     totalCount,

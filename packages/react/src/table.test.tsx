@@ -925,7 +925,7 @@ function ItemPager({ items }: ItemPagerProps) {
   return (
     <div>
       <output aria-label="rows">{view.rows.map((row) => row.id).join(",")}</output>
-      <output aria-label="page">{`page ${pager.pageIndex + 1} of ${pager.pageCount}`}</output>
+      <output aria-label="page">{`page ${pager.pageNumber} of ${pager.pageCount}`}</output>
       <button type="button" onClick={pager.prev} disabled={!pager.canPrev}>
         prev
       </button>
@@ -946,7 +946,7 @@ function RemoteItemPager({ items, totalCount }: ItemPagerProps) {
   const request = useTableRequest(table);
   return (
     <div>
-      <output aria-label="page">{`page ${pager.pageIndex + 1} of ${pager.pageCount}`}</output>
+      <output aria-label="page">{`page ${pager.pageNumber} of ${pager.pageCount}`}</output>
       <output aria-label="request">{String(request.pagination.pageIndex)}</output>
       <button type="button" onClick={pager.prev} disabled={!pager.canPrev}>
         prev
@@ -1005,12 +1005,12 @@ describe("usePagination when the data shrinks", () => {
     expect(text("rows")).toBe("i10,i11,i12,i13,i14");
   });
 
-  it("shows page 1 with no rows when the data empties", async () => {
+  it("shows page 0 of 0 with no rows when the data empties", async () => {
     const user = userEvent.setup();
     const view = render(<ItemPager items={itemsOf(100)} />);
     await user.click(button("last"));
     view.rerender(<ItemPager items={[]} />);
-    expect(text("page")).toBe("page 1 of 0");
+    expect(text("page")).toBe("page 0 of 0");
     expect(text("rows")).toBe("");
     expect(button("prev").disabled).toBe(true);
     expect(button("next").disabled).toBe(true);
@@ -1019,7 +1019,7 @@ describe("usePagination when the data shrinks", () => {
   it("keeps remotePagination's page while the count is unknown, and steps back from it", async () => {
     const user = userEvent.setup();
     const view = render(<RemoteItemPager items={[]} />);
-    expect(text("page")).toBe("page 5 of 0");
+    expect(text("page")).toBe("page 0 of 0");
     expect(text("request")).toBe("4");
     view.rerender(<RemoteItemPager items={itemsOf(10)} totalCount={100} />);
     expect(text("page")).toBe("page 5 of 10");

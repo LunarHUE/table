@@ -68,7 +68,8 @@ const pagesLocally = (store: Store): boolean => rowStagesOf(store.def.resolvedFe
  * `next` stops at the last page and `prev` at the first, and both work when
  * nothing matches. With client `pagination()`, a page past the last one reads
  * as the last page, which is what the rows show, and `prev` and `next` step
- * from there.
+ * from there. Display `pageNumber`, which counts from 1 and is 0 when nothing
+ * matches. `setPage` takes the 0-based `pageIndex`.
  */
 export function usePagination(table: PaginatedTable, view: CountsView): PaginationControls {
   const store = storeOf(table);

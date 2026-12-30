@@ -620,6 +620,7 @@ describe("computePaginationMeta", () => {
   it("has no pages when nothing matches", () => {
     expect(computePaginationMeta(page(0), 0)).toEqual({
       pageIndex: 0,
+      pageNumber: 0,
       pageSize: 10,
       pageCount: 0,
       totalCount: 0,
@@ -658,6 +659,18 @@ describe("computePaginationMeta", () => {
     expect(computePaginationMeta(page(9), 5, undefined, true)).toMatchObject({ pageIndex: 0, pageCount: 1, canPrev: false, canNext: false });
     expect(computePaginationMeta(page(9), 0, undefined, true)).toMatchObject({ pageIndex: 0, pageCount: 0, canPrev: false, canNext: false });
     expect(computePaginationMeta(page(1), 31, undefined, true)).toMatchObject({ pageIndex: 1, canPrev: true, canNext: true });
+  });
+
+  it.each([
+    { name: "the first page", index: 0, total: 31, pageNumber: 1 },
+    { name: "a middle page", index: 1, total: 31, pageNumber: 2 },
+    { name: "the last page", index: 3, total: 31, pageNumber: 4 },
+    { name: "a page past the end", index: 9, total: 15, pageNumber: 2 },
+    { name: "no pages", index: 0, total: 0, pageNumber: 0 },
+    { name: "a later page with no pages", index: 4, total: 0, pageNumber: 0 },
+  ])("numbers $name as $pageNumber, with and without clamp", ({ index, total, pageNumber }) => {
+    expect(computePaginationMeta(page(index), total).pageNumber).toBe(pageNumber);
+    expect(computePaginationMeta(page(index), total, undefined, true).pageNumber).toBe(pageNumber);
   });
 
   it("passes the sizes and cursor through", () => {

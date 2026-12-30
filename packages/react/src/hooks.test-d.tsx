@@ -56,6 +56,7 @@ function DataTable<TRow>({ table, data }: { readonly table: Table<TRow, readonly
   const view = useTableRows(table, data);
   expectTypeOf(view).toEqualTypeOf<TableRowsView<TRow>>();
   expectTypeOf(usePagination(table, view)).toEqualTypeOf<PaginationControls>();
+  expectTypeOf(usePagination(table, view).pageNumber).toEqualTypeOf<number>();
   expectTypeOf(usePagination(table, view).next).toEqualTypeOf<() => void>();
   expectTypeOf(useCursorPagination(table, { next: null })).toEqualTypeOf<CursorPaginationControls>();
   expectTypeOf(useCursorPagination(table, undefined).next).toEqualTypeOf<() => void>();

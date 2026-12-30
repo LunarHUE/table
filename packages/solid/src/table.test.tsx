@@ -951,18 +951,18 @@ describe("createPagination when the data shrinks", () => {
     table.pagination.setPage(2);
     flush();
     expect(ids(view().rows)).toEqual(["u5"]);
-    expect(pager.pageIndex).toBe(2);
+    expect(pager).toMatchObject({ pageIndex: 2, pageNumber: 3 });
 
     setData(people.slice(0, 3));
     flush();
     expect(ids(view().rows)).toEqual(["u3"]);
-    expect(pager).toMatchObject({ pageIndex: 1, pageCount: 2, canPrev: true, canNext: false });
+    expect(pager).toMatchObject({ pageIndex: 1, pageNumber: 2, pageCount: 2, canPrev: true, canNext: false });
 
     pager.prev();
     flush();
     expect(table.getFeatureState("pagination").pageIndex).toBe(0);
     expect(ids(view().rows)).toEqual(["u1", "u2"]);
-    expect(pager).toMatchObject({ pageIndex: 0, canPrev: false, canNext: true });
+    expect(pager).toMatchObject({ pageIndex: 0, pageNumber: 1, canPrev: false, canNext: true });
     pager.next();
     flush();
     expect(ids(view().rows)).toEqual(["u3"]);
@@ -980,7 +980,7 @@ describe("createPagination when the data shrinks", () => {
     setData([]);
     flush();
     expect(view().rows).toEqual([]);
-    expect(pager).toMatchObject({ pageIndex: 0, pageCount: 0, canPrev: false, canNext: false });
+    expect(pager).toMatchObject({ pageIndex: 0, pageNumber: 0, pageCount: 0, canPrev: false, canNext: false });
     pager.prev();
     flush();
     expect(pager.pageIndex).toBe(0);
@@ -1006,11 +1006,11 @@ describe("createPagination when the data shrinks", () => {
       );
       return createPagination(table, rows);
     });
-    expect(pager).toMatchObject({ pageIndex: 4, pageCount: 0, canPrev: true, canNext: false });
+    expect(pager).toMatchObject({ pageIndex: 4, pageNumber: 0, pageCount: 0, canPrev: true, canNext: false });
     expect(table.getRequest().pagination).toEqual({ pageIndex: 4, pageSize: 10 });
     setTotal(100);
     flush();
-    expect(pager).toMatchObject({ pageIndex: 4, pageCount: 10, canPrev: true, canNext: true });
+    expect(pager).toMatchObject({ pageIndex: 4, pageNumber: 5, pageCount: 10, canPrev: true, canNext: true });
     pager.prev();
     flush();
     expect(pager.pageIndex).toBe(3);

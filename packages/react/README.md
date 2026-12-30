@@ -63,6 +63,17 @@ Additional entries:
 - `@lunarhue/table-react/mini` — `useSimpleTable`, a ~1.2 kB single-hook client table with zero core imports.
 - `@lunarhue/table-react/legacy` — React 16.8/17 fallbacks for `useSyncExternalStore`, `useId`, and `useTransition`.
 
+## Show the page number
+
+```tsx
+<span>Page {pager.pageNumber} of {pager.pageCount}</span>
+```
+
+`pager.pageNumber` is for display. It counts from 1, stops at `pageCount`, and
+is 0 when nothing matches or a remote total hasn't loaded. `pager.pageIndex`
+counts from 0 and is what commands take, so `pager.setPage(0)` goes to the first
+page. Cursor pagers have no page count, so they have no `pageNumber`.
+
 ## Page with cursors
 
 For an API that returns cursors, install `remotePagination({ mode: "cursor" })`
