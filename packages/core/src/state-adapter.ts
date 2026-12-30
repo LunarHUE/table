@@ -253,14 +253,7 @@ export function resolveTableState<TDef extends AnyTableDef>(
   });
 }
 
-/**
- * Defines a reusable, framework-free state adapter for your app's own URL or
- * persistence conventions. Core types `state` and `defaults` from `features`
- * (using built-in feature shapes automatically, or custom ones via the
- * optional type parameter) while leaving parsing and serialization entirely
- * to your app.
- */
-export function defineStateAdapter<
+const createStateAdapter = <
   const TFeatures extends readonly string[],
   TInput,
   TOutput,
@@ -268,7 +261,7 @@ export function defineStateAdapter<
   TCustom extends Readonly<Record<string, unknown>> = NoCustomFeatures,
 >(
   config: StateAdapterConfig<TFeatures, TInput, TOutput, TExtra, TCustom>,
-): StateAdapter<TFeatures, TInput, TOutput, TExtra, TCustom> {
+): StateAdapter<TFeatures, TInput, TOutput, TExtra, TCustom> => {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   const features = Object.freeze([...config.features]) as unknown as TFeatures;
   const parse = (input: TInput, ...extra: AdapterExtraArgs<TExtra>) =>
@@ -300,4 +293,65 @@ export function defineStateAdapter<
     serialize: config.serialize,
     resolve,
   });
+};
+
+/** What `defineStateAdapter<TCustom>()` returns: takes the config and infers every type but `TCustom` from it. */
+export type DefineStateAdapterWith<TCustom extends Readonly<Record<string, unknown>>> = <
+  const TFeatures extends readonly string[],
+  TInput,
+  TOutput,
+  TExtra = undefined,
+>(
+  config: StateAdapterConfig<TFeatures, TInput, TOutput, TExtra, TCustom>,
+) => StateAdapter<TFeatures, TInput, TOutput, TExtra, TCustom>;
+
+/**
+ * Defines a reusable, framework-free state adapter for your app's own URL or
+ * persistence conventions. Core types `state` and `defaults` from `features`
+ * and leaves parsing and serialization to your app.
+ *
+ * Built-in features are typed for you, except that `filtering` is a
+ * `Record<string, unknown>`. To type your filters, or a custom feature's
+ * state, name only those slices and call twice:
+ *
+ * ```ts
+ * const usersUrl = defineStateAdapter<{ readonly filtering: UsersFilters }>()({
+ *   features: ["sorting", "filtering"],
+ *   parse: (raw: URLSearchParams) => ({ filtering: { q: raw.get("q") ?? "" } }),
+ *   serialize: (state) => `?q=${state.filtering?.q ?? ""}`,
+ * });
+ * ```
+ *
+ * The types describe what `parse` must return. Nothing validates the values
+ * at runtime.
+ */
+export function defineStateAdapter<
+  TCustom extends Readonly<Record<string, unknown>> = NoCustomFeatures,
+>(): DefineStateAdapterWith<TCustom>;
+/**
+ * Defines a state adapter in one call, with every type inferred from `config`.
+ * To type custom slices in this form, spell out all five type parameters:
+ * `defineStateAdapter<TFeatures, TInput, TOutput, TExtra, TCustom>(config)`,
+ * where `TExtra` is `undefined` if `parse` takes no second argument.
+ * `defineStateAdapter<TCustom>()(config)` needs only the last one.
+ */
+export function defineStateAdapter<
+  const TFeatures extends readonly string[],
+  TInput,
+  TOutput,
+  TExtra = undefined,
+  TCustom extends Readonly<Record<string, unknown>> = NoCustomFeatures,
+>(
+  config: StateAdapterConfig<TFeatures, TInput, TOutput, TExtra, TCustom>,
+): StateAdapter<TFeatures, TInput, TOutput, TExtra, TCustom>;
+export function defineStateAdapter<
+  const TFeatures extends readonly string[],
+  TInput,
+  TOutput,
+  TExtra,
+  TCustom extends Readonly<Record<string, unknown>>,
+>(
+  config?: StateAdapterConfig<TFeatures, TInput, TOutput, TExtra, TCustom>,
+): DefineStateAdapterWith<TCustom> | StateAdapter<TFeatures, TInput, TOutput, TExtra, TCustom> {
+  return config === undefined ? createStateAdapter : createStateAdapter(config);
 }

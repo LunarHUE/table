@@ -42,6 +42,7 @@ export {
   type AdapterExtraArgs,
   type AdapterFeatureState,
   type AdapterParseResult,
+  type DefineStateAdapterWith,
   type KnownFeatureStates,
   type LooseColumnIds,
   type LooseFeatureInput,

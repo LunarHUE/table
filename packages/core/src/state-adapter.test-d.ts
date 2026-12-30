@@ -5,7 +5,14 @@ import { remoteFiltering } from "./features/filtering.js";
 import { remotePagination, type PaginationState } from "./features/pagination.js";
 import { selection } from "./features/selection.js";
 import { remoteSorting, type SortEntry } from "./features/sorting.js";
-import { defineStateAdapter, resolveTableState, type AdapterParseResult, type PartialTableState } from "./state-adapter.js";
+import {
+  defineStateAdapter,
+  resolveTableState,
+  type AdapterParseResult,
+  type DefineStateAdapterWith,
+  type PartialTableState,
+  type StateAdapter,
+} from "./state-adapter.js";
 
 interface User {
   readonly id: string;
@@ -167,4 +174,76 @@ it("rejects undefined for a required filter, which would remove it", () => {
   type Parsed = AdapterParseResult<readonly ["filtering"], { readonly filtering: OptionalFilters }>;
   expectTypeOf<RemovesRequired extends Parsed ? true : false>().toEqualTypeOf<Inexact>();
   expectTypeOf<{ filtering: { role: undefined } }>().toExtend<Parsed>();
+});
+
+it("infers everything but the custom slices in the curried defineStateAdapter", () => {
+  const adapter = defineStateAdapter<{ readonly filtering: UsersFilters; readonly density: "compact" | "roomy" }>()({
+    features: ["sorting", "filtering", "density"],
+    parse(raw: ReadonlyMap<string, string>, prefix: string) {
+      return { filtering: { q: raw.get(`${prefix}q`) ?? "" }, density: "compact" };
+    },
+    serialize(state, defaults) {
+      expectTypeOf(state.filtering).toEqualTypeOf<UsersFilters | undefined>();
+      expectTypeOf(defaults.filtering).toEqualTypeOf<UsersFilters | undefined>();
+      expectTypeOf(state.density).toEqualTypeOf<"compact" | "roomy" | undefined>();
+      expectTypeOf(state.sorting).toEqualTypeOf<readonly { readonly id: string; readonly desc: boolean }[] | undefined>();
+      return { q: state.filtering?.q };
+    },
+  });
+
+  expectTypeOf(adapter).toEqualTypeOf<
+    StateAdapter<
+      readonly ["sorting", "filtering", "density"],
+      ReadonlyMap<string, string>,
+      { q: string | undefined },
+      string,
+      { readonly filtering: UsersFilters; readonly density: "compact" | "roomy" }
+    >
+  >();
+  expectTypeOf(adapter.resolve(usersTable, new Map<string, string>(), "u_").state).toEqualTypeOf<UsersState>();
+  // @ts-expect-error: missing required extra argument
+  adapter.resolve(usersTable, new Map<string, string>());
+});
+
+it("defaults the curried form's extra argument to undefined", () => {
+  const adapter = defineStateAdapter<{ readonly filtering: UsersFilters }>()({
+    features: ["filtering"],
+    parse: (q: string) => ({ filtering: { q } }),
+    serialize: (state) => state.filtering?.q ?? "",
+  });
+  expectTypeOf(adapter).toEqualTypeOf<
+    StateAdapter<readonly ["filtering"], string, string, undefined, { readonly filtering: UsersFilters }>
+  >();
+  expectTypeOf(adapter.resolve(usersTable, "").state).toEqualTypeOf<UsersState>();
+});
+
+it("checks the curried form's parse result against the custom slices", () => {
+  const define = defineStateAdapter<{ readonly filtering: UsersFilters }>();
+  expectTypeOf(define).toEqualTypeOf<DefineStateAdapterWith<{ readonly filtering: UsersFilters }>>();
+  define({
+    features: ["filtering"],
+    // @ts-expect-error: "superadmin" isn't a role
+    parse: (_raw: string) => ({ filtering: { role: "superadmin" } }),
+    serialize: () => "",
+  });
+});
+
+it("types custom slices in the five-parameter form", () => {
+  const adapter = defineStateAdapter<
+    readonly ["sorting", "filtering"],
+    string,
+    string,
+    undefined,
+    { readonly filtering: UsersFilters }
+  >({
+    features: ["sorting", "filtering"],
+    parse: (q) => ({ filtering: { q } }),
+    serialize(state) {
+      expectTypeOf(state.filtering).toEqualTypeOf<UsersFilters | undefined>();
+      return state.filtering?.q ?? "";
+    },
+  });
+  expectTypeOf(adapter).toEqualTypeOf<
+    StateAdapter<readonly ["sorting", "filtering"], string, string, undefined, { readonly filtering: UsersFilters }>
+  >();
 });

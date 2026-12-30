@@ -455,3 +455,37 @@ describe("filters a parser returns as undefined", () => {
     expect(pageUrl.resolve(ordersTable, "").state.pagination).toStrictEqual({ pageIndex: 1, pageSize: 10 });
   });
 });
+
+describe("curried defineStateAdapter", () => {
+  const config = {
+    features: ["filtering"] as const,
+    parse: (q: string, role?: UsersFilters["role"]) => ({
+      filtering: { q, ...(role ? { role } : {}) },
+      // Not declared in `features`, so `resolve` must drop it.
+      pagination: { pageIndex: 4 },
+    }),
+    serialize: (state: { readonly filtering?: UsersFilters }, defaults: { readonly filtering?: UsersFilters }) =>
+      state.filtering?.q === defaults.filtering?.q ? "" : `q=${state.filtering?.q}`,
+  };
+
+  it("builds an adapter that behaves like the one-call form", () => {
+    const curried = defineStateAdapter<{ readonly filtering: UsersFilters }>()(config);
+    const direct = defineStateAdapter<
+      readonly ["filtering"],
+      string,
+      string,
+      UsersFilters["role"] | undefined,
+      { readonly filtering: UsersFilters }
+    >(config);
+
+    const resolved = curried.resolve(usersTable, "ada", "admin");
+    expect(resolved.state.filtering).toStrictEqual({ q: "ada", role: "admin" });
+    expect(resolved.state.pagination.pageIndex).toBe(0);
+    expect(resolved).toStrictEqual(direct.resolve(usersTable, "ada", "admin"));
+
+    const defaults = usersTable.initialState;
+    expect(curried.serialize(resolved.state, defaults)).toBe("q=ada");
+    expect(curried.features).toStrictEqual(direct.features);
+    expect(Object.isFrozen(curried)).toBe(true);
+  });
+});
