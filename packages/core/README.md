@@ -86,6 +86,26 @@ With `remoteFiltering()` or `remotePagination()` it is `undefined`, because the
 browser may have only some of the matching rows. Ask the server for the full
 set instead. Falling back to `view.rows` there would act on one page only.
 
+## Changing filters
+
+```ts
+table.filtering.set("status", "error");
+// One write. Filters you leave out keep their value.
+table.filtering.patch({ status: "error", minDurationMs: 250 });
+```
+
+In both, `undefined` removes an optional filter. `set` also takes a generic key
+with its value, so a reusable field editor needs no cast:
+
+```ts
+function setField<K extends keyof Filters>(key: K, value: Filters[K]) {
+  table.filtering.set(key, value);
+}
+```
+
+A draft from `createFilterDraft(table)` has the same methods, and changes the
+table only on `commit()`.
+
 ## Omitted columns
 
 `omitColumns` takes columns off the table, as for a user's role. `sorting()`

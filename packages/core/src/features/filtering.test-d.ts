@@ -6,6 +6,7 @@ import {
   createFilterDraft,
   filtering,
   remoteFiltering,
+  type FilterEdits,
   type FilteringApi,
   type FilteringFeature,
   type RemoteFilteringFeature,
@@ -96,6 +97,18 @@ it("types the API by the filters", () => {
   // @ts-expect-error `search` isn't an array.
   store.filtering.toggle("search", "a");
 
+  store.filtering.patch({ search: "a", role: "admin" });
+  store.filtering.patch({ tags: ["vip"] });
+  store.filtering.patch({});
+  // Removes the key, as `set` does.
+  store.filtering.patch({ role: undefined });
+  // @ts-expect-error `role` takes "admin" or "member".
+  store.filtering.patch({ search: "a", role: "owner" });
+  // @ts-expect-error `search` is a string.
+  store.filtering.patch({ search: 1 });
+  // @ts-expect-error No filter is named `nope`.
+  store.filtering.patch({ search: "a", nope: "a" });
+
   store.filtering.replace({ search: "" });
   store.filtering.replace((prev) => ({ ...prev, role: "member" }));
   // @ts-expect-error `search` is required.
@@ -157,6 +170,25 @@ it("keeps the filters of a table that types them", () => {
   store.filtering.set("nope", "a");
 });
 
+// An editor that knows neither the filters nor the key.
+function setAny<T extends object, K extends keyof T>(api: FilterEdits<T>, key: K, value: T[K]) {
+  api.set(key, value);
+}
+
+it("sets a filter by a generic key", () => {
+  const draft = createFilterDraft(store);
+  function setField<K extends keyof UserFilters>(key: K, value: UserFilters[K]) {
+    draft.set(key, value);
+    store.filtering.set(key, value);
+    store.filtering.set(key, () => value);
+    // @ts-expect-error A value of another filter may not fit `key`.
+    store.filtering.set(key, "admin");
+  }
+  setField("role", "admin");
+  setAny<UserFilters, "search">(draft, "search", "a");
+  expectTypeOf(setField).parameter(0).toEqualTypeOf<keyof UserFilters>();
+});
+
 it("types a draft by the table's filters", () => {
   const draft = createFilterDraft(store);
   expectTypeOf(draft.get()).toEqualTypeOf<UserFilters>();
@@ -164,4 +196,7 @@ it("types a draft by the table's filters", () => {
   draft.toggle("tags", "vip");
   // @ts-expect-error `tags` holds strings.
   draft.toggle("tags", 1);
+  draft.patch({ search: "a", role: undefined });
+  // @ts-expect-error `role` takes "admin" or "member".
+  draft.patch({ role: "owner" });
 });

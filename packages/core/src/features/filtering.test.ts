@@ -114,6 +114,33 @@ describe("filtering", () => {
     expect(store.filtering.get()).toEqual({ search: "c", tags: [] });
   });
 
+  it("patches several filters in one change and keeps the rest", () => {
+    const store = clientStore({ search: "a", tags: ["vip"] });
+    store.paging.setPage(3);
+    const states: unknown[] = [];
+    const off = store.subscribeState(() => states.push(store.getState()));
+    store.filtering.patch({ search: "c", role: "member" });
+    expect(states).toEqual([{ filtering: { search: "c", role: "member", tags: ["vip"] }, paging: { pageIndex: 0 } }]);
+    expect(ids(store)).toEqual(["c"]);
+    off();
+  });
+
+  it("removes the keys a patch sets to undefined", () => {
+    const store = clientStore({ search: "a", role: "admin" });
+    store.filtering.patch({ search: "b", role: undefined });
+    expect(store.filtering.get()).toEqual({ search: "b" });
+    expect("role" in store.filtering.get()).toBe(false);
+  });
+
+  it("writes nothing for a patch that changes nothing", () => {
+    const store = clientStore({ search: "a", tags: ["vip"] });
+    store.paging.setPage(2);
+    const before = store.getState();
+    store.filtering.patch({});
+    store.filtering.patch({ search: "a", tags: ["vip"], role: undefined });
+    expect(store.getState()).toBe(before);
+  });
+
   it("clears to the cleared filters and resets to the starting ones", () => {
     const store = clientStore({ search: "a", tags: ["vip"] });
     store.filtering.set("role", "admin");
@@ -268,6 +295,22 @@ describe("createFilterDraft", () => {
     expect(store.filtering.get()).toEqual({ search: "d", role: "admin", tags: ["new"] });
     expect(store.getState().paging).toEqual({ pageIndex: 0 });
     expect(ids(store)).toEqual(["d"]);
+  });
+
+  it("patches the draft in one edit and commits it in one change", () => {
+    const store = clientStore({ search: "", tags: ["vip"] });
+    const draft = createFilterDraft(store);
+    const onDraft = vi.fn<() => void>();
+    const onTable = vi.fn<() => void>();
+    draft.subscribe(onDraft);
+    store.subscribeState(onTable);
+    draft.patch({ search: "a", role: "admin" });
+    expect(onDraft).toHaveBeenCalledTimes(1);
+    expect(onTable).not.toHaveBeenCalled();
+    expect(draft.get()).toEqual({ search: "a", role: "admin", tags: ["vip"] });
+    draft.commit();
+    expect(onTable).toHaveBeenCalledTimes(1);
+    expect(store.filtering.get()).toEqual({ search: "a", role: "admin", tags: ["vip"] });
   });
 
   it("drops edits on discard and follows the table again", () => {
@@ -437,6 +480,14 @@ describe("createFilterDraft", () => {
       expect(draft.get()).toEqual({ search: "ada", role: "admin" });
       draft.commit();
       expect(settled()).toEqual({ search: "ada", role: "admin" });
+    });
+
+    it("patches in one write on top of earlier ones in the same handler", () => {
+      const { store, queued, settled } = setup();
+      store.filtering.set("tags", ["vip"]);
+      store.filtering.patch({ search: "ada", role: "admin" });
+      expect(queued).toHaveLength(2);
+      expect(settled()).toEqual({ search: "ada", role: "admin", tags: ["vip"] });
     });
 
     it("keeps an earlier commit made in the same handler", () => {

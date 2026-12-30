@@ -25,15 +25,28 @@ export type ArrayElement<T> = NonNullable<T> extends readonly (infer E)[] ? E : 
 
 /**
  * What `set` takes for key `K`: a value or a function of the last value.
- * An optional key also takes `undefined`, which removes the key, so the
- * filters stay sound under `exactOptionalPropertyTypes`.
+ * `T[K]` of an optional key includes `undefined`, which removes the key. It is
+ * plain `T[K]`, not a conditional type, so code generic over `K` can pass one.
  */
-export type FilterValue<T, K extends keyof T> = StateUpdater<K extends OptionalFilterKeys<T> ? T[K] : Exclude<T[K], undefined>>;
+export type FilterValue<T, K extends keyof T> = StateUpdater<T[K]>;
+
+/**
+ * What `patch` takes: any of the filters, each with a value of its own type.
+ * An optional key also takes `undefined`, which removes the key, under
+ * `exactOptionalPropertyTypes` too.
+ */
+export type FilterPatch<T> = { readonly [K in keyof T]?: K extends OptionalFilterKeys<T> ? T[K] | undefined : T[K] };
 
 /** The edits a filter API and a filter draft share. */
 export interface FilterEdits<TFilters extends object> {
   /** Sets one filter. `undefined`, or an updater that returns it, removes an optional key. */
   set<K extends keyof TFilters>(this: void, key: K, value: FilterValue<TFilters, K>): void;
+  /**
+   * Sets several filters in one write and keeps the rest. `undefined` removes
+   * an optional key. Values are set as they are, so use `replace` to work from
+   * the last filters.
+   */
+  patch(this: void, values: FilterPatch<TFilters>): void;
   /** Removes an optional filter. */
   unset(this: void, key: OptionalFilterKeys<TFilters>): void;
   /**
@@ -191,6 +204,8 @@ function edits<TFilters extends object>(apply: (fn: (prev: TFilters) => TFilters
   const update = (fn: (state: Values) => Values) => apply((prev) => fn(prev as Values) as TFilters);
   return {
     set: (key, value) => update((state) => withKey(state, key, resolve<unknown>(value, state[key]))),
+    patch: (values) =>
+      update((state) => Object.entries<unknown>(values).reduce((next, [key, value]) => withKey(next, key, value), state)),
     unset: (key) => update((state) => withKey(state, key, undefined)),
     toggle: (key, item) => update((state) => withKey(state, key, toggled(state[key], item))),
     replace: (next) => apply((prev) => resolve(next, prev)),
