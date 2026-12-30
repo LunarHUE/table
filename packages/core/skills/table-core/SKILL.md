@@ -53,6 +53,9 @@ Never pass a `TableDef` where a `TableStore` handle is expected (`useTable` / `c
 - `omitColumns` is not authorization. The server must still reject columns the user may not read, sort by or filter by.
 - For remote pagination, always pass `{ totalCount }` from the server response into `useTableRows` / `createTableRows` so pagination metadata (`pageCount`, `canNext`) is accurate.
 
+- To sort a column your own way, put `compare` on `col.key` or `col.accessor`: `col.key("title", { sortable: true, compare: (a, b) => a.localeCompare(b) })`. `a` and `b` have the column's value type without null and undefined, so don't cast them or check for missing values. `sorting({ nulls })` places those rows.
+- A column's `compare` wins over its entry in `sorting({ comparators })`, whose values are `unknown` and whose misspelled ids go unnoticed. `remoteSorting()` ignores `compare`.
+
 ### 3. One owner per state slice; group external slices atomically
 Every stateful feature slice is either **table-owned** (default) or **externally bound** (e.g. URL search params).
 - Never switch a slice between table-owned and bound after the store is created (`bind:owner`).

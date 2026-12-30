@@ -53,6 +53,8 @@ export interface Column<
   readonly meta?: TMeta;
   /** Reads the column's value from a row. Columns that show no row data, such as row actions, have none. */
   readonly getValue?: (row: TRow) => TValue;
+  /** Compares two of the column's values for `sorting()`. See `ValueColumnOptions`. */
+  compare?(this: void, a: NonNullable<TValue>, b: NonNullable<TValue>): number;
   /** The component for the column's cells. Typed `unknown`, so TypeScript accepts any value. */
   readonly cell?: unknown;
   /** The component for the column's header. Typed `unknown`, so TypeScript accepts any value. */
@@ -95,6 +97,39 @@ export interface ColumnOptions<
   readonly footer?: unknown;
 }
 
+interface LooseCompare<TValue> {
+  compare(this: void, a: NonNullable<TValue>, b: NonNullable<TValue>): number;
+}
+
+/**
+ * Compares two values of a column, without null and undefined. TypeScript
+ * checks a comparator passed by name before it infers what the accessor
+ * returns, while `TValue` is still `unknown`. The method type lets it through
+ * then, and the strict one checks it once `TValue` is known.
+ */
+export type ColumnCompare<TValue> = unknown extends TValue
+  ? LooseCompare<TValue>["compare"]
+  : (a: NonNullable<TValue>, b: NonNullable<TValue>) => number;
+
+/** What `col.key` and `col.accessor` take: the options of any column, and those that need its value type. */
+export interface ValueColumnOptions<
+  TValue,
+  TSortable extends boolean = boolean,
+  TParts extends readonly AnyFeaturePart[] = readonly AnyFeaturePart[],
+  TMeta extends ColumnMeta = ColumnMeta,
+> extends ColumnOptions<TSortable, TParts, TMeta> {
+  /**
+   * Compares two of the column's values when `sorting()` sorts by it, in
+   * place of the built-in comparator and of the column's entry in
+   * `sorting({ comparators })`. Return a negative number when `a` comes first
+   * in ascending order. `a` and `b` are never null, undefined, NaN or an
+   * invalid date: `sorting()` places those itself, by its `nulls` option. The
+   * column still needs `sortable: true`, and `remoteSorting()` never calls
+   * this.
+   */
+  readonly compare?: ColumnCompare<TValue>;
+}
+
 /** The column helpers `columns: (col) => [...]` gets, typed for rows `TRow`. */
 export interface ColumnBuilder<TRow> {
   /** A column that shows `row[field]`. Its id is `field`. */
@@ -106,7 +141,7 @@ export interface ColumnBuilder<TRow> {
   >(
     this: void,
     field: TField,
-    options?: ColumnOptions<TSortable, TParts, TMeta>,
+    options?: ValueColumnOptions<TRow[TField], TSortable, TParts, TMeta>,
   ): Column<TRow, TField, TRow[TField], NoInfer<TSortable>, NoInfer<TParts>, NoInfer<TMeta>>;
   /** A column that shows what `getValue` returns for a row. */
   accessor<
@@ -119,7 +154,7 @@ export interface ColumnBuilder<TRow> {
     this: void,
     id: TId,
     getValue: (row: TRow) => TValue,
-    options?: ColumnOptions<TSortable, TParts, TMeta>,
+    options?: ValueColumnOptions<NoInfer<TValue>, TSortable, TParts, TMeta>,
   ): Column<TRow, TId, TValue, NoInfer<TSortable>, NoInfer<TParts>, NoInfer<TMeta>>;
   /** A column with no value, such as row actions, typed for this table's rows. */
   custom<

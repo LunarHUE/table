@@ -50,6 +50,7 @@ const columns = [
 
 type Sort = readonly { readonly id: "name" | "age" | "joined" | "active" | "mixed" | "actions"; readonly desc: boolean }[];
 const byLower: SortComparator = (a, b) => String(a).toLowerCase().localeCompare(String(b).toLowerCase(), "en");
+const reversed: SortComparator = (a, b) => String(b).localeCompare(String(a), "en");
 /** A row stage context reads no other feature. */
 const noFeatures = (name: never) => name;
 
@@ -367,6 +368,63 @@ describe("sorting rows", () => {
     expect(ids(table)).toEqual(["a", "b", "c", "d", "e"]);
     table.sorting.toggle("name");
     expect(ids(table)).toEqual(["e", "d", "c", "b", "a"]);
+  });
+
+  describe("with a compare on the column", () => {
+    const byName = vi.fn<(a: string, b: string) => number>((a, b) => a.localeCompare(b, "en"));
+    const byDistanceFrom30 = vi.fn<(a: number, b: number) => number>((a, b) => Math.abs(a - 30) - Math.abs(b - 30));
+    const makeCompared = (options?: SortingOptions) =>
+      createTableStore(
+        defineTable<Person>()({
+          getRowId: (row) => row.id,
+          columns: (col) => [
+            col.key("name", { sortable: true, compare: byName }),
+            col.key("email", { compare: byName }),
+            col.accessor("years", (row) => row.age, { sortable: true, compare: byDistanceFrom30 }),
+            col.key("active", { sortable: true }),
+          ],
+          features: [sorting(options)],
+        }),
+      );
+    const sorted = (table: ReturnType<typeof makeCompared>) => table.computeRows(people).rows.map((row) => row.id);
+
+    it("uses it in both directions, and passes only the two values", () => {
+      const table = makeCompared();
+      table.sorting.set("name", "asc");
+      byName.mockClear();
+      expect(sorted(table)).toEqual(["a", "b", "c", "d", "e"]);
+      expect(byName.mock.calls.length).toBeGreaterThan(0);
+      expect(byName.mock.calls.every((args) => args.length === 2)).toBe(true);
+      table.sorting.set("name", "desc");
+      expect(sorted(table)).toEqual(["e", "d", "c", "b", "a"]);
+    });
+
+    it("prefers it to the column's entry in comparators, which other columns still use", () => {
+      const table = makeCompared({ comparators: { name: reversed, active: reversed } });
+      table.sorting.set("name", "asc");
+      expect(sorted(table)).toEqual(["a", "b", "c", "d", "e"]);
+      table.sorting.set("active", "asc");
+      expect(sorted(table)).toEqual(["a", "c", "e", "b", "d"]);
+    });
+
+    it.each([
+      ["last", "asc", ["c", "a", "d", "b", "e"]],
+      ["last", "desc", ["a", "d", "c", "b", "e"]],
+      ["first", "asc", ["b", "e", "c", "a", "d"]],
+      ["first", "desc", ["b", "e", "a", "d", "c"]],
+    ] as const)("never passes it missing values, with nulls %s and %s", (nulls, dir, expected) => {
+      const table = makeCompared({ nulls });
+      table.sorting.set("years", dir);
+      byDistanceFrom30.mockClear();
+      expect(sorted(table)).toEqual(expected);
+      expect(byDistanceFrom30.mock.calls.flat().every((value) => value === 29 || value === 36)).toBe(true);
+    });
+
+    it("doesn't make a column sortable", () => {
+      const table = makeCompared();
+      table.sorting.replace([{ id: "email", desc: true }]);
+      expect(table.getFeatureState("sorting")).toEqual([]);
+    });
   });
 
   describe.each(["constructor", "toString", "valueOf", "hasOwnProperty", "__proto__"])("with a column id of %s", (id) => {
